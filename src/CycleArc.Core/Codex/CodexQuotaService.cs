@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace CycleArc.Codex;
 
 public sealed class CodexQuotaService
@@ -116,6 +118,18 @@ public sealed class CodexQuotaService
                     string.Equals(method, "account/read", StringComparison.Ordinal));
                 if (session.AccountResult is not null || accountReadWasSent)
                 {
+                    if (AccountReadFailure(session) is { } failure)
+                    {
+                        if (_identityVerified && _identityBindings is not null)
+                        {
+                            var binding = _identityBindings.ReadExisting();
+                            if (binding.Unavailable || binding.State?.AccountFingerprint is not { } expected)
+                                return PersistIdentityFailure(CodexIdentityBindingMatch.Unavailable, attempted);
+                            if (expected != ValidatedIdentityFingerprint)
+                                return PersistIdentityFailure(CodexIdentityBindingMatch.Mismatch, attempted);
+                        }
+                        return PersistFailure(failure, attempted, session.Detail, "account/read");
+                    }
                     var identity = session.AccountResult is null
                         ? new CodexAccountIdentity(CodexQuotaStatus.ProtocolMismatch)
                         : CodexAccountIdentity.Parse(session.AccountResult);
@@ -245,6 +259,7 @@ public sealed class CodexQuotaService
 
     private CodexRefreshResult PersistIdentityFailure(CodexIdentityBindingMatch match, DateTimeOffset attempted)
     {
+        _identity = null;
         _identityVerified = false;
         _identityMismatch = match == CodexIdentityBindingMatch.Mismatch;
         _identityBindingUnavailable = match == CodexIdentityBindingMatch.Unavailable;
@@ -309,6 +324,20 @@ public sealed class CodexQuotaService
         if (fingerprint is null || _identity is null) return false;
         return string.Equals(fingerprint, _identity.StableAccountFingerprint, StringComparison.Ordinal)
             || string.Equals(fingerprint, _identity.Fingerprint, StringComparison.Ordinal);
+    }
+
+    // A failed request says nothing about the current login. A successful reply with a
+    // missing, malformed or changed identity still goes through normal identity handling.
+    private static CodexQuotaStatus? AccountReadFailure(CodexProtocolSession session)
+    {
+        if (session.AccountResult is JsonObject reply && !reply.ContainsKey("result")
+            && reply["error"] is JsonObject error && error["code"] is JsonValue code
+            && code.TryGetValue<int>(out _))
+            return CodexQuotaStatus.Unavailable;
+        if (session.AccountResult is null && session.Status is
+            CodexQuotaStatus.TimedOut or CodexQuotaStatus.Cancelled or CodexQuotaStatus.Unavailable)
+            return session.Status;
+        return null;
     }
     private static bool HasCachedData(CodexQuotaSnapshot snapshot) =>
         snapshot.HasUsablePercentages || snapshot.UsageCredits is not null;
@@ -453,6 +482,8 @@ public sealed class CodexQuotaService
             var command = Locate(configuredPath);
             if (command is null) return new(CodexQuotaStatus.CodexNotFound);
             var session = await _client.ReadAccountAsync(command, _clientVersion, cancellationToken).ConfigureAwait(false);
+            if (AccountReadFailure(session) is { } failure)
+                return new(failure);
             var identity = session.Status == CodexQuotaStatus.Available
                 ? CodexAccountIdentity.Parse(session.AccountResult) : new CodexAccountIdentity(session.Status);
             if (identity.Status == CodexQuotaStatus.Available)
