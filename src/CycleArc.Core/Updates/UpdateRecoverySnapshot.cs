@@ -327,21 +327,31 @@ public sealed record UpdateRecoverySnapshot(
         string rollbackDirectory,
         IReadOnlyList<RootFileRollback> files)
     {
+        Exception? firstFailure = null;
         foreach (var file in files)
         {
-            var target = Path.Combine(root, file.TargetName);
-            ValidateRootTarget(target);
-            if (file.Existed)
+            try
             {
-                if (!File.Exists(file.BackupPath))
-                    throw new InvalidDataException("The root rollback file is missing.");
-                File.Copy(file.BackupPath, target, overwrite: true);
+                var target = Path.Combine(root, file.TargetName);
+                ValidateRootTarget(target);
+                if (file.Existed)
+                {
+                    if (!File.Exists(file.BackupPath))
+                        throw new InvalidDataException("The root rollback file is missing.");
+                    Retry(() => File.Copy(file.BackupPath, target, overwrite: true));
+                }
+                else if (File.Exists(target))
+                {
+                    Retry(() => File.Delete(target));
+                }
             }
-            else if (File.Exists(target))
+            catch (Exception ex)
             {
-                File.Delete(target);
+                firstFailure ??= ex;
             }
         }
+        if (firstFailure is not null)
+            throw firstFailure;
     }
 
     private static void ValidateRootTarget(string path)

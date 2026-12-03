@@ -216,6 +216,12 @@ public partial class SettingsWindow : Window
         if (_ready) ApplyButton.IsEnabled = HasPendingChanges;
     }
 
+    internal void SyncCursorActivity(bool enabled)
+    {
+        CursorActivityBox.IsChecked = enabled;
+        UpdateApplyState();
+    }
+
     private static void SetName(DependencyObject control, string text) => AutomationProperties.SetName(control, text);
 
     private void FitWorkArea()
@@ -292,7 +298,8 @@ public partial class SettingsWindow : Window
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         // A window nobody can see, or one closing with the app, has no one to ask.
-        if (_discardConfirmed || !IsVisible || !HasPendingChanges || Dispatcher.HasShutdownStarted) return;
+        if (_discardConfirmed || !IsVisible || !HasPendingChanges
+            || Dispatcher.HasShutdownStarted || (System.Windows.Application.Current as App)?.IsExiting == true) return;
         var choice = (ConfirmCloseForTest ?? DefaultCloseChoiceForTest)?.Invoke() ?? AskToSaveChanges();
         if (choice == SettingsCloseChoice.Save) { Commit(); return; }
         if (choice == SettingsCloseChoice.Discard) { _discardConfirmed = true; return; }

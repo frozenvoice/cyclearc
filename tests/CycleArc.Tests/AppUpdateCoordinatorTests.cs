@@ -243,6 +243,32 @@ public sealed class AppUpdateCoordinatorTests
     }
 
     [Fact]
+    public async Task NetworkTimeoutTaskCanceledExceptionRetriesAndReportsFailureInsteadOfCanceled()
+    {
+        var checkClient = new FakeClient
+        {
+            CheckHandler = _ => throw new TaskCanceledException("HttpClient request timed out")
+        };
+        var checkCoordinator = new AppUpdateCoordinator(checkClient, retryDelay: TimeSpan.Zero, maxAttempts: 3);
+        await checkCoordinator.CheckAsync();
+        Assert.Equal(3, checkClient.CheckCalls);
+        Assert.Equal(AppUpdateState.Failed, checkCoordinator.State);
+        Assert.Equal(AppUpdateError.CheckFailed, checkCoordinator.Error);
+
+        var downloadClient = new FakeClient
+        {
+            CheckResult = new AppUpdateRelease("1.1.0", "notes"),
+            DownloadHandler = (_, _, _) => throw new TaskCanceledException("HttpClient download timed out")
+        };
+        var downloadCoordinator = new AppUpdateCoordinator(downloadClient, retryDelay: TimeSpan.Zero, maxAttempts: 3);
+        await downloadCoordinator.CheckAsync();
+        await downloadCoordinator.DownloadAsync();
+        Assert.Equal(3, downloadClient.DownloadCalls);
+        Assert.Equal(AppUpdateState.Failed, downloadCoordinator.State);
+        Assert.Equal(AppUpdateError.DownloadFailed, downloadCoordinator.Error);
+    }
+
+    [Fact]
     public async Task PackageVerifierAcceptsMatchingFreshAndCachedPackage()
     {
         using var directory = new TemporaryDirectory();

@@ -433,7 +433,6 @@ internal sealed class SetupWindow
         var wantsDesktopShortcut = Native.SendMessage(_controls[SetupElement.DesktopShortcut], Native.BM_GETCHECK,
             IntPtr.Zero, IntPtr.Zero).ToInt64() == Native.BST_CHECKED;
         _installing = true;
-        SetupState.Report(SetupState.Installing);
         _scene.Stage = null;
         ShowPage(SetupPage.Progress);
         var window = _window;

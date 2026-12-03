@@ -150,14 +150,21 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
     public Task<CodexRefreshResult> RefreshAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var binding = ReadBinding();
-        if (binding != _binding) _email = null;
-        _binding = binding;
-        var activeBinding = ActiveBinding();
-        var response = _source.ReadCached(activeBinding);
-        _snapshot = Project(response, activeBinding);
-        PublishIfChanged(_snapshot);
-        return Task.FromResult(new CodexRefreshResult(_snapshot,
+        var store = new CursorConnectionStore(_accounts, _profile.Id);
+        CodexQuotaSnapshot snapshot;
+        CursorUsageResponse response;
+        lock (store.SyncRoot)
+        {
+            var binding = store.Read().Binding;
+            if (binding != _binding) _email = null;
+            _binding = binding;
+            var activeBinding = ActiveBinding();
+            response = _source.ReadCached(activeBinding);
+            snapshot = Project(response, activeBinding);
+            _snapshot = snapshot;
+        }
+        PublishIfChanged(snapshot);
+        return Task.FromResult(new CodexRefreshResult(snapshot,
             UsedCache: response.Sample is not null, response.Failure));
     }
 
@@ -183,33 +190,55 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
         IsRefreshing = true;
         try
         {
-            var binding = ReadBinding();
-            if (binding != _binding) _email = null;
-            _binding = binding;
-            if (binding is not { Disconnected: false })
+            var store = new CursorConnectionStore(_accounts, _profile.Id);
+            CursorConnectionBinding? binding;
+            CodexQuotaSnapshot? disconnectedSnapshot = null;
+            lock (store.SyncRoot)
             {
-                _snapshot = Empty("cursor-disconnected") with { Status = CodexQuotaStatus.SignedOut };
-                PublishIfChanged(_snapshot);
-                return new(_snapshot, false, "cursor-disconnected");
+                binding = store.Read().Binding;
+                if (binding != _binding) _email = null;
+                _binding = binding;
+                if (binding is not { Disconnected: false })
+                {
+                    disconnectedSnapshot = Empty("cursor-disconnected") with { Status = CodexQuotaStatus.SignedOut };
+                    _snapshot = disconnectedSnapshot;
+                }
+            }
+            if (disconnectedSnapshot is not null)
+            {
+                PublishIfChanged(disconnectedSnapshot);
+                return new(disconnectedSnapshot, false, "cursor-disconnected");
             }
 
-            var response = await _source.RefreshAsync(binding, token).ConfigureAwait(false);
-            var current = ReadBinding();
-            if (current != binding)
+            var response = await _source.RefreshAsync(binding!, token).ConfigureAwait(false);
+            CodexQuotaSnapshot snapshot;
+            bool usedCache;
+            string? failure;
+            lock (store.SyncRoot)
             {
-                _binding = current;
-                _email = null;
-                _snapshot = current is { Disconnected: true }
-                    ? Empty("cursor-disconnected") with { Status = CodexQuotaStatus.SignedOut }
-                    : Empty("cursor-live-identity-mismatch") with { LastAttemptedRefresh = response.AttemptedAt };
-                PublishIfChanged(_snapshot);
-                return new(_snapshot, false, _snapshot.TechnicalDetail);
+                var current = store.Read().Binding;
+                if (current != binding)
+                {
+                    _binding = current;
+                    _email = null;
+                    snapshot = current is { Disconnected: true }
+                        ? Empty("cursor-disconnected") with { Status = CodexQuotaStatus.SignedOut }
+                        : Empty("cursor-live-identity-mismatch") with { LastAttemptedRefresh = response.AttemptedAt };
+                    _snapshot = snapshot;
+                    usedCache = false;
+                    failure = snapshot.TechnicalDetail;
+                }
+                else
+                {
+                    if (response.Email is not null) _email = response.Email;
+                    snapshot = Project(response, binding);
+                    _snapshot = snapshot;
+                    usedCache = response.Sample is null;
+                    failure = response.Failure;
+                }
             }
-
-            if (response.Email is not null) _email = response.Email;
-            _snapshot = Project(response, binding);
-            PublishIfChanged(_snapshot);
-            return new(_snapshot, response.Sample is null, response.Failure);
+            PublishIfChanged(snapshot);
+            return new(snapshot, usedCache, failure);
         }
         finally
         {
@@ -255,12 +284,17 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
                 ? previous!
                 : new CursorConnectionBinding(1, _profile.Id, identity.IdentityFingerprint,
                     _clock.UtcNow, Guid.NewGuid().ToString("N"));
-            store.Save(binding);
-            _binding = binding;
-            _email = identity.Email;
-            var cached = _source.ReadCached(binding);
-            _snapshot = Project(cached, binding);
-            PublishIfChanged(_snapshot);
+            CodexQuotaSnapshot snapshot;
+            lock (store.SyncRoot)
+            {
+                store.Save(binding);
+                _binding = binding;
+                _email = identity.Email;
+                var cached = _source.ReadCached(binding);
+                snapshot = Project(cached, binding);
+                _snapshot = snapshot;
+            }
+            PublishIfChanged(snapshot);
             return new(true, null, identity.IdentityFingerprint, identity.Email, binding);
         }
         catch (OperationCanceledException) { throw; }
@@ -275,14 +309,19 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
         try
         {
             var store = new CursorConnectionStore(_accounts, _profile.Id);
-            var binding = store.Read().Binding;
-            if (binding is null or { Disconnected: true }) return;
-            token.ThrowIfCancellationRequested();
-            store.Save(binding with { Disconnected = true });
-            _binding = binding with { Disconnected = true };
-            _email = null;
-            _snapshot = Empty("cursor-disconnected") with { Status = CodexQuotaStatus.SignedOut };
-            PublishIfChanged(_snapshot);
+            CodexQuotaSnapshot? snapshot = null;
+            lock (store.SyncRoot)
+            {
+                var binding = store.Read().Binding;
+                if (binding is null or { Disconnected: true }) return;
+                token.ThrowIfCancellationRequested();
+                store.Save(binding with { Disconnected = true });
+                _binding = binding with { Disconnected = true };
+                _email = null;
+                snapshot = Empty("cursor-disconnected") with { Status = CodexQuotaStatus.SignedOut };
+                _snapshot = snapshot;
+            }
+            PublishIfChanged(snapshot);
         }
         finally { _connectionGate.Release(); }
     }

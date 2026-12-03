@@ -22,6 +22,7 @@ public sealed class CodexLoginBindingTests
         var failed = await fixture.Refresh();
         Assert.False(failed.Snapshot.HasUsablePercentages);
         Assert.Empty(failed.Snapshot.RedeemableCredits);
+        Assert.NotEqual("codex-identity-mismatch", failed.Snapshot.TechnicalDetail);
         Assert.Equal(saved, File.ReadAllText(fixture.CachePath));
         fixture.FailQuota = false;
         fixture.Used = 73;
@@ -73,6 +74,25 @@ public sealed class CodexLoginBindingTests
         Assert.Empty((await fixture.Refresh()).Snapshot.Windows);
         Assert.Equal(saved, File.ReadAllText(fixture.CachePath));
         Assert.Equal(binding, File.ReadAllText(fixture.Binding.PathName));
+    }
+
+    [Fact]
+    public async Task CacheWriteErrorDuringFailureDoesNotLeaveStatusStuckAtRefreshing()
+    {
+        using var fixture = new LoginFixture();
+        await fixture.Refresh();
+        Assert.Equal(CodexQuotaStatus.Available, fixture.Service.Snapshot.Status);
+
+        fixture.FailQuota = true;
+        using var lockStream = new FileStream(fixture.CachePath, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        using var backupLock = File.Exists(fixture.CachePath + ".bak")
+            ? new FileStream(fixture.CachePath + ".bak", FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+            : null;
+        var failed = await fixture.Refresh();
+
+        Assert.NotEqual(CodexQuotaStatus.Refreshing, failed.Snapshot.Status);
+        Assert.NotEqual(CodexQuotaStatus.Refreshing, fixture.Service.Snapshot.Status);
+        Assert.False(fixture.Service.IsRefreshing);
     }
 
     [Fact]

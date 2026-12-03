@@ -129,46 +129,59 @@ public sealed class DesktopInstanceLease : IDisposable
     {
         if (!LocalOwners.TryAdd(name, 0)) return null;
         Mutex? mutex = null;
+        DesktopInstanceLease? lease = null;
         try
         {
             mutex = new Mutex(false, name, out _);
             var owns = false;
+            var abandoned = false;
             try { owns = mutex.WaitOne(0); }
-            catch (AbandonedMutexException) { owns = true; }
+            catch (AbandonedMutexException) { owns = true; abandoned = true; }
             if (!owns)
             {
                 mutex.Dispose();
                 LocalOwners.TryRemove(name, out _);
                 return null;
             }
-            var lease = new DesktopInstanceLease(mutex, name);
+            lease = new DesktopInstanceLease(mutex, name);
             // Keep the legacy session mutex/IPC contract. A file lease additionally
             // excludes this Windows user's other sessions from the shared data root.
             // Synthetic test mutexes never create or lock production user data.
             if (dataRoot is not null)
             {
-                try
+                var lockPath = Path.Combine(dataRoot, "desktop.lock");
+                var deadline = abandoned ? Stopwatch.StartNew() : null;
+                while (true)
                 {
-                    lease._dataLease = new FileStream(Path.Combine(dataRoot, "desktop.lock"),
-                        FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                }
-                catch (IOException ex) when (ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
-                {
-                    lease.Dispose();
-                    throw new IOException("CycleArc is already running in another Windows session. Close it there before starting this copy.");
-                }
-                catch
-                {
-                    lease.Dispose();
-                    throw;
+                    try
+                    {
+                        lease._dataLease = new FileStream(lockPath,
+                            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        break;
+                    }
+                    catch (IOException ex) when (ex.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021))
+                    {
+                        if (deadline is not null && deadline.Elapsed < TimeSpan.FromMilliseconds(500))
+                        {
+                            Thread.Sleep(25);
+                            continue;
+                        }
+                        lease.Dispose();
+                        throw new IOException("CycleArc is already running in another Windows session. Close it there before starting this copy.");
+                    }
                 }
             }
             return lease;
         }
         catch
         {
-            mutex?.Dispose();
-            LocalOwners.TryRemove(name, out _);
+            if (lease is not null)
+                lease.Dispose();
+            else
+            {
+                mutex?.Dispose();
+                LocalOwners.TryRemove(name, out _);
+            }
             throw;
         }
     }
@@ -179,12 +192,15 @@ public sealed class DesktopInstanceLease : IDisposable
         if (Environment.CurrentManagedThreadId != _ownerThreadId)
             throw new InvalidOperationException("DesktopInstanceLease must be disposed on its acquiring thread.");
         _disposed = true;
-        try { _mutex.ReleaseMutex(); }
+        try { _dataLease?.Dispose(); }
         finally
         {
-            _dataLease?.Dispose();
-            _mutex.Dispose();
-            LocalOwners.TryRemove(_name, out _);
+            try { _mutex.ReleaseMutex(); }
+            finally
+            {
+                _mutex.Dispose();
+                LocalOwners.TryRemove(_name, out _);
+            }
         }
     }
 }

@@ -157,12 +157,12 @@ public sealed class CursorUsageCollector : ICursorUsageSource
             if (failure == "cursor-live-identity-mismatch") previous = null;
             var good = sample is null ? previous?.LastGood : PreserveOnDemand(sample, previous?.LastGood);
             DateTimeOffset? retry = IsRetryableFailure(failure) && response.RetryAfter is { } retryAt
-                ? ClampRetry(retryAt, _clock.UtcNow) : null;
+                ? ClampRetry(retryAt, attempted) : null;
             var verifiedSuccess = verifiedIdentity && sample is not null;
             var sandFailure = sample is null || !includeSand ? previous?.SandFailure : response.SandFailure;
             var sandRetry = sample is null || !includeSand ? previous?.SandRetryAfter
                 : response.SandFailure == "cursor-sand-unavailable" && response.SandRetryAfter is { } optionalRetry
-                    ? ClampRetry(optionalRetry, _clock.UtcNow) : null;
+                    ? ClampRetry(optionalRetry, attempted) : null;
             var next = new Cache(2, _profileId, BindingKey(binding!), good, attempted, failure, retry,
                 sandFailure, sandRetry);
             try

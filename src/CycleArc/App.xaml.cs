@@ -148,9 +148,10 @@ public partial class App : Application
         catch
         {
             _log.Warn("Account registry could not be loaded; preserved for recovery");
+            _hotkey.Dispose();
+            _tray.Dispose();
             System.Windows.MessageBox.Show(UiText.T("The account list could not be loaded. Its files have been preserved. Restore codex-accounts.json from a valid backup and restart.",
                 "계정 목록을 불러오지 못했습니다. 파일은 보존했습니다. 유효한 백업으로 codex-accounts.json을 복원한 뒤 다시 시작하세요."), UiText.ProductName);
-            _tray.Dispose();
             Shutdown();
             return;
         }
@@ -470,6 +471,7 @@ public partial class App : Application
                 {
                     _settings.CursorActivityEnabled = false;
                     _cursorActivityRequested = false;
+                    _settingsWindow?.SyncCursorActivity(false);
                     try { _settingsStore.Save(_settings); }
                     catch (Exception ex) { _log.Error("Settings could not be saved", ex); }
                 }
@@ -671,6 +673,7 @@ public partial class App : Application
         // Save and Apply share this path; Apply keeps the window open afterwards.
         window.Saved += settings =>
         {
+            if (IsExiting) return;
             if (window.ResetWidgetPositionOnSave)
             {
                 var work = SystemParameters.WorkArea;
@@ -888,7 +891,7 @@ public partial class App : Application
             };
             widget.ContextMenuRequested += () => _tray.ShowWidgetContextMenu();
         }, _log.Info);
-        var overview = UsageAccountOverview.Create(_codex.Accounts, _codex.SelectedId, _settings.UsagePeriod);
+        var overview = UsageAccountOverview.Create(DisplayAccounts(_codex.Accounts), _codex.SelectedId, _settings.UsagePeriod);
         if (recreateWidget)
             _widgetController.Recreate(_settings, overview);
         else
@@ -989,6 +992,7 @@ public partial class App : Application
             RunExitCleanup(() => _flyout?.Hide(), "Popup shutdown failed");
             // Let the existing bounded client stop and reap its app-server process.
             await Task.WhenAll(_refresh.WaitForIdleAsync(), _creditUseTask, _discoveryTask, _passiveTask, _claudeIdentityTask, _updateTask, _updateWindowTask, _historyTask,
+                _cursorHookSync?.Completion ?? Task.CompletedTask,
                 _claudeWindow?.ActiveOperation ?? Task.CompletedTask,
                 _accountsWindow?.ActiveOperation ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(15));
         }

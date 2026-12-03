@@ -50,23 +50,19 @@ public sealed class UsageHistoryPanel : Expander
     private string[] _series = [];
     private int _generation;
     private bool _loading;
+    private bool _korean = UiText.IsKorean;
     private DateTimeOffset _lastRead;
     private DateTimeOffset _end;
     private TimeSpan Span => _range.SelectedIndex == 1 ? TimeSpan.FromDays(7) : _range.SelectedIndex == 2 ? TimeSpan.FromDays(30) : TimeSpan.FromHours(24);
     public UsageHistoryPanel()
     {
-        Header = UiText.T("Observed trends", "관측된 추이");
         Margin = new Thickness(12, 12, 12, 0);
         var content = new StackPanel();
         var controls = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
-        _range.ItemsSource = new[] { UiText.T("24 hours", "24시간"), UiText.T("7 days", "7일"), UiText.T("30 days", "30일") };
         _range.SelectedIndex = 0;
         controls.Children.Add(_range); controls.Children.Add(_metric);
         content.Children.Add(controls); content.Children.Add(_summary); content.Children.Add(_plot); content.Children.Add(_axis); content.Children.Add(_notice);
         _export.SetResourceReference(StyleProperty, "FlyoutLinkButton");
-        _export.Content = UiText.T("Export CSV…", "CSV로 내보내기…");
-        _export.ToolTip = UiText.T("Save this range's measurements for a spreadsheet. No account identity is included.",
-            "이 기간의 측정값을 스프레드시트용으로 저장합니다. 계정 정보는 포함하지 않습니다.");
         _export.Click += (_, _) => Export();
         content.Children.Add(_export);
         _notice.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
@@ -76,15 +72,42 @@ public sealed class UsageHistoryPanel : Expander
         _plot.Describe = point => FormatStamp(point.ObservedAt) + " · " + Amount(point) + " · " + Source(point.Source)
             + (point.Discontinuity == UsageHistoryDiscontinuity.None ? "" : " · " + BreakName(point.Discontinuity));
         Content = content;
-        System.Windows.Automation.AutomationProperties.SetName(_range, UiText.T("History range", "이력 기간"));
-        System.Windows.Automation.AutomationProperties.SetName(_metric, UiText.T("Measured metric", "측정 지표"));
-        _range.SelectionChanged += (_, _) => { _lastRead = default; Load(); };
+        ApplyText(initial: true);
+        _range.SelectionChanged += (_, _) => { if (_loading) return; _lastRead = default; Load(); };
         _metric.SelectionChanged += (_, _) => { if (!_loading) Draw(); };
         Expanded += (_, _) => Load();
     }
 
+    private void ApplyText(bool initial = false)
+    {
+        _korean = UiText.IsKorean;
+        Header = UiText.T("Observed trends", "관측된 추이");
+        var previousRange = initial ? 0 : Math.Max(0, _range.SelectedIndex);
+        _loading = true;
+        _range.ItemsSource = new[] { UiText.T("24 hours", "24시간"), UiText.T("7 days", "7일"), UiText.T("30 days", "30일") };
+        _range.SelectedIndex = Math.Min(previousRange, 2);
+        if (_view is not null && _series.Length > 0)
+        {
+            var previousMetric = _metric.SelectedIndex;
+            _metric.ItemsSource = _series.Select(id => MetricName(_view.Points.First(p => SeriesKey(p) == id))).ToArray();
+            _metric.SelectedIndex = Math.Clamp(previousMetric, 0, _series.Length - 1);
+        }
+        _loading = false;
+        _export.Content = UiText.T("Export CSV…", "CSV로 내보내기…");
+        _export.ToolTip = UiText.T("Save this range's measurements for a spreadsheet. No account identity is included.",
+            "이 기간의 측정값을 스프레드시트용으로 저장합니다. 계정 정보는 포함하지 않습니다.");
+        System.Windows.Automation.AutomationProperties.SetName(_range, UiText.T("History range", "이력 기간"));
+        System.Windows.Automation.AutomationProperties.SetName(_metric, UiText.T("Measured metric", "측정 지표"));
+        if (!initial)
+        {
+            if (_view is not null) Draw();
+            else _summary.Text = UiText.T("No observations", "관측 데이터 없음");
+        }
+    }
+
     public void Bind(CodexAccountView? account, Func<CodexAccountView, TimeSpan, UsageHistoryView>? read)
     {
+        if (_korean != UiText.IsKorean) ApplyText();
         var changed = _account?.Profile.Id != account?.Profile.Id || _account?.Snapshot.IdentityFingerprint != account?.Snapshot.IdentityFingerprint;
         _account = account; _read = read;
         Visibility = account is null ? Visibility.Collapsed : Visibility.Visible;
@@ -100,13 +123,15 @@ public sealed class UsageHistoryPanel : Expander
 
     private async void Load()
     {
-        if (!IsExpanded || _account is null || _read is null || UsageCreditPresentation.Hidden(_account.Snapshot)) return;
+        if (!IsExpanded || _account is null || _read is null || UsageCreditPresentation.Hidden(_account.Snapshot)
+            || Dispatcher.HasShutdownStarted) return;
         if (DateTimeOffset.UtcNow - _lastRead < TimeSpan.FromSeconds(30)) return;
         var account = _account; var reader = _read; var span = Span; var generation = ++_generation;
         _lastRead = _end = DateTimeOffset.UtcNow;
         try
         {
             var view = await Task.Run(() => reader(account, span));
+            if (Dispatcher.HasShutdownStarted) return;
             await Dispatcher.InvokeAsync(() =>
             {
                 if (generation != _generation) return;
@@ -120,8 +145,19 @@ public sealed class UsageHistoryPanel : Expander
                 Draw();
             });
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        { await Dispatcher.InvokeAsync(() => { if (generation == _generation) _notice.Text = UiText.T("History could not be read", "이력을 읽지 못했습니다"); }); }
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            try
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (generation == _generation) _notice.Text = UiText.T("History could not be read", "이력을 읽지 못했습니다");
+                });
+            }
+            catch (OperationCanceledException) { }
+        }
     }
 
     private void Draw()

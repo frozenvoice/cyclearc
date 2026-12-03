@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -24,7 +25,8 @@ public static class DesktopBootstrap
 
     public static int Run(string[] args)
     {
-        var quiet = args.Contains("--quiet", StringComparer.Ordinal);
+        var quiet = args.Contains("--quiet", StringComparer.Ordinal)
+            || args.Contains("--autorun", StringComparer.Ordinal);
         try
         {
             var options = DesktopLaunchOptions.Parse(args);
@@ -259,7 +261,12 @@ public static class DesktopBootstrap
                             : DesktopInstanceResponse.Failure("different-instance");
                         if (!response.Succeeded || response.ProcessId != started.Id || !started.WaitForExit(22000))
                         {
-                            started.Kill();
+                            try { started.Kill(); }
+                            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                            {
+                                started.Refresh();
+                                if (!started.HasExited) throw;
+                            }
                             if (!started.WaitForExit(10000)) throw new IOException("The failed CycleArc process could not be stopped.");
                         }
                     }

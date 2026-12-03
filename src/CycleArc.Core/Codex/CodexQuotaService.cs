@@ -16,6 +16,7 @@ public sealed class CodexQuotaService
     private readonly CodexAccountProfile? _profile;
     private CodexAccountIdentity? _identity;
     private bool _discardCachedIdentity;
+    private bool _awaitingPostLoginQuota;
     private readonly CodexIdentityBindingStore? _identityBindings;
     private CodexQuotaSnapshot? _boundCache;
     private bool _identityMismatch;
@@ -175,6 +176,7 @@ public sealed class CodexQuotaService
                     _store.Save(success);
                     _boundCache = success;
                     _discardCachedIdentity = false;
+                    _awaitingPostLoginQuota = false;
                     Publish(success);
                     _lastFailureSignature = null;
                     return new CodexRefreshResult(success, UsedCache: false, null);
@@ -292,6 +294,18 @@ public sealed class CodexQuotaService
         if (_profile is not null && RequiresBoundIdentity())
             return PersistBoundFailure(status, attempted, stage, detail);
 
+        if (_profile is not null && _awaitingPostLoginQuota)
+        {
+            var empty = CodexQuotaSnapshot.Empty(status, detail) with
+            {
+                LastAttemptedRefresh = attempted,
+                IdentityFingerprint = _identity?.StableAccountFingerprint,
+            };
+            LogFailure(status, stage, detail);
+            Publish(empty);
+            return new CodexRefreshResult(empty, UsedCache: false, detail);
+        }
+
         var cached = _discardCachedIdentity ? _snapshot : _store.Load() ?? _snapshot;
         if (_profile is not null && _identityVerified && !CacheMatchesVerifiedIdentity(cached))
         {
@@ -312,7 +326,13 @@ public sealed class CodexQuotaService
         };
 
         if (_discardCachedIdentity || HasCachedData(next) || next.LastSuccessfulRefresh is not null)
-            _store.Save(next);
+        {
+            try { _store.Save(next); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            {
+                LogFailure(status, "cache-save", CodexProtocol.SanitizeDiagnostic(ex.GetType().Name, 80));
+            }
+        }
         LogFailure(status, stage, detail);
         Publish(next);
         return new CodexRefreshResult(next, UsedCache: preserve, detail);
@@ -438,6 +458,7 @@ public sealed class CodexQuotaService
     private void ForgetIdentity()
     {
         _discardCachedIdentity = true;
+        _awaitingPostLoginQuota = false;
         _identity = null;
         _identityVerified = false;
         _redemptionKeys.Clear();
@@ -530,6 +551,7 @@ public sealed class CodexQuotaService
                 _boundCache = null;
                 _identityMismatch = false;
                 _identityBindingUnavailable = false;
+                _awaitingPostLoginQuota = true;
                 ApplyIdentity(identity);
             }
 

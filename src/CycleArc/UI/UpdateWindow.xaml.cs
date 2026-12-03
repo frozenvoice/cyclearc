@@ -26,7 +26,9 @@ public partial class UpdateWindow : Window
             _updates.Changed -= Refresh;
             UiText.Changed -= Refresh;
             _operations.Cancel();
-            _operations.Dispose();
+            var pending = ActiveOperation;
+            if (pending.IsCompleted) _operations.Dispose();
+            else _ = pending.ContinueWith(_ => _operations.Dispose(), TaskScheduler.Default);
         };
         Refresh();
     }
@@ -80,10 +82,15 @@ public partial class UpdateWindow : Window
         ActionButton.IsEnabled = !busy && state is AppUpdateState.Available or AppUpdateState.Ready or AppUpdateState.Failed;
     }
 
-    private async void OnCheck(object sender, RoutedEventArgs e) => await Track(_updates.CheckAsync(_operations.Token));
+    private async void OnCheck(object sender, RoutedEventArgs e)
+    {
+        if (_closed) return;
+        await Track(_updates.CheckAsync(_operations.Token));
+    }
     private void OnLater(object sender, RoutedEventArgs e) => Close();
     private async void OnAction(object sender, RoutedEventArgs e)
     {
+        if (_closed) return;
         if (_updates.State == AppUpdateState.Ready)
         {
             // Hashing the full package and handing off to Update.exe must not block WPF.

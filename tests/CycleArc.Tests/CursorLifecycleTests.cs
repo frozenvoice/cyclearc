@@ -250,6 +250,61 @@ public sealed class CursorLifecycleTests
     }
 
     [Fact]
+    public async Task LiveRefreshRacingWithDisconnectNeverResurrectsLiveQuota()
+    {
+        using var data = new Data();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<CursorUsageResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var collector = new CursorUsageCollector(data.Accounts, data.Profile.Id,
+            new BlockingCursorClient(data.Client, started, release), data.Clock);
+        var service = new CursorQuotaService(data.Accounts, data.Profile, data.Client, collector, data.Clock);
+
+        var refreshTask = service.RefreshLiveAsync(default);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await service.DisconnectAsync(default);
+        release.SetResult(new(data.Sample, null, Email: data.Email,
+            IdentityFingerprint: data.Fingerprint, AttemptedAt: data.Clock.UtcNow));
+        var result = await refreshTask;
+
+        Assert.False(service.IsConnected);
+        Assert.Equal(CodexQuotaStatus.SignedOut, service.Snapshot.Status);
+        Assert.Equal("cursor-disconnected", service.Snapshot.TechnicalDetail);
+        Assert.Empty(service.Snapshot.Windows);
+        Assert.Equal(CodexQuotaStatus.SignedOut, result.Snapshot.Status);
+    }
+
+    [Fact]
+    public async Task RetryAfterAboveOneDayClampsWithinCacheReloadBounds()
+    {
+        using var data = new Data();
+        await data.Collector().RefreshAsync(data.Binding, default);
+
+        var attempted = Now.AddMinutes(5);
+        data.Clock.UtcNow = attempted.AddSeconds(10);
+        data.Client.Next = new(null, "cursor-live-rate-limited",
+            RetryAfter: attempted.AddHours(30), AttemptedAt: attempted);
+        await data.Collector().RefreshAsync(data.Binding, default);
+
+        var reloaded = data.Collector().ReadCached(data.Binding);
+        Assert.NotNull(reloaded.Sample);
+        Assert.Equal("cursor-live-rate-limited", reloaded.Failure);
+        Assert.Equal(attempted.AddHours(24), reloaded.RetryAfter);
+    }
+
+    private sealed class BlockingCursorClient(
+        ICursorUsageClient inner,
+        TaskCompletionSource started,
+        TaskCompletionSource<CursorUsageResponse> release) : ICursorUsageClient
+    {
+        public Task<CursorConnectionResult> ReadIdentityAsync(CancellationToken token) => inner.ReadIdentityAsync(token);
+        public Task<CursorUsageResponse> FetchAsync(CursorConnectionBinding binding, CancellationToken token, bool includeSand = true)
+        {
+            started.TrySetResult();
+            return release.Task;
+        }
+    }
+
+    [Fact]
     public async Task CancellationLeavesCacheAndReceiptUnchanged()
     {
         using var data = new Data();

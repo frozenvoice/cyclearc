@@ -162,6 +162,20 @@ public sealed class UsageHistoryTests : IDisposable
     }
 
     [Fact]
+    public void CursorSandWindowUsesStableSeriesIdAndGrokBotLabel()
+    {
+        var store = Store();
+        var account = Account(Now, provider: UsageProviderId.Cursor);
+        account = account with { Snapshot = account.Snapshot with { Windows = [
+            new("cursor-sand", 35, 10080, Now.AddDays(3), CodexWindowKind.Other)
+        ] } };
+        store.Record([account], Now);
+        var point = Assert.Single(store.Read(account, TimeSpan.FromDays(1), Now).Points);
+        Assert.Equal("cursor-sand", point.SeriesId);
+        Assert.Equal("Grok Bot", point.Label);
+    }
+
+    [Fact]
     public void PeriodLimitSourceAndCumulativeDropMarkDiscontinuities()
     {
         var store = Store();

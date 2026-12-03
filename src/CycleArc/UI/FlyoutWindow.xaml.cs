@@ -959,6 +959,8 @@ public partial class FlyoutWindow : Window
             || _creditSnapshot?.Status != CodexQuotaStatus.Available) return;
         var profileId = SelectedProfileId;
         var accountName = SelectedAccountText.Text;
+        var confirmed = false;
+        string? resultNotice = null;
         _redeemingCredit = true; // Own the guard before opening a modal nested dispatcher.
         try
         {
@@ -970,14 +972,14 @@ One credit will be consumed.",
 {item.Text}
 리셋권 1개가 소모됩니다.");
             if (profileId is not null) prompt = accountName + Environment.NewLine + prompt;
-            var confirmed = ConfirmCreditForTest?.Invoke(prompt)
+            confirmed = ConfirmCreditForTest?.Invoke(prompt)
                 ?? (System.Windows.MessageBox.Show(this, prompt, UiText.T("Use reset", "리셋권 사용"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
             if (!confirmed) return;
             var outcome = profileId is not null && RedeemAccountCredit is not null
                 ? await RedeemAccountCredit(profileId, item.CreditId)
                 : RedeemCredit is not null ? await RedeemCredit(item.CreditId) : CreditRedemptionOutcome.Unavailable;
-            CreditExpiryNotice.Text = outcome switch
+            resultNotice = outcome switch
             {
                 CreditRedemptionOutcome.Reset or CreditRedemptionOutcome.AlreadyRedeemed =>
                     UiText.T("Reset applied. Check the current limit status above.", "초기화가 적용되었습니다. 갱신된 상태를 위에서 확인하세요."),
@@ -986,22 +988,21 @@ One credit will be consumed.",
                 CreditRedemptionOutcome.Unknown => UiText.T("Result unconfirmed. Refresh before retrying this credit.", "처리 결과를 확인하지 못했습니다. 새로고침 후 같은 리셋권을 재확인하세요."),
                 _ => UiText.T("Could not use the reset. Refresh and try again.", "초기화를 실행하지 못했습니다. 새로고침 후 다시 시도하세요.")
             };
-            CreditExpiryNotice.Visibility = Visibility.Visible;
         }
         catch
         {
-            CreditExpiryNotice.Text = UiText.T("Result unconfirmed. Refresh before retrying.", "처리 결과를 확인하지 못했습니다. 새로고침 후 재확인하세요.");
-            CreditExpiryNotice.Visibility = Visibility.Visible;
+            if (confirmed)
+                resultNotice = UiText.T("Result unconfirmed. Refresh before retrying.", "처리 결과를 확인하지 못했습니다. 새로고침 후 재확인하세요.");
         }
         finally
         {
             _redeemingCredit = false;
-            // Preserve the result notice while restoring row button state.
-            var notice = CreditExpiryNotice.Text;
-            var visibility = CreditExpiryNotice.Visibility;
             if (_creditSnapshot is not null) BindCreditCard(_creditSnapshot);
-            CreditExpiryNotice.Text = notice;
-            CreditExpiryNotice.Visibility = visibility;
+            if (confirmed && resultNotice is not null && string.Equals(SelectedProfileId, profileId, StringComparison.Ordinal))
+            {
+                CreditExpiryNotice.Text = resultNotice;
+                CreditExpiryNotice.Visibility = Visibility.Visible;
+            }
         }
     }
     private System.Windows.Controls.ToolTip MakeTooltip(string text) => new()

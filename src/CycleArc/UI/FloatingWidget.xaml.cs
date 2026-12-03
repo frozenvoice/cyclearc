@@ -673,7 +673,7 @@ public partial class FloatingWidget : Window
     /// Shows an opacity on the ground without saving or relayout, for the settings slider.
     public void PreviewBackgroundOpacity(double opacity) => WidgetBackdrop.Opacity = Math.Clamp(opacity, 0.3, 1);
 
-    public void Apply(AppSettings settings)
+    public void ApplyDisplayOptions(AppSettings settings)
     {
         _showMoney = settings.WidgetFinancialSummaryEnabled;
         _showResets = settings.WidgetResetSummaryEnabled;
@@ -684,6 +684,11 @@ public partial class FloatingWidget : Window
             // The column count depends on the module width, so the grid is rebuilt.
             _shape = (-1, -1, -1);
         }
+    }
+
+    public void Apply(AppSettings settings)
+    {
+        ApplyDisplayOptions(settings);
         ApplyEdgeSnapSettings(settings);
         using var activation = new PassiveUpdate();
         _applying = true;

@@ -192,7 +192,7 @@ public sealed class AppUpdateCoordinator
                     candidate = await _client.CheckAsync(token).ConfigureAwait(false);
                     break;
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     FinishFailure(operationId, AppUpdateError.Canceled);
                     return;
@@ -221,7 +221,7 @@ public sealed class AppUpdateCoordinator
                 FinishIdle(operationId);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             FinishFailure(operationId, AppUpdateError.Canceled);
         }
@@ -248,7 +248,7 @@ public sealed class AppUpdateCoordinator
                     FinishReady(operationId);
                     return;
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     FinishFailure(operationId, AppUpdateError.Canceled);
                     return;
@@ -264,7 +264,7 @@ public sealed class AppUpdateCoordinator
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             FinishFailure(operationId, AppUpdateError.Canceled);
         }

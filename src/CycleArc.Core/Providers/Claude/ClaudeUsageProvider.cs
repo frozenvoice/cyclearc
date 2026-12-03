@@ -390,10 +390,20 @@ public sealed class ClaudeQuotaService : IUsageAccountService, ILiveUsageAccount
     private async Task PersistResetTimingAsync(CancellationToken token)
     {
         if (await _resets.PersistAsync(token, _clock.UtcNow).ConfigureAwait(false)) return;
-        _snapshot = _snapshot with { Windows = _snapshot.Windows.Select(w =>
-            w.ResetObservation is not null
-                ? w with { ResetsAt = null, ResetObservation = w.ResetObservation with { State = ClaudeResetObservationState.NotProvided } }
-                : w).ToArray(), Status = CodexQuotaStatus.Stale, TechnicalDetail = "claude-reset-cache-unavailable" };
+        var windows = _snapshot.Windows.Count == 0
+            ? _snapshot.Windows
+            : _snapshot.Windows.Select(w =>
+                w.ResetObservation is not null
+                    ? w with { ResetsAt = null, ResetObservation = w.ResetObservation with { State = ClaudeResetObservationState.NotProvided } }
+                    : w).ToArray();
+        if (WidgetStatusPresentation.HidesQuota(_snapshot)
+            || _snapshot.Status is not (CodexQuotaStatus.Available or CodexQuotaStatus.Stale)
+            || _snapshot.TechnicalDetail is "claude-auth-required" or "claude-live-auth-required")
+        {
+            _snapshot = _snapshot with { Windows = windows };
+            return;
+        }
+        _snapshot = _snapshot with { Windows = windows, Status = CodexQuotaStatus.Stale, TechnicalDetail = "claude-reset-cache-unavailable" };
     }
 
     private static ClaudeLiveUsageWindow? Local(ClaudeRateLimit? limit) => limit is null ? null

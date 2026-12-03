@@ -88,7 +88,7 @@ public sealed class CodexIdentityRecoveryTests
             (_, _) => Task.CompletedTask,
             CancellationToken.None);
 
-        Assert.Equal(CodexQuotaStatus.Unavailable, result.Status);
+        Assert.Equal(CodexQuotaStatus.ProtocolMismatch, result.Status);
         Assert.Equal("codex-reconnect-quota-failed", result.Detail);
         Assert.Equal(oldRegistry, scenario.ReadRegistry());
         Assert.Equal(oldCache, scenario.ReadImportedCache());
