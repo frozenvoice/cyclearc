@@ -22,15 +22,24 @@ internal static class SetupState
     public static void Report(string state)
     {
         if (string.IsNullOrWhiteSpace(Path)) return;
-        try
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            var directory = System.IO.Path.GetDirectoryName(Path);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(Path, state + Environment.NewLine);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            // Never let progress reporting take down an installation.
+            try
+            {
+                var directory = System.IO.Path.GetDirectoryName(Path);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllText(Path, state + Environment.NewLine);
+                return;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(25);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Never let progress reporting take down an installation.
+                return;
+            }
         }
     }
 }

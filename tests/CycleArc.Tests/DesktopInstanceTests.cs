@@ -145,6 +145,52 @@ public sealed class DesktopInstanceTests
         Assert.Equal("timeout", response.Error);
     }
 
+    [Fact]
+    public void LeaseDisposeReleasesDataLockBeforeSessionMutex()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "cyclearc-lease-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var name = @"Local\CycleArc.Test." + Guid.NewGuid().ToString("N");
+        try
+        {
+            Exception? failure = null;
+            using var stop = new CancellationTokenSource();
+            var waiter = new Thread(() =>
+            {
+                try
+                {
+                    while (!stop.IsCancellationRequested)
+                    {
+                        using var lease = DesktopInstanceLease.TryAcquire(name, root);
+                        if (lease is not null) Thread.Yield();
+                    }
+                }
+                catch (Exception ex) { failure = ex; }
+            }) { IsBackground = true };
+            waiter.Start();
+            for (var i = 0; i < 60 && failure is null; i++)
+            {
+                using var lease = DesktopInstanceLease.TryAcquire(name, root);
+                if (lease is not null) Thread.Yield();
+            }
+            stop.Cancel();
+            waiter.Join(TimeSpan.FromSeconds(5));
+            Assert.Null(failure);
+
+            using (var external = new FileStream(Path.Combine(root, "desktop.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.Throws<IOException>(() => DesktopInstanceLease.TryAcquire(name, root));
+            }
+            using var recovered = DesktopInstanceLease.TryAcquire(name, root);
+            Assert.NotNull(recovered);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static async Task<DesktopInstanceResponse> SendRawAsync(string pipeName, byte[] payload)
     {
         using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,

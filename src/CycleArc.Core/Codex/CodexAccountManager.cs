@@ -24,6 +24,7 @@ public sealed class CodexAccountManager : IDisposable
     private readonly HashSet<string> _identityConflictMarkersPending = new(StringComparer.Ordinal);
     private readonly HashSet<string> _identityConflictMarkerWrites = new(StringComparer.Ordinal);
     private readonly HashSet<string> _refreshingProfiles = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _draftProfiles = new(StringComparer.Ordinal);
 
     public CodexAccountManager(CodexAccountStore store, string defaultHome,
         Func<CodexAccountProfile, CodexQuotaService> createService, Func<string?> configuredPath)
@@ -138,7 +139,9 @@ public sealed class CodexAccountManager : IDisposable
         return profile;
     }
 
-    public CodexAccountProfile AddCursor(string label)
+    public CodexAccountProfile AddCursor(string label) => AddCursor(label, asDraft: false);
+
+    private CodexAccountProfile AddCursor(string label, bool asDraft)
     {
         CodexAccountProfile profile;
         lock (_gate)
@@ -150,6 +153,7 @@ public sealed class CodexAccountManager : IDisposable
                 Save(_configuration with { Version = 3, Profiles = _configuration.Profiles.Append(profile).ToArray(),
                     SelectedId = _configuration.Profiles.Count == 0 ? profile.Id : _configuration.SelectedId });
                 AddService(profile, service);
+                if (asDraft) _draftProfiles.Add(profile.Id);
             }
             catch { ReleaseService(service); throw; }
         }
@@ -164,7 +168,7 @@ public sealed class CodexAccountManager : IDisposable
         string? duplicateDraftId = null;
         try
         {
-            if (id is null) { draft = AddCursor(label); id = draft.Id; }
+            if (id is null) { draft = AddCursor(label, asDraft: true); id = draft.Id; }
             ICursorAccountOperations? operations;
             lock (_gate)
             {
@@ -222,7 +226,13 @@ public sealed class CodexAccountManager : IDisposable
                     && new CursorConnectionStore(_store, draft.Id).Read() is { Binding: null, Unavailable: false })
                     Remove(draft.Id);
             }
-            finally { _loginGate.Release(); Changed?.Invoke(); }
+            finally
+            {
+                if (draft is not null)
+                    lock (_gate) _draftProfiles.Remove(draft.Id);
+                _loginGate.Release();
+                Changed?.Invoke();
+            }
         }
     }
 
@@ -300,7 +310,8 @@ public sealed class CodexAccountManager : IDisposable
 
     public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval)
     {
-        lock (_gate) return _services.Any(pair => pair.Key != _loginProfile && pair.Value.ShouldRefresh(now, interval));
+        lock (_gate) return _services.Any(pair => pair.Key != _loginProfile && !_draftProfiles.Contains(pair.Key)
+            && pair.Value.ShouldRefresh(now, interval));
     }
 
     // Passive sources need no remote probe. Poll their projected inbox independently of
@@ -354,7 +365,8 @@ public sealed class CodexAccountManager : IDisposable
                 token.ThrowIfCancellationRequested();
                 lock (_gate)
                 {
-                    if (profile.Id == _loginProfile || !_services.TryGetValue(profile.Id, out service)) return;
+                    if (profile.Id == _loginProfile || _draftProfiles.Contains(profile.Id)
+                        || !_services.TryGetValue(profile.Id, out service)) return;
                     if (interval is { } age && !service.ShouldRefresh(DateTimeOffset.Now, age)) return;
                     tracked = _refreshingProfiles.Add(profile.Id);
                 }
@@ -365,7 +377,8 @@ public sealed class CodexAccountManager : IDisposable
                 acquired = true;
                 lock (_gate)
                 {
-                    if (profile.Id == _loginProfile || !_services.TryGetValue(profile.Id, out var current)
+                    if (profile.Id == _loginProfile || _draftProfiles.Contains(profile.Id)
+                        || !_services.TryGetValue(profile.Id, out var current)
                         || !ReferenceEquals(current, service)) return;
                     if (interval is { } age && !service.ShouldRefresh(DateTimeOffset.Now, age)) return;
                 }

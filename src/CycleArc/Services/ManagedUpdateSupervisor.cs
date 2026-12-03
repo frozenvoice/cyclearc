@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -185,14 +186,28 @@ internal static class ManagedUpdateSupervisor
     private static void StopLaunched(Process? child, string executable)
     {
         if (child is null || child.HasExited) return;
-        if (!SamePath(child.MainModule?.FileName, executable)) throw new IOException("The new process identity changed.");
+        string? modulePath;
+        try { modulePath = child.MainModule?.FileName; }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            child.Refresh();
+            if (child.HasExited) return;
+            throw;
+        }
+        if (!SamePath(modulePath, executable)) throw new IOException("The new process identity changed.");
         var status = Request(DesktopInstanceCommand.Status);
         if (status.Succeeded && status.ProcessId == child.Id && SamePath(status.ExecutablePath, executable))
         {
             Request(DesktopInstanceCommand.Shutdown, status);
             if (child.WaitForExit(22000)) return;
         }
-        child.Kill();
+        try { child.Kill(); }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            child.Refresh();
+            if (child.HasExited) return;
+            throw;
+        }
         if (!child.WaitForExit(10000)) throw new IOException("The failed new desktop could not stop.");
     }
 

@@ -38,7 +38,7 @@ Release artifacts are unsigned unless an approved code-signing pipeline is confi
 - **Codex not found:** install the CLI, or select its executable in **Settings → Connection**. **Login changed / Check connection:** [reconnect the affected profile](docs/README.en.md#codex-connection-recovery); account selection does not change another app's login.
 - **Codex offline:** If an account lookup fails after CycleArc has verified the login, the widget keeps its last known usage and check time with a warning. A successful refresh clears the warning. After restarting CycleArc, the login must be verified again before cached usage can appear.
 - **Claude awaiting usage or stale data:** sign into the same Claude Desktop account and refresh. If Desktop is already signed in but CycleArc still requests its login, older CycleArc builds may miss Desktop's migrated data location; update CycleArc and refresh. Reconnecting the CLI alone does not repair that discovery failure. Local receipts keep their original time; unknown reset times stay unknown. Repeated server throttling can require a longer interval in **Settings → Connection**. [Claude connection and recovery](docs/README.en.md#claude-code-connection).
-- **Claude reset source:** a date retained across continuous Desktop/Code observations is marked **prior**; its tooltip keeps the original source and time. Ambiguous periods stay unknown, and elapsed dates await an update. [Reset evidence policy](docs/CLAUDE-RESET-CONTINUITY.md).
+- **Claude reset source:** a date retained across continuous Desktop/Code observations is marked **prior**; its tooltip keeps the original source and time. Ambiguous periods stay unknown, and elapsed dates stay unconfirmed until a source supplies a future time. [Reset evidence policy](docs/CLAUDE-RESET-CONTINUITY.md).
 - **Cursor login changed:** sign back into the original account in Cursor to reconnect the profile. [Cursor connection and quota details](docs/CURSOR.md).
 - **Cursor sign-in required while Cursor is already signed in:** older builds read Cursor's sealed local access token as if it were a JWT, so Reconnect stops at sign-in required. Update CycleArc and choose **Reconnect**. Cursor's own sign-in is left as it is.
 - **Cursor recent request shows Disconnected:** CycleArc's entries are no longer in Cursor's `hooks.json`. Turn **Settings → Connection → Cursor recent request** off, apply, then turn it on again to reconnect; remaining usage is unaffected. [What the recent request means](docs/README.en.md#cursor-connection).
@@ -62,7 +62,7 @@ The [detailed user guide](docs/README.en.md) includes account examples, producti
 
 The popup and widget keep separate saved zoom levels. A small percentage between each header's magnifying-glass −/+ buttons shows the current size relative to the original 100%, and updates with buttons or shortcuts. Localized tooltips and accessible names match `Ctrl + +` / `Ctrl + -` (80–150%); `Ctrl + 0` restores 100%. The popup briefly identifies the actual display period and any fallback. Full shared-period behavior is explained once in **Settings → General → Display period & tray guide**. Healthy, unprovided credit details use a small folded row; zero, unknown, old data, failures and reconnection requirements remain distinct.
 
-For a healthy Codex or live Claude server check, the popup marks an even-pace point on the ring: what would be left now if the shown limit were spent evenly through its window. The ring's tooltip names it. A line under the ring states the current pace: **On track · about 45% left at reset**, **Tight · about 8% left at reset** (under 15%), or **Runs out around 16:29 · 1h 40m before reset**, with a green, amber or orange outline. It extends the average rate since the window began, as reported at the check time, and makes no extra requests. Nothing is shown for Claude Desktop history or statusLine receipts, stale or failed data, Cursor allowances, unknown or passed resets, unused or used-up limits, or the first 10% (at least 30 minutes) of a window.
+For a healthy Codex or live Claude server check, the popup marks an even-pace point on the ring: what would be left now if the shown limit were spent evenly through its window. The ring's tooltip names it. A line under the ring states the current pace: **On track · about 45% left at reset**, **Tight · about 8% left at reset** (under 15%), or **Runs out around 16:29 · 1h 40m before reset**, with a green, amber or orange outline. It extends the average rate since the window began, as reported at the check time, and makes no extra requests. Nothing is shown for Claude Desktop history or statusLine receipts, stale or failed data, Cursor allowances, unknown or passed resets, unused or used-up limits, or the first 10% (at least 30 minutes) of a window. When a live Claude response also reports a per-model weekly limit, the detail popup shows that model's usage, weekly-limit share and reset below the shared weekly limit without changing the ring, widget, tray or history.
 
 In the widget, Tab moves through the header controls and then the account modules, with a visible focus indicator. Press Enter or Space on an account module to select it and open its existing detail popup. Clicking a module does the same; dragging the header or empty area still moves the widget and saves its position.
 
@@ -82,7 +82,7 @@ CycleArc makes no model requests to measure usage and collects no prompts, conve
 
 ## Build from source
 
-These requirements describe the 0.11.0 source build. Release downloads (installer and portable ZIP) bundle the .NET 10 runtime; their release notes identify it.
+These requirements describe the 0.13.0 source build. Release downloads (installer and portable ZIP) bundle the .NET 10 runtime; their release notes identify it.
 
 Use Windows, PowerShell 7 and the .NET 10 SDK selected by [`global.json`](global.json). Building the Native AOT Setup window also requires Visual Studio 2022 / Build Tools with **Desktop development with C++**, MSVC x64/x86 tools and a Windows SDK.
 
@@ -102,4 +102,4 @@ This runs the shared Release build and unit tests without publishing, packaging,
 
 ## License
 
-[MIT](LICENSE). CycleArc is an independent project and is not affiliated with or endorsed by OpenAI or Anthropic.
+[MIT](LICENSE). CycleArc is an independent project and is not affiliated with or endorsed by OpenAI, Anthropic or Cursor.

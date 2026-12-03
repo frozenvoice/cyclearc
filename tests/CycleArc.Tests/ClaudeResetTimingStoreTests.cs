@@ -146,6 +146,25 @@ public class ClaudeResetTimingStoreTests
     }
 
     [Fact]
+    public async Task FailedResetTimingPersistPreservesIdentityMismatchState()
+    {
+        using var data = new Data();
+        var service = data.Service();
+        await service.RefreshLiveAsync(default);
+        File.Delete(data.Timing.PathName);
+        if (File.Exists(data.Timing.PathName + ".bak")) File.Delete(data.Timing.PathName + ".bak");
+        Directory.CreateDirectory(data.Timing.PathName);
+
+        data.Clock.UtcNow = Now.AddMinutes(2);
+        data.Client.Next = new(null, "claude-live-identity-mismatch");
+        await service.RefreshLiveAsync(default);
+
+        Assert.Equal(CodexQuotaStatus.Unavailable, service.Snapshot.Status);
+        Assert.Equal("claude-live-identity-mismatch", service.Snapshot.TechnicalDetail);
+        Assert.Empty(service.Snapshot.Windows);
+    }
+
+    [Fact]
     public async Task UnchangedPassivePollsDoNotMutateTheLedgerOrLiveCache()
     {
         using var data = new Data();

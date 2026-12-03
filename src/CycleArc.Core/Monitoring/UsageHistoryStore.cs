@@ -473,14 +473,14 @@ public sealed class UsageHistoryStore(string root)
     private static string WindowId(CodexQuotaWindow window) => window.LimitId switch
     {
         "five_hour" or "seven_day" or "cursor-auto" or "cursor-api" or "cursor-plan" or "cursor-on-demand"
-            or "cursor-team-on-demand" or "cursor-team-pool" or "cursor-overall" or "cursor-grok" => window.LimitId,
+            or "cursor-team-on-demand" or "cursor-team-pool" or "cursor-overall" or "cursor-sand" or "cursor-grok" => window.LimitId,
         _ => "window-" + window.Kind + "-" + Hash(window.LimitId ?? window.WindowDurationMinutes?.ToString() ?? "unknown")
     };
     private static string WindowLabel(CodexQuotaWindow window) => window.LimitId switch
     {
         "cursor-auto" => "Auto", "cursor-api" => "API", "cursor-plan" => "Plan included", "cursor-on-demand" => "On-demand",
         "cursor-team-on-demand" => "Team on-demand", "cursor-team-pool" => "Team pool", "cursor-overall" => "Overall",
-        "cursor-grok" => "Grok", _ => window.Kind switch { CodexWindowKind.FiveHour => "5-hour", CodexWindowKind.Weekly => "Weekly", _ => "Other limit" }
+        "cursor-sand" => "Grok Bot", "cursor-grok" => "Grok", _ => window.Kind switch { CodexWindowKind.FiveHour => "5-hour", CodexWindowKind.Weekly => "Weekly", _ => "Other limit" }
     };
     private sealed record Document(int Version, string Key, List<UsageHistoryPoint> Points, List<UsageHistoryStatus> Statuses,
         DateTimeOffset? WrittenAt = null);
