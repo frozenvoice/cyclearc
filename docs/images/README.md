@@ -1,5 +1,12 @@
 # Documentation previews
 
+On **2026-12-07**, the 18 `overview-{dark,light}.png`,
+`accounts-overview-{en,ko}-{dark,light}.png`, `claude-live-{en,ko}-{dark,light}.png`,
+`claude-waiting-{en,ko}-{dark,light}.png` and `claude-overview-{en,ko}-{dark,light}.png`
+previews were refreshed from the **0.13.1** Release build. Each production WPF view was
+visually inspected with synthetic accounts at 100% app zoom on a 125% host-DPI desktop.
+Reproduce with `--usage-period-screenshots artifacts/previews` after building that version.
+
 On **2026-10-22** the `monitoring-*`, `overview-*`, `accounts-*`, `claude-live-*`,
 `claude-overview-*`, `claude-waiting-*`, `settings.png`, `settings-ko-dark.png`, `widget.png` and
 `tray-widget-menu-{en,ko}.png` previews were refreshed from the development source with synthetic
