@@ -36,11 +36,8 @@ The **Codex**, **Claude** or **Cursor** label on account cards, selected details
 
 [Download for Windows](https://github.com/frozenvoice/cyclearc/releases/latest) · [Multi-account examples](#accounts) · [한국어](README.ko.md) · [Quick start](../README.md) · [Report an issue](https://github.com/frozenvoice/cyclearc/issues)
 
-Except for the Cursor widget previews refreshed on 2026-10-14 from 0.10.1 development
-source, current popup, widget and settings previews use the **0.10.0 development source** with
-synthetic accounts. The published stable release as of **2026-11-11** is **0.13.0**;
-the latest-release link can change. Historical comparisons and sample update screens are
-labeled separately.
+Previews use synthetic accounts. The overview and account detail previews show **0.13.1**.
+The [image guide](images/README.md) records the source versions for other previews and historical comparisons.
 
 <table>
   <tr>
@@ -95,7 +92,7 @@ Production views with synthetic usage values; these images do not show a real ac
 
 ## Get started
 
-These .NET 10 requirements describe the 0.13.0 source build. The latest-release link serves the published version; check its release notes for the bundled runtime.
+These .NET 10 requirements describe the 0.13.1 source build. The latest-release link serves the published version; check its release notes for the bundled runtime.
 
 **Requirements:** Windows x64 on a supported Windows 11 release or Windows 10 Enterprise LTSC 1809 or Enterprise/IoT Enterprise LTSC 21H2 edition. The Windows API minimum remains 1809; ordinary Windows 10 editions are outside .NET 10 vendor support. See [OS compatibility](DOTNET10-MIGRATION.md#operating-systems). Codex monitoring requires the installed Codex CLI and network access; discover an existing CLI login or sign in to another account through CycleArc. Claude monitoring requires the official Claude CLI for connection verification, Windows PowerShell, a signed-in Claude Desktop account for live checks, and a signed-in Claude Pro or Max account. StatusLine and Desktop subscription history remain fallbacks.
 

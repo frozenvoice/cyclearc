@@ -2,6 +2,15 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- 0.13.1 release preparation (2026-12-07 Asia/Seoul)
+  - The local `dev-run.ps1 -NoLaunch` gate passed in 10m 13s on the 0.13.1 versioned
+    source based on `24e4d8bc`. All 2,550 unit tests passed and default WPF UiSmoke
+    reached `COMPLETE` at 125% host DPI. The gate exercised the 0.13.1 package, including
+    rejection of tampered updates and recovery of the previous files.
+  - The release includes setup and update-recovery changes. Publication requires the
+    Windows full workflow and installed-update E2E on the release commit, followed by
+    package and uploaded-asset verification.
+
 - 0.13.0 release preparation (2026-11-11 Asia/Seoul):
   - The local full `dev-run.ps1 -NoLaunch` gate passed in **7m 22s** on the final 0.13.0
     versioned source based on `2a6ccaf`: guards, Release build, desktop-instance and
