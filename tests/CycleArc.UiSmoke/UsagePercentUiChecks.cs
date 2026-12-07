@@ -53,7 +53,7 @@ internal static class UsagePercentUiChecks
                     // Full contract once per language/provider; layout checks use the
                     // fractional and longest boundary strings at every theme/scale.
                     var samples = theme == AppTheme.Dark && zoom == 100
-                        ? Cases : new[] { Cases[0], Cases[4], Cases[5], Cases[9], Cases[10] };
+                        ? Cases : new[] { Cases[0], Cases[4], Cases[5], Cases[8], Cases[9], Cases[10] };
                     var widget = new FloatingWidget { ShowActivated = false };
                     var flyout = new FlyoutWindow { ShowActivated = false };
                     try
@@ -75,9 +75,10 @@ internal static class UsagePercentUiChecks
                                 && originalWindow.UsedPercent == sample.Used, label + ": source changed.");
 
                             if (directory is not null && zoom == 100
-                                && (sample == Cases[0] || sample == Cases[4] || sample == Cases[10]))
+                                && (sample == Cases[0] || sample == Cases[4] || sample == Cases[8] || sample == Cases[10]))
                             {
-                                var suffix = sample == Cases[0] ? "" : sample == Cases[4] ? "-boundary" : "-tiny";
+                                var suffix = sample == Cases[0] ? "" : sample == Cases[4] ? "-boundary"
+                                    : sample == Cases[8] ? "-rounded-zero" : "-tiny";
                                 var path = Path.Combine(directory,
                                     $"usage-percent-{provider.ToString().ToLowerInvariant()}-{(language == UiLanguage.Korean ? "ko" : "en")}-{theme.ToString().ToLowerInvariant()}{suffix}.png");
                                 SavePair(widget, flyout, path);
@@ -112,11 +113,14 @@ internal static class UsagePercentUiChecks
     private static void CheckViews(FloatingWidget widget, FlyoutWindow flyout, CodexAccountView account, Sample sample, string label)
     {
         var cursor = account.Profile.Provider == UsageProviderId.Cursor;
+        var approximateZero = account.Profile.Provider == UsageProviderId.Codex && sample.Used == 100;
+        var widgetLeft = approximateZero ? UiText.T("≈0%", "약 0%") : sample.WidgetLeft;
+        var detailLeft = approximateZero ? UiText.T("≈0%", "약 0%") : sample.DetailLeft;
         var module = WidgetFixture.Module(widget);
         // Rings show what is left; the used value keeps its own widget-precision model text.
-        Check(module.RingValueText.Text == sample.WidgetLeft && module.Model!.RingValueText == sample.WidgetUsed,
+        Check(module.RingValueText.Text == widgetLeft && module.Model!.RingValueText == sample.WidgetUsed,
             label + ": widget ring.");
-        Check(module.Periods.Single().RemainingText.Text == (cursor ? sample.WidgetLeft : UiText.WidgetLeft(sample.WidgetLeft)),
+        Check(module.Periods.Single().RemainingText.Text == (cursor ? widgetLeft : UiText.WidgetLeft(widgetLeft)),
             label + ": widget remaining.");
         Check(module.StatusText.Visibility == Visibility.Collapsed, label + ": healthy footer reappeared.");
         Check(module.Model!.Ring.UsedPercent == sample.Used && module.Model.Ring.IsDangerLevel == (sample.Used >= 100),
@@ -137,22 +141,39 @@ internal static class UsagePercentUiChecks
         var detailArc = (System.Windows.Shapes.Path)flyout.FindName("CodexRingArcPath");
         Check(ReferenceEquals(detailArc.Stroke, flyout.FindResource(
             UsageRingBands.ArcBrushKey(UsageRingBands.From(sample.Used)))), label + ": detail ring band color.");
-        Check(ringText.Text == sample.DetailLeft, label + ": detail ring.");
+        Check(ringText.Text == detailLeft, label + ": detail ring.");
         CheckFits(ringText, (FrameworkElement)flyout.FindName("CodexRingHost"), 10, label + ": detail ring text");
         var expectedLabel = cursor ? CursorUsagePresentation.QuotaDisplayLabel("cursor-auto")
             : UiText.FiveHourUsed + " / " + UiText.T("left", "남음");
         var row = flyout.DetailRows.Select(border => (Grid)border.Child)
             .Single(grid => ((TextBlock)grid.Children[0]).Text == expectedLabel);
         var value = (TextBlock)row.Children.OfType<StackPanel>().Single().Children[0];
-        var remaining = UiText.T($"Left {sample.DetailLeft}", $"남음 {sample.DetailLeft}");
-        Check(value.Text == (cursor ? remaining : $"{sample.DetailUsed} / {sample.DetailLeft}"), label + ": detail row.");
+        var remaining = UiText.T($"Left {detailLeft}", $"남음 {detailLeft}");
+        Check(value.Text == (cursor ? remaining : $"{sample.DetailUsed} / {detailLeft}"), label + ": detail row.");
         Check(value.ActualWidth + 1 >= value.DesiredSize.Width, label + ": detail row clipped.");
         var card = ((ItemsControl)flyout.FindName("AccountOverview")).Items.Cast<Button>()
             .Single(button => (string)button.Tag == account.Profile.Id);
         // The account row keeps popup precision for what is left, never the widget's integer glyph.
-        var summary = UiText.WidgetLeft(sample.DetailLeft);
+        var summary = UiText.WidgetLeft(detailLeft);
         Check(AccountUiChecks.Descendants<TextBlock>(card).Any(text => text.Text == summary), label + ": account summary.");
+        if (approximateZero)
+        {
+            Check(!module.Model.Ring.IsExhausted && module.RingUsedLabel.Text == UiText.CodexLegendRemaining,
+                label + ": rounded zero claimed confirmed exhaustion.");
+            var name = System.Windows.Automation.AutomationProperties.GetName(module);
+            Check(name.Contains(detailLeft, StringComparison.Ordinal)
+                && !HasExhaustedLabel(name),
+                label + ": account peer claimed confirmed exhaustion.");
+            var tooltip = module.ToolTip as string ?? "";
+            Check(tooltip.Contains(detailLeft, StringComparison.Ordinal)
+                && !HasExhaustedLabel(tooltip),
+                label + ": tooltip claimed confirmed exhaustion.");
+        }
     }
+
+    private static bool HasExhaustedLabel(string text) =>
+        text.Split([" · ", Environment.NewLine], StringSplitOptions.TrimEntries)
+            .Contains(UsageRingBands.Label(UsageRingBand.Exhausted), StringComparer.Ordinal);
 
     private static void CheckFits(FrameworkElement text, FrameworkElement host, double inset, string label)
     {

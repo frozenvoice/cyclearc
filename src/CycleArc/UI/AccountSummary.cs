@@ -70,7 +70,7 @@ internal static class AccountSummary
             : CodexRingPresentation.From(account.Snapshot).IsAvailable;
         var provider = account.Profile.Provider;
         // Every limit the provider reported keeps its own row; none is folded away.
-        var quotas = usable ? new QuotaRowViews(account.Snapshot.Windows.Select(window => QuotaRowFor(window, provider)).ToArray()) : null;
+        var quotas = usable ? new QuotaRowViews(account.Snapshot.Windows.Select(window => QuotaRowFor(window, account.Snapshot)).ToArray()) : null;
         var notice = usable ? null
             : account.IsSigningIn ? UiText.T("Complete sign-in in your browser.", "브라우저에서 로그인을 완료하세요.")
             : unconnected ? ClaudeUsagePresentation.NotConnectedText
@@ -90,7 +90,7 @@ internal static class AccountSummary
                 ? Environment.NewLine + CycleArcPresentation.Tooltip(account.Snapshot) : "");
         var quotaNames = usable
             ? account.Snapshot.Windows.Select(window => QuotaLabel(window, provider) + " "
-                + CodexDisplayFormatting.QuotaSummaryText(window, provider))
+                + CodexDisplayFormatting.QuotaSummaryText(window, account.Snapshot))
             : [];
         var automationName = string.Join(" · ", new[] { account.DisplayName, account.ProviderName, status }.Concat(quotaNames))
             + (selected ? UiText.T(" · Selected", " · 선택됨") : "");
@@ -181,12 +181,13 @@ internal static class AccountSummary
         System.Windows.Automation.AutomationProperties.SetName(button, view.AutomationName);
     }
 
-    private static QuotaRowView QuotaRowFor(CodexQuotaWindow window, UsageProviderId provider)
+    private static QuotaRowView QuotaRowFor(CodexQuotaWindow window, CodexQuotaSnapshot snapshot)
     {
+        var provider = snapshot.Provider;
         var remaining = IsValidPercent(window.UsedPercent) ? window.RemainingPercent : null;
-        return new(QuotaLabel(window, provider), QuotaValue(window, provider), CursorUsagePresentation.IsCursor(provider),
+        return new(QuotaLabel(window, provider), QuotaValue(window, snapshot), CursorUsagePresentation.IsCursor(provider),
             remaining, UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
-            QuotaLabel(window, provider) + " · " + CodexDisplayFormatting.QuotaSummaryText(window, provider));
+            QuotaLabel(window, provider) + " · " + CodexDisplayFormatting.QuotaSummaryText(window, snapshot));
     }
 
     // One limit: name, what is left at popup precision, and a bar filled with that remainder.
@@ -243,10 +244,10 @@ internal static class AccountSummary
             : CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes);
 
     // Popup precision (up to two decimals). Off, unlimited and money keep their own words.
-    internal static string QuotaValue(CodexQuotaWindow window, UsageProviderId provider)
+    internal static string QuotaValue(CodexQuotaWindow window, CodexQuotaSnapshot snapshot)
     {
-        if (!CursorUsagePresentation.IsCursor(provider))
-            return UiText.WidgetLeft(UsagePercentFormatting.DetailRemaining(window));
+        if (!CursorUsagePresentation.IsCursor(snapshot.Provider))
+            return UiText.WidgetLeft(UsagePercentFormatting.DetailRemaining(window, snapshot));
         if (window.IsEnabled == false || window.IsUnlimited) return CursorUsagePresentation.DetailRemainingText(window);
         return UiText.WidgetLeft(CursorUsagePresentation.DetailRemainingText(window));
     }

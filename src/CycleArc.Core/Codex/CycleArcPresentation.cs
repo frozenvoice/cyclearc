@@ -77,6 +77,8 @@ public static class CycleArcPresentation
         var usage = ring.IsAvailable
             ? CodexDisplayFormatting.CompactWindowKindLabel(ring.Window, snapshot.Provider) + " " + ring.CenterValueText
             : CodexDisplayFormatting.StatusText(snapshot);
+        if (ring.IsApproximateZero)
+            usage += " · " + UiText.WidgetLeft(ring.RemainingValueText);
         var title = snapshot.Provider == UsageProviderId.Claude ? ClaudeUsagePresentation.Title : snapshot.Provider.Name();
         var context = snapshot.Provider == UsageProviderId.Claude
             ? Environment.NewLine + ClaudeUsagePresentation.SharedScope

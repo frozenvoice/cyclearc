@@ -53,7 +53,8 @@ public sealed record WidgetAccountModel(
     public string RingValueText => UsagePercentFormatting.Widget(Ring.IsAvailable ? Ring.Window?.UsedPercent : null);
     // The widget ring fills with what is left, so its glyph is the widget-precision remainder
     // of the same limit, sharing rounding with the used value above.
-    public string RingRemainingValueText => Ring.IsAvailable && Ring.Window is { } window
+    public string RingRemainingValueText => Ring.IsApproximateZero ? Ring.RemainingValueText
+        : Ring.IsAvailable && Ring.Window is { } window
         ? UsagePercentFormatting.WidgetRemaining(window) : "?";
 
     public static WidgetAccountModel From(CodexAccountView account, bool selected,
@@ -165,7 +166,7 @@ public sealed record WidgetAccountModel(
             window.Kind,
             window.WindowDurationMinutes,
             CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes),
-            UiText.WidgetLeft(UsagePercentFormatting.DetailRemaining(window)),
+            UiText.WidgetLeft(UsagePercentFormatting.DetailRemaining(window, snapshot)),
             window.ResetObservation is null ? CodexDeadlineFormatting.ResetCountdown(window.ResetsAt, at)
                 : ClaudeResetPresentation.Countdown(window, at),
             window.ResetObservation is null ? CodexDeadlineFormatting.ResetStampTooltip(window.ResetsAt)
@@ -173,7 +174,7 @@ public sealed record WidgetAccountModel(
             ReferenceEquals(window, ring.Window))
         {
             DisplayRemainingText = UiText.WidgetLeft(
-                UsagePercentFormatting.WidgetRemaining(window)),
+                UsagePercentFormatting.WidgetRemaining(window, snapshot)),
             RemainingPercent = window.UsedPercent is >= 0 and <= 100 && double.IsFinite(window.UsedPercent.Value)
                 ? window.RemainingPercent : null,
             BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent))

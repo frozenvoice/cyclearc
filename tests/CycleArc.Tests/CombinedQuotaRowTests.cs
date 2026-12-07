@@ -28,7 +28,7 @@ public class CombinedQuotaRowTests
 
     [Theory]
     [InlineData(0, "0% / 100%", false)]
-    [InlineData(100, "100% / 0%", true)]
+    [InlineData(100, "100% / ≈0%", true)]
     public void BoundaryPercentagesKeepOrderAndWarning(double used, string expected, bool danger)
     {
         var row = CodexDisplayFormatting.Rows(Snapshot(used))[0];

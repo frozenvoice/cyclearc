@@ -40,21 +40,26 @@ public sealed class SurfacePercentPresentationTests
             var model = WidgetAccountModel.From(Account(provider, snapshot), selected: true,
                 UsagePeriodPreference.Auto, Now);
             var period = Assert.Single(model.Periods);
+            var widgetRemaining = provider == UsageProviderId.Codex && used == 100
+                ? "≈0%" : expectedWidgetRemaining;
+            var detailRemaining = provider == UsageProviderId.Codex && used == 100
+                ? "≈0%" : expectedDetailRemaining;
 
             Assert.Equal(expectedWidgetUsed, model.RingValueText);
             Assert.Equal(expectedDetailUsed, model.Ring.CenterValueText);
             Assert.Equal(expectedDetailUsed, CodexRingPresentation.FromDetail(snapshot).CenterValueText);
-            Assert.Equal(WidgetRemainingText(provider, expectedWidgetRemaining),
+            Assert.Equal(WidgetRemainingText(provider, widgetRemaining),
                 period.DisplayRemainingText);
 
-            var expectedDetailRemainingText = DetailRemainingText(provider, expectedDetailRemaining);
+            var expectedDetailRemainingText = DetailRemainingText(provider, detailRemaining);
             Assert.Equal(expectedDetailRemainingText, period.RemainingText);
+            Assert.Equal(detailRemaining, model.Ring.RemainingValueText);
 
             var row = Assert.Single(CodexDisplayFormatting.Rows(snapshot),
-                candidate => candidate.Value.Contains(expectedDetailRemaining, StringComparison.Ordinal));
-            Assert.Equal(RowValue(provider, expectedDetailUsed, expectedDetailRemaining), row.Value);
-            Assert.Equal(SummaryValue(provider, expectedDetailUsed, expectedDetailRemaining),
-                CodexDisplayFormatting.QuotaSummaryText(window, provider));
+                candidate => candidate.Value.Contains(detailRemaining, StringComparison.Ordinal));
+            Assert.Equal(RowValue(provider, expectedDetailUsed, detailRemaining), row.Value);
+            Assert.Equal(SummaryValue(provider, expectedDetailUsed, detailRemaining),
+                CodexDisplayFormatting.QuotaSummaryText(window, snapshot));
 
             Assert.Same(window, snapshot.Windows[0]);
             Assert.Equal((double?)used, window.UsedPercent);
@@ -90,7 +95,7 @@ public sealed class SurfacePercentPresentationTests
                 candidate => candidate.Label == RowLabel(provider, window));
             Assert.Equal(RowValue(provider, "?", "?"), row.Value);
             Assert.Equal(SummaryValue(provider, "?", "?"),
-                CodexDisplayFormatting.QuotaSummaryText(window, provider));
+                CodexDisplayFormatting.QuotaSummaryText(window, snapshot));
 
             Assert.Same(window, snapshot.Windows[0]);
             Assert.Equal((double?)used, window.UsedPercent);
@@ -171,7 +176,7 @@ public sealed class SurfacePercentPresentationTests
         Assert.Equal("Left $23.09",
             Assert.Single(CodexDisplayFormatting.Rows(amountSnapshot)).Value);
         Assert.Equal("Left $23.09",
-            CodexDisplayFormatting.QuotaSummaryText(amountWindow, UsageProviderId.Cursor));
+            CodexDisplayFormatting.QuotaSummaryText(amountWindow, amountSnapshot));
 
         var disabled = Window(UsageProviderId.Cursor, null, "cursor-auto") with { IsEnabled = false };
         var disabledModel = WidgetAccountModel.From(

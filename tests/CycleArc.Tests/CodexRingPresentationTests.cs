@@ -1,4 +1,5 @@
 using CycleArc.Codex;
+using CycleArc.Providers.Usage;
 using CycleArc.Services;
 
 namespace CycleArc.Tests;
@@ -141,7 +142,7 @@ public class CodexRingPresentationTests
     [InlineData(14, 86, "86%")]
     [InlineData(76.91, 23.09, "23.09%")]
     [InlineData(99.6, 0.4, "0.4%")]
-    [InlineData(100, 0, "0%")]
+    [InlineData(100, 0, "≈0%")]
     public void RingFillsWithRemainingWhileBandStaysOnUnroundedUsage(double used, double remaining, string text)
     {
         var ring = CodexRingPresentation.FromDetail(Available(used));
@@ -182,10 +183,125 @@ public class CodexRingPresentationTests
     }
 
     [Fact]
-    public void OnlyAValidFullyUsedLimitIsExhausted()
+    public void RoundedCodexHundredRemainsApproximateWithoutAReachedSignal()
     {
-        Assert.True(CodexRingPresentation.FromDetail(Available(100)).IsExhausted);
+        var ring = CodexRingPresentation.FromDetail(Available(100));
+        Assert.Equal("≈0%", ring.RemainingValueText);
+        Assert.False(ring.IsExhausted);
+        Assert.Equal(UsageRingBand.Exhausted, ring.Band);
+        Assert.True(ring.IsDangerLevel);
         Assert.False(CodexRingPresentation.FromDetail(Available(99.6)).IsExhausted);
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(false, null, false)]
+    [InlineData(true, "rate_limit_reached", false)]
+    [InlineData(false, "workspace_owner_credits_depleted", false)]
+    [InlineData(false, "workspace_member_credits_depleted", false)]
+    [InlineData(false, "workspace_owner_usage_limit_reached", false)]
+    [InlineData(false, "workspace_member_usage_limit_reached", false)]
+    [InlineData(false, "unknown_reached_type", false)]
+    [InlineData(false, "rate_limit_reached", true)]
+    [InlineData(null, "rate_limit_reached", true)]
+    public void OnlyAnUnambiguousQuotaReachedSignalConfirmsCodexExhaustion(
+        bool? allowed, string? reachedType, bool exhausted)
+    {
+        var snapshot = Available(100) with
+        {
+            OrdinaryUsageAllowed = allowed,
+            RateLimitReachedType = reachedType
+        };
+        var ring = CodexRingPresentation.FromDetail(snapshot);
+
+        Assert.Equal(exhausted, ring.IsExhausted);
+        Assert.Equal(exhausted ? "0%" : "≈0%", ring.RemainingValueText);
+        Assert.Equal(0d, ring.RemainingPercent);
+        Assert.Equal(100d, ring.UsedPercent);
+    }
+
+    [Theory]
+    [InlineData(20d)]
+    [InlineData(100d)]
+    [InlineData(null)]
+    public void BucketReachedSignalDoesNotConfirmOneOfSeveralWindows(double? otherUsed)
+    {
+        var weekly = Available(100).Windows[0];
+        var snapshot = Available(100) with
+        {
+            OrdinaryUsageAllowed = false,
+            RateLimitReachedType = "rate_limit_reached",
+            Windows =
+            [
+                new("codex", otherUsed, 300, null, CodexWindowKind.FiveHour),
+                weekly
+            ]
+        };
+        var ring = CodexRingPresentation.FromDetail(snapshot, UsagePeriodPreference.Weekly);
+
+        Assert.Same(weekly, ring.Window);
+        Assert.Equal("≈0%", ring.RemainingValueText);
+        Assert.False(ring.IsExhausted);
+    }
+
+    [Theory]
+    [InlineData(CodexQuotaStatus.Available)]
+    [InlineData(CodexQuotaStatus.Stale)]
+    [InlineData(CodexQuotaStatus.Refreshing)]
+    public void LastObservedCodexHundredKeepsItsPrecisionWhileStaleOrRefreshing(CodexQuotaStatus status)
+    {
+        var snapshot = Available(100) with { Status = status };
+        var approximate = CodexRingPresentation.FromDetail(snapshot);
+        var confirmed = CodexRingPresentation.FromDetail(snapshot with
+        {
+            OrdinaryUsageAllowed = false,
+            RateLimitReachedType = "rate_limit_reached"
+        });
+
+        Assert.Equal("≈0%", approximate.RemainingValueText);
+        Assert.False(approximate.IsExhausted);
+        Assert.Equal("0%", confirmed.RemainingValueText);
+        Assert.True(confirmed.IsExhausted);
+    }
+
+    [Fact]
+    public void BucketSignalCannotEraseAKnownFractionalRemainder()
+    {
+        var ring = CodexRingPresentation.FromDetail(Available(99.6) with
+        {
+            OrdinaryUsageAllowed = false,
+            RateLimitReachedType = "rate_limit_reached"
+        });
+
+        Assert.Equal("0.4%", ring.RemainingValueText);
+        Assert.False(ring.IsExhausted);
+        Assert.Equal(0.4d, ring.RemainingPercent!.Value, 10);
+    }
+
+    [Theory]
+    [InlineData(UsageProviderId.Claude)]
+    [InlineData(UsageProviderId.Cursor)]
+    public void ExactProviderEndpointsStillShowExhaustion(UsageProviderId provider)
+    {
+        var ring = CodexRingPresentation.FromDetail(Available(100) with { Provider = provider });
+
+        Assert.True(ring.IsExhausted);
+        Assert.Equal("0%", ring.RemainingValueText);
+        Assert.Equal(0d, ring.RemainingPercent);
+    }
+
+    [Fact]
+    public void ApproximateCodexZeroIsLocalized()
+    {
+        UiText.SetLanguage(UiLanguage.Korean);
+        try
+        {
+            Assert.Equal("약 0%", CodexRingPresentation.FromDetail(Available(100)).RemainingValueText);
+        }
+        finally
+        {
+            UiText.SetLanguage(UiLanguage.English);
+        }
     }
 
     private static CodexQuotaSnapshot Available(double percent) => new(

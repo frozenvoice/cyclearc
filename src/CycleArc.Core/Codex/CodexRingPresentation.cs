@@ -25,8 +25,8 @@ public sealed record CodexRingPresentation(
     // Only a valid source value (0-100) has a remainder: an out-of-range value keeps its
     // clamped usage for the tray, but draws no fill here, matching its "?" text.
     public double? RemainingPercent { get; init; }
-    // True only for a valid, fully used limit; never for unknown or out-of-range values.
-    public bool IsExhausted => RemainingPercent is <= 0;
+    public bool IsApproximateZero { get; init; }
+    public bool IsExhausted => RemainingPercent == 0 && !IsApproximateZero;
     // Remaining text uses the shared validation: invalid or absent usage stays unknown.
     public string RemainingValueText { get; init; } = "?";
     public string RemainingSubLabel { get; init; } = UiText.CodexLegendRemaining;
@@ -71,8 +71,9 @@ public sealed record CodexRingPresentation(
             Window = window,
             Band = clamped is null ? UsageRingBand.Normal : UsageRingBands.From(used),
             RemainingPercent = used is >= 0 and <= 100 ? 100 - used : null,
+            IsApproximateZero = used.HasValue && window is not null && UsagePercentFormatting.IsApproximateZero(window, snapshot),
             RemainingValueText = clamped is not null && window is not null
-                ? UsagePercentFormatting.DetailRemaining(window) : "?",
+                ? UsagePercentFormatting.DetailRemaining(window, snapshot) : "?",
             RemainingSubLabel = RemainingLabel(window, snapshot.Provider)
         };
     }
