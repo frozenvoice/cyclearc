@@ -1,4 +1,6 @@
 using System.Globalization;
+using CycleArc.Providers.Usage;
+using CycleArc.Services;
 
 namespace CycleArc.Codex;
 
@@ -24,10 +26,20 @@ public static class UsagePercentFormatting
         return value!.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%";
     }
 
-    public static string WidgetRemaining(CodexQuotaWindow window) =>
-        WidgetRemaining(window.UsedPercent, DisplayableRemaining(window));
+    // The App Server rounds usage to whole percentages. Its reached reason identifies
+    // a bucket, so it can confirm a particular period only in a single-window bucket.
+    internal static bool IsApproximateZero(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
+        window.UsedPercent == 100 && snapshot?.Provider == UsageProviderId.Codex
+        && !(snapshot.RateLimitReachedType == "rate_limit_reached" && snapshot.OrdinaryUsageAllowed != true
+            && snapshot.Windows.Count == 1 && ReferenceEquals(snapshot.Windows[0], window));
 
-    public static string DetailRemaining(CodexQuotaWindow window) => Detail(DisplayableRemaining(window));
+    private static string ApproximateZero => UiText.T("≈0%", "약 0%");
+
+    public static string WidgetRemaining(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
+        IsApproximateZero(window, snapshot) ? ApproximateZero : WidgetRemaining(window.UsedPercent, DisplayableRemaining(window));
+
+    public static string DetailRemaining(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
+        IsApproximateZero(window, snapshot) ? ApproximateZero : Detail(DisplayableRemaining(window));
 
     // The model's derived remainder is clamped. Do not let an invalid source usage
     // masquerade as a valid endpoint on these surfaces; leave the model untouched.

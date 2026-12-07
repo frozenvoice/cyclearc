@@ -190,6 +190,26 @@ public sealed class UsageRingBandTests
         }
     }
 
+    [Fact]
+    public void RoundedCodexZeroKeepsRedGeometryAndNearLimitDescription()
+    {
+        var snapshot = Snapshot(UsageProviderId.Codex, Window(UsageProviderId.Codex, 100));
+        var ring = CodexRingPresentation.FromDetail(snapshot);
+
+        Assert.Equal(UsageRingBand.Exhausted, ring.Band);
+        Assert.Equal("RingExhaustedBrush", UsageRingBands.ArcBrushKey(ring.Band));
+        Assert.Equal("text · Near limit", UsageRingBands.WithLabel("text", ring));
+        Assert.False(ring.IsExhausted);
+
+        var confirmed = CodexRingPresentation.FromDetail(snapshot with
+        {
+            OrdinaryUsageAllowed = false,
+            RateLimitReachedType = "rate_limit_reached"
+        });
+        Assert.Equal("text · Limit reached", UsageRingBands.WithLabel("text", confirmed));
+        Assert.True(confirmed.IsExhausted);
+    }
+
     private static IEnumerable<UsageProviderId> Providers() =>
         [UsageProviderId.Codex, UsageProviderId.Claude, UsageProviderId.Cursor];
 

@@ -25,7 +25,7 @@ internal static class RingBandUiChecks
 
     // Synthetic English-named accounts with reserved example.invalid emails; no user data.
     private sealed record Case(string Id, string Name, UsageProviderId Provider, double? Used, bool Stale = false,
-        bool Unknown = false);
+        bool Unknown = false, bool Confirmed = false);
 
     private static readonly Case[] Cases =
     [
@@ -35,6 +35,8 @@ internal static class RingBandUiChecks
         new("near-limit", "Work", UsageProviderId.Codex, 85),
         new("rounded", "Writing", UsageProviderId.Claude, 99.6),
         new("exhausted", "Prototype", UsageProviderId.Cursor, 100),
+        new("codex-rounded-zero", "Rounded Codex", UsageProviderId.Codex, 100),
+        new("codex-confirmed", "Confirmed Codex", UsageProviderId.Codex, 100, Confirmed: true),
         new("stale", "Travel", UsageProviderId.Claude, 90, Stale: true),
         new("unknown", "Lab", UsageProviderId.Codex, null, Unknown: true)
     ];
@@ -84,7 +86,7 @@ internal static class RingBandUiChecks
                             var widgetImage = Capture((FrameworkElement)widget.Content);
                             // One account per popup so its detail ring is in view, not scrolled away.
                             var details = new List<BitmapSource>();
-                            foreach (var id in new[] { "normal", "caution", "rounded", "exhausted" })
+                            foreach (var id in new[] { "normal", "caution", "rounded", "exhausted", "codex-rounded-zero", "codex-confirmed" })
                             {
                                 var single = accounts.Single(account => account.Profile.Id == id);
                                 flyout.BindAccounts([single], id, false);
@@ -126,7 +128,8 @@ internal static class RingBandUiChecks
             sample.Used, provider == UsageProviderId.Cursor ? null : 300, Now.AddHours(2),
             provider == UsageProviderId.Cursor ? CodexWindowKind.Other : CodexWindowKind.FiveHour) { IsEnabled = true };
         var snapshot = new CodexQuotaSnapshot(sample.Unknown ? CodexQuotaStatus.Unavailable : CodexQuotaStatus.Available,
-            "pro", Now, Now, null, null, null, [window],
+            "pro", Now, Now, sample.Confirmed ? false : null,
+            sample.Confirmed ? "rate_limit_reached" : null, null, [window],
             provider == UsageProviderId.Claude ? "claude-live" : null) { Provider = provider };
         if (sample.Stale)
             snapshot = provider == UsageProviderId.Claude
@@ -153,7 +156,8 @@ internal static class RingBandUiChecks
             // The first ellipse is the always-visible track; the last is the full-circle fill.
             && (full.Last().Visibility == Visibility.Visible) == widgetArc.IsFullCircle,
             label + ": widget arc visibility.");
-        Check(module.RingUsedLabel.Text == (sample.Used is >= 100 && !sample.Unknown
+        var approximateZero = sample.Provider == UsageProviderId.Codex && sample.Used == 100 && !sample.Confirmed;
+        Check(module.RingUsedLabel.Text == (sample.Used is >= 100 && !sample.Unknown && !approximateZero
                 ? UsageRingBands.Label(UsageRingBand.Exhausted) : UiText.CodexLegendRemaining),
             label + ": widget ring caption does not say what the fill means.");
         // Usage numbers follow the normal text color. Freshness and failed-check warnings
@@ -187,10 +191,16 @@ internal static class RingBandUiChecks
                 && module.SelectionPill.Visibility == (selected ? Visibility.Visible : Visibility.Collapsed),
             label + ": selection surface changed.");
         var model = module.Model!;
+        if (sample.Provider == UsageProviderId.Codex && sample.Used == 100)
+        {
+            Check(model.Ring.IsExhausted == sample.Confirmed, label + ": Codex exhaustion confirmation lost.");
+            Check(module.RingValueText.Text == (sample.Confirmed ? "0%" : UiText.T("≈0%", "약 0%")),
+                label + ": rounded/confirmed Codex value lost.");
+        }
         Check(model.Ring.IsDangerLevel == (sample.Used is >= 100 && !sample.Unknown), label + ": exhaustion changed.");
         var name = AutomationProperties.GetName(module);
         Check(name.Contains(model.Ring.RemainingValueText, StringComparison.Ordinal), label + ": accessible value lost.");
-        var bandLabel = UsageRingBands.Label(model.Ring.Band);
+        var bandLabel = UsageRingBands.Label(approximateZero ? UsageRingBand.NearLimit : model.Ring.Band);
         if (!sample.Unknown && bandLabel.Length > 0)
             Check(name.Contains(" · " + bandLabel, StringComparison.Ordinal), label + ": accessible band missing.");
         if (sample.Unknown)
@@ -207,10 +217,11 @@ internal static class RingBandUiChecks
         Check(ReferenceEquals(arc.Stroke, expected) && ReferenceEquals(full.Stroke, expected), label + ": detail arc color.");
         Check(ReferenceEquals(value.Foreground, flyout.FindResource("TextBrush")),
             label + ": detail quota text inherited the stale warning color.");
+        var quotaBrush = sample.Provider == UsageProviderId.Codex && sample.Used == 100 ? "DangerBrush" : "TextBrush";
         foreach (var quotaValue in flyout.DetailRows.SelectMany(AccountUiChecks.Descendants<TextBlock>)
                      .Where(text => text.Text.Contains('%')))
-            Check(ReferenceEquals(quotaValue.Foreground, flyout.FindResource("TextBrush")),
-                label + ": detail quota row inherited the stale warning color.");
+            Check(ReferenceEquals(quotaValue.Foreground, flyout.FindResource(quotaBrush)),
+                label + ": detail quota row lost its usage color.");
         if (sample.Stale)
         {
             var status = (TextBlock)flyout.FindName("CodexStatusText");
@@ -223,9 +234,10 @@ internal static class RingBandUiChecks
         {
             var card = overview.Items.Cast<Button>().Single(button => (string)button.Tag == sample.Id);
             var cardTexts = AccountUiChecks.Descendants<TextBlock>(card).ToArray();
-            foreach (var window in Account(sample).Snapshot.Windows)
+            var snapshot = Account(sample).Snapshot;
+            foreach (var window in snapshot.Windows)
             {
-                var summary = AccountSummary.QuotaValue(window, sample.Provider);
+                var summary = AccountSummary.QuotaValue(window, snapshot);
                 var text = cardTexts.Single(candidate => candidate.Text == summary);
                 Check(ReferenceEquals(text.Foreground, flyout.FindResource("TextBrush")),
                     label + ": account summary quota inherited the stale warning color.");
@@ -245,16 +257,22 @@ internal static class RingBandUiChecks
         if (sample.Id == "rounded")
             Check(value.Text == "0.4%" && arc.Visibility == Visibility.Visible && full.Visibility == Visibility.Collapsed
                 && caption.Text != UsageRingBands.Label(UsageRingBand.Exhausted), label + ": 99.6% drew as exhausted.");
-        if (sample.Id == "exhausted")
+        if (sample.Id is "exhausted" or "codex-confirmed")
             Check(value.Text == "0%" && arc.Visibility == Visibility.Collapsed && full.Visibility == Visibility.Collapsed
                 && caption.Text == UsageRingBands.Label(UsageRingBand.Exhausted)
                 && ReferenceEquals(caption.Foreground, flyout.FindResource("RingExhaustedBrush")),
                 label + ": an exhausted limit does not name itself on its empty ring.");
+        if (sample.Id == "codex-rounded-zero")
+            Check(value.Text == UiText.T("≈0%", "약 0%")
+                && arc.Visibility == Visibility.Collapsed && full.Visibility == Visibility.Collapsed
+                && caption.Text != UsageRingBands.Label(UsageRingBand.Exhausted),
+                label + ": rounded Codex zero claimed confirmed exhaustion.");
         if (sample.Id == "normal")
             Check(value.Text == "30.01%" && arc.Visibility == Visibility.Visible, label + ": ring did not show what is left.");
         var button = (Button)flyout.FindName("CyclePeriodButton");
         var name = AutomationProperties.GetName(button);
-        var band = sample.Unknown ? UsageRingBand.Normal : UsageRingBands.From(sample.Used);
+        var band = sample.Unknown ? UsageRingBand.Normal
+            : sample.Id == "codex-rounded-zero" ? UsageRingBand.NearLimit : UsageRingBands.From(sample.Used);
         if (!sample.Unknown && band != UsageRingBand.Normal)
             Check(name.Contains(" · " + UsageRingBands.Label(band), StringComparison.Ordinal), label + ": detail band label.");
         Check(name.Contains(value.Text, StringComparison.Ordinal), label + ": detail accessible value lost.");
@@ -355,7 +373,7 @@ internal static class RingBandUiChecks
                 var cardTexts = AccountUiChecks.Descendants<TextBlock>(card).ToArray();
                 foreach (var window in sample.Snapshot.Windows)
                 {
-                    var summary = AccountSummary.QuotaValue(window, UsageProviderId.Claude);
+                    var summary = AccountSummary.QuotaValue(window, sample.Snapshot);
                     var summaryText = cardTexts.Single(text => text.Text == summary);
                     Check(ReferenceEquals(summaryText.Foreground, flyout.FindResource("TextBrush")),
                         "Claude account summary quota inherited the freshness warning color.");

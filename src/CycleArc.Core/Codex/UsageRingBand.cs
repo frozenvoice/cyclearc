@@ -54,7 +54,7 @@ public static class UsageRingBands
     public static string WithLabel(string text, CodexRingPresentation ring)
     {
         if (!ring.IsAvailable) return text;
-        var label = Label(ring.Band);
+        var label = Label(ring.IsApproximateZero ? UsageRingBand.NearLimit : ring.Band);
         return label.Length == 0 ? text : $"{text} · {label}";
     }
 }
