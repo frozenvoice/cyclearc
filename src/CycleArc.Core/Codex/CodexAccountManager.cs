@@ -212,7 +212,16 @@ public sealed class CodexAccountManager : IDisposable
                     var connectedId = existingId ?? id;
                     connected = _services.GetValueOrDefault(connectedId);
                 }
-                if (connected is not null) await RefreshActiveAsync(connected, token).ConfigureAwait(false);
+                if (connected is not null)
+                {
+                    var refresh = await RefreshActiveAsync(connected, token).ConfigureAwait(false);
+                    result = result with
+                    {
+                        UsageFailure = refresh.FailureCategory
+                            ?? (refresh.Snapshot.TechnicalDetail == "cursor-sand-unavailable"
+                                ? "cursor-sand-unavailable" : null)
+                    };
+                }
             }
             return result;
         }

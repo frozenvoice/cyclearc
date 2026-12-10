@@ -7,6 +7,44 @@ namespace CycleArc.Tests;
 
 public class CursorAccountRegistryTests
 {
+    [Theory]
+    [InlineData("cursor-live-auth-required", "cursor-live-auth-required", "cursor-live-auth-required")]
+    [InlineData("cursor-live-request-failed", "cursor-live-request-failed", "cursor-live-request-failed")]
+    [InlineData("cursor-live-busy", null, "cursor-live-busy")]
+    [InlineData(null, "cursor-sand-unavailable", "cursor-sand-unavailable")]
+    [InlineData(null, null, null)]
+    public async Task ConnectionReportsFollowUpQuotaOutcomeAndClearsItAfterRecovery(
+        string? failure, string? detail, string? expected)
+    {
+        await using var data = new AccountTestDirectory();
+        var store = new CodexAccountStore(data.Root);
+        CursorStub? service = null;
+        var refresh = new CodexRefreshResult(CodexQuotaSnapshot.Empty(
+            failure is null ? CodexQuotaStatus.Available : CodexQuotaStatus.Stale, detail), false, failure);
+        var provider = new CursorStubProvider(profile => service = new CursorStub(store, profile,
+            () => false, () => refresh));
+        var manager = data.TrackManager(new CodexAccountManager(store, data.Home("codex"),
+            [new FakeProvider(UsageProviderId.Codex), provider]));
+
+        var result = await manager.ConnectCursorAsync(null, "Work", default);
+
+        Assert.True(result.Success);
+        Assert.Null(result.Failure);
+        Assert.Equal(expected, result.UsageFailure);
+        Assert.Equal(1, service!.LiveRefreshCalls);
+        var account = Assert.Single(manager.Accounts, account => account.Profile.Provider == UsageProviderId.Cursor);
+        Assert.True(account.IsConnected);
+        Assert.NotNull(new CursorConnectionStore(store, account.Profile.Id).Read().Binding);
+
+        refresh = refresh with { FailureCategory = null, Snapshot = refresh.Snapshot with { TechnicalDetail = null } };
+        var recovered = await manager.ConnectCursorAsync(account.Profile.Id, "Work", default);
+
+        Assert.True(recovered.Success);
+        Assert.Null(recovered.UsageFailure);
+        Assert.Equal(2, service.LiveRefreshCalls);
+        Assert.Single(manager.Accounts, account => account.Profile.Provider == UsageProviderId.Cursor);
+    }
+
     [Fact]
     public async Task RepeatedCurrentLoginReusesBoundProfileAndFailureDiscardsOnlyEmptyDraft()
     {
@@ -126,8 +164,9 @@ public class CursorAccountRegistryTests
         public IUsageAccountService Create(CodexAccountProfile profile) => create(profile);
     }
 
-    private sealed class CursorStub(CodexAccountStore store, CodexAccountProfile profile, Func<bool> fail)
-        : IUsageAccountService, ICursorAccountOperations
+    private sealed class CursorStub(CodexAccountStore store, CodexAccountProfile profile, Func<bool> fail,
+        Func<CodexRefreshResult>? refresh = null)
+        : IUsageAccountService, ICursorAccountOperations, ILiveUsageAccountService
     {
         private readonly CursorConnectionStore _connection = new(store, profile.Id);
         public string? BoundIdentityFingerprint => _connection.Read().Binding?.IdentityFingerprint;
@@ -137,9 +176,15 @@ public class CursorAccountRegistryTests
         public bool IsConnected => _connection.Read().Binding is { Disconnected: false };
         public bool IsRefreshing => false;
         public bool ReceivesPassiveUpdates => false;
+        public int LiveRefreshCalls { get; private set; }
         public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => false;
         public event Action<CodexQuotaSnapshot>? Changed { add { } remove { } }
         public Task<CodexRefreshResult> RefreshAsync(CancellationToken token) => Task.FromResult(new CodexRefreshResult(Snapshot, true, null));
+        public Task<CodexRefreshResult> RefreshLiveAsync(CancellationToken token)
+        {
+            LiveRefreshCalls++;
+            return Task.FromResult(refresh?.Invoke() ?? new CodexRefreshResult(Snapshot, true, null));
+        }
         public Task<CursorConnectionResult> ConnectCurrentAsync(CancellationToken token)
         {
             if (fail()) return Task.FromResult(new CursorConnectionResult(false, "cursor-live-auth-required"));
