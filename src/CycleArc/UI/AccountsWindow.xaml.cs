@@ -23,6 +23,8 @@ public partial class AccountsWindow : Window
     public Action<string>? AddClaudeAccount { get; set; }
     public Action<string>? ConfigureClaude { get; set; }
     public Func<string?, string, CancellationToken, Task<CursorConnectionResult>>? ConnectCursor { get; set; }
+    internal Func<bool> OpenCursorDesktop { get; init; } = CursorDesktopLauncher.TryOpen;
+    internal TimeSpan CursorReconnectRetryDelay { get; init; } = TimeSpan.FromSeconds(4);
     public Func<string, CancellationToken, Task>? DisconnectCursor { get; set; }
     public Action<string>? LogFailure { get; set; }
     // Offline UI tests answer the removal confirmation; production always asks the person.
@@ -295,7 +297,8 @@ public partial class AccountsWindow : Window
         if (row.CursorReconnect is { } reconnect)
         {
             reconnect.Content = UiText.T("Reconnect", "다시 연결");
-            reconnect.ToolTip = CursorHint.Text;
+            reconnect.ToolTip = UiText.T("Check this account again. If its login is unavailable, open Cursor to restore it.",
+                "이 계정의 로그인을 다시 확인합니다. 인증이 필요하면 Cursor를 열어 다시 연결합니다.");
         }
         if (row.CursorDisconnect is { } disconnect)
         {
@@ -401,30 +404,63 @@ public partial class AccountsWindow : Window
 
     private void StartCursorConnection(string? id, string label)
     {
-        if (ConnectCursor is null) return;
+        if (ConnectCursor is not { } connect) return;
         StartOperation(async token =>
         {
-            var result = await ConnectCursor(id, label, token);
+            var result = await connect(id, label, token);
+            string? recoveryHint = null;
+            if (id is not null && NeedsCursorSignIn(result))
+            {
+                token.ThrowIfCancellationRequested();
+                if (OpenCursorDesktop())
+                {
+                    OperationStatus.Text = UiText.T("Cursor opened. Checking for the account’s login…",
+                        "Cursor를 열었습니다. 계정 로그인을 다시 확인하는 중…");
+                    for (var attempt = 0; attempt < 3 && NeedsCursorSignIn(result); attempt++)
+                    {
+                        await Task.Delay(CursorReconnectRetryDelay, token);
+                        result = await connect(id, label, token);
+                    }
+                    recoveryHint = UiText.T("In Cursor, sign in to this profile’s account, then choose Reconnect here.",
+                        "Cursor에서 이 프로필과 같은 계정으로 로그인한 뒤 여기서 다시 연결을 누르세요.");
+                }
+                else
+                    recoveryHint = UiText.T("CycleArc couldn’t open Cursor. Open the Cursor desktop app, check the account, then choose Reconnect here.",
+                        "Cursor를 열 수 없습니다. Cursor 데스크톱 앱을 직접 열고 계정을 확인한 뒤 여기서 다시 연결을 누르세요.");
+            }
+
+            token.ThrowIfCancellationRequested();
             await Dispatcher.InvokeAsync(() =>
             {
-                if (result.Success)
+                if (result.Success && id is null) CursorAccountLabel.Clear();
+                var code = result.Success ? result.UsageFailure : result.Failure;
+                if (result.Success && code is null)
                 {
-                    if (id is null) CursorAccountLabel.Clear();
-                    OperationStatus.Text = UiText.T("Cursor connected. Its independent quotas are shown in the account card.",
-                        "Cursor를 연결했습니다. 계정 카드에 서로 다른 한도를 따로 표시합니다.");
+                    OperationStatus.Text = UiText.T("Cursor connected. Usage updated.", "Cursor를 연결하고 사용량을 갱신했습니다.");
                     return;
                 }
 
-                var failure = CursorUsagePresentation.FailureText(result.Failure);
-                OperationStatus.Text = string.IsNullOrWhiteSpace(failure)
-                    ? UiText.T("Cursor could not be connected. Sign in to Cursor on this PC, then try again.",
-                        "Cursor를 연결하지 못했습니다. 이 PC의 Cursor에서 로그인한 뒤 다시 시도하세요.")
-                    : failure;
-                LogFailure?.Invoke("cursor-connect-" + (result.Failure ?? "failed"));
+                if (NeedsCursorSignIn(result))
+                    OperationStatus.Text = recoveryHint ?? UiText.T("Open Cursor on this PC and sign in, then choose Connect Cursor.",
+                        "이 PC에서 Cursor를 열고 로그인한 뒤 Cursor 연결을 누르세요.");
+                else if (code == "cursor-live-busy")
+                    OperationStatus.Text = UiText.T("Connected. A Cursor usage check is already running.",
+                        "연결했습니다. Cursor 사용량을 조회하는 중입니다.");
+                else
+                {
+                    var failure = CursorUsagePresentation.FailureText(code);
+                    OperationStatus.Text = !string.IsNullOrEmpty(failure) ? failure : result.Success
+                        ? UiText.T("Connected. Cursor usage could not be updated.", "연결했지만 Cursor 사용량을 갱신하지 못했습니다.")
+                        : UiText.T("Could not connect this Cursor profile.", "이 Cursor 프로필을 연결하지 못했습니다.");
+                }
+                LogFailure?.Invoke("cursor-connect-" + (code ?? "failed"));
             });
         }, id is null ? UiText.T("Reading the current Cursor login…", "현재 Cursor 로그인을 읽는 중…")
             : UiText.T("Reconnecting Cursor…", "Cursor를 다시 연결하는 중…"));
     }
+
+    private static bool NeedsCursorSignIn(CursorConnectionResult result) =>
+        (result.Success ? result.UsageFailure : result.Failure) == "cursor-live-auth-required";
 
     private void StartCursorDisconnect(string id)
     {

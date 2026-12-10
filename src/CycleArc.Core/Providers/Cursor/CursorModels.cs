@@ -203,7 +203,11 @@ public sealed record CursorConnectionResult(
     string? Failure = null,
     string? IdentityFingerprint = null,
     string? Email = null,
-    CursorConnectionBinding? Binding = null);
+    CursorConnectionBinding? Binding = null)
+{
+    // Connection identity can succeed while its subsequent quota request fails.
+    public string? UsageFailure { get; init; }
+}
 
 public sealed record CursorUsageSample(
     DateTimeOffset ObservedAt,

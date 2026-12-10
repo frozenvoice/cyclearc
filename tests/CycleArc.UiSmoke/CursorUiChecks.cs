@@ -17,6 +17,7 @@ internal static class CursorUiChecks
 {
     public static void Run(string? directory = null)
     {
+        CursorDesktopLauncherChecks.Run();
         if (directory is not null) Directory.CreateDirectory(directory);
         var applyTheme = typeof(App).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)
             ?? throw new MissingMethodException("App.ApplyTheme");
@@ -29,6 +30,7 @@ internal static class CursorUiChecks
             applyTheme.Invoke(null, [theme]);
             CheckRows(snapshot, now);
             CheckTooltip(snapshot, now);
+            CheckReconnect(snapshot, language, theme, directory);
 
             var flyout = new FlyoutWindow { ShowActivated = false };
             var widget = new FloatingWidget { ShowActivated = false };
@@ -138,6 +140,79 @@ internal static class CursorUiChecks
         }
         if (directory is not null)
             Console.WriteLine($"PASS: Cursor popup, widget and account controls EN/KO + Dark/Light; previews: {directory}");
+    }
+
+    private static void CheckReconnect(CodexQuotaSnapshot snapshot, UiLanguage language, AppTheme theme, string? directory)
+    {
+        var opened = 0;
+        var canOpen = true;
+        var window = new AccountsWindow
+        {
+            OpenCursorDesktop = () => { opened++; return canOpen; },
+            CursorReconnectRetryDelay = TimeSpan.Zero
+        };
+        try
+        {
+            var profile = new CodexAccountProfile("cursor-reconnect", "", "Cursor test") { Provider = UsageProviderId.Cursor };
+            var stale = snapshot with { TechnicalDetail = "cursor-live-auth-required", Status = CodexQuotaStatus.Stale };
+            window.Bind([new CodexAccountView(profile, stale, null) { IsConnected = true }], profile.Id);
+            var content = (FrameworkElement)window.Content;
+            Arrange(content, 620, 650);
+            var reconnect = Descendants<Button>(content).Single(button => Equals(button.Tag, "ReconnectCursor"));
+            var status = (TextBlock)window.FindName("OperationStatus");
+            var auth = new CursorConnectionResult(false, "cursor-live-auth-required");
+            var connected = new CursorConnectionResult(true);
+            void ClickWith(params CursorConnectionResult[] replies)
+            {
+                var remaining = new Queue<CursorConnectionResult>(replies);
+                opened = 0;
+                window.ConnectCursor = (id, _, token) =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    Check(id == profile.Id, "Reconnect changed the target Cursor profile.");
+                    return Task.FromResult(remaining.Dequeue());
+                };
+                reconnect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                AccountUiChecks.PumpUntil(window.ActiveOperation);
+                Check(remaining.Count == 0, "Cursor reconnect did not try the expected number of times.");
+            }
+
+            ClickWith(connected);
+            Check(opened == 0, "Healthy reconnect launched Cursor.");
+            ClickWith(auth, auth, connected);
+            Check(opened == 1 && status.Text.Contains(UiText.T("Usage updated", "사용량을 갱신")),
+                "Reconnect did not recover when Cursor restored its login.");
+            ClickWith(connected with { UsageFailure = "cursor-live-auth-required" }, connected);
+            Check(opened == 1 && status.Text.Contains(UiText.T("Usage updated", "사용량을 갱신")),
+                "Reconnect ignored the quota check's auth failure.");
+            ClickWith(auth, new CursorConnectionResult(false, "cursor-live-identity-mismatch"));
+            Check(opened == 1 && status.Text == CursorUsagePresentation.FailureText("cursor-live-identity-mismatch"),
+                "Reconnect retried after a different Cursor account signed in.");
+            ClickWith(connected with { UsageFailure = "cursor-live-rate-limited" });
+            Check(opened == 0 && status.Text == CursorUsagePresentation.FailureText("cursor-live-rate-limited"),
+                "A rate limit was treated as an auth failure.");
+            ClickWith(auth, auth, auth, auth);
+            Check(opened == 1 && status.Text.Contains(UiText.T("sign in", "로그인한 뒤")),
+                "Reconnect did not finish with sign-in guidance.");
+            if (directory is not null)
+                Save(window, Path.Combine(directory, $"cursor-reconnect-{LanguageSuffix(language)}-{ThemeSuffix(theme)}.png"),
+                    620, 650, () => ((ScrollViewer)window.FindName("AccountsScroll")).ScrollToBottom());
+            canOpen = false;
+            ClickWith(auth);
+            Check(opened == 1 && status.Text.Contains(UiText.T("couldn’t open Cursor", "Cursor를 열 수 없습니다")),
+                "Reconnect provided no recovery when Cursor could not open.");
+
+            var pending = new TaskCompletionSource<CursorConnectionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.ConnectCursor = (_, _, _) => pending.Task;
+            opened = 0;
+            reconnect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.CancelOperation();
+            pending.SetResult(auth);
+            AccountUiChecks.PumpUntil(window.ActiveOperation);
+            Check(opened == 0 && status.Text == UiText.T("Cancelled.", "취소했습니다."),
+                "A cancelled reconnect launched Cursor.");
+        }
+        finally { window.Close(); }
     }
 
     private static void CheckPartialSand(CodexQuotaSnapshot source, DateTimeOffset now,
