@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -369,17 +368,8 @@ internal static class FlyoutPinChecks
     private static void SendSpace(ToggleButton target, Action assertPressed)
     {
         Require(target.Focus(), "Pin refused keyboard focus before the synthetic Space sequence.");
-        var elapsed = Stopwatch.StartNew();
-        while (elapsed.Elapsed < TimeSpan.FromSeconds(2))
-        {
-            Pump();
-            if (target.IsKeyboardFocused && Mouse.LeftButton == MouseButtonState.Released
-                && (GetAsyncKeyState(0x01) & 0x8000) == 0) break;
-            Thread.Sleep(10);
-        }
-        Require(target.IsKeyboardFocused && Mouse.LeftButton == MouseButtonState.Released
-            && (GetAsyncKeyState(0x01) & 0x8000) == 0,
-            $"Synthetic Space requires Pin keyboard focus and a released native left mouse button; {InputState(target)}; {string.Join(" | ", KeyboardTrace)}.");
+        Require(ButtonKeyboardFixture.WaitForSpaceInput(target, Pump),
+            $"Pin Space input did not settle: {ButtonKeyboardFixture.InputState(target)}; {string.Join(" | ", KeyboardTrace)}.");
         // ButtonBase captures the mouse on Space-down and checks the real mouse/focus
         // state on Space-up. Pumping native input between two raised key events mixes
         // an artificial key-down with unrelated desktop input. Keep the pair in one
@@ -587,5 +577,4 @@ internal static class FlyoutPinChecks
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern uint SendInput(uint count, NativeInput[] inputs, int size);
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int virtualKey);
 }

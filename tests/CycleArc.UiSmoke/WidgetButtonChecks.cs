@@ -215,13 +215,17 @@ internal static class WidgetButtonChecks
                     SendKey(button, Key.Enter, Keyboard.KeyUpEvent);
                     Check(clicks == 1, button.Name + " Enter did not activate exactly once.");
                     Check(button.IsKeyboardFocused, button.Name + " lost focus after activation/zoom.");
+                    if (!ButtonKeyboardFixture.WaitForSpaceInput(button, Pump))
+                        throw new InvalidOperationException($"{suffix}/{button.Name} Space input did not settle: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
                     SendKey(button, Key.Space, Keyboard.KeyDownEvent);
-                    Check(button.IsPressed && clicks == 1, button.Name + " Space-down did not enter pressed without activation.");
+                    if (!button.IsPressed || clicks != 1)
+                        throw new InvalidOperationException($"{suffix}/{button.Name} Space-down expected one prior Enter click and a pressed button: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
                     CheckChrome(button, (bool)button.Tag);
                     if (directory is not null && button.Name == "WidgetRefreshButton")
                         WidgetFixture.RenderWidget(widget, Path.Combine(directory, $"widget-buttons-pressed-{suffix}.png"));
                     SendKey(button, Key.Space, Keyboard.KeyUpEvent);
-                    Check(clicks == 2 && !button.IsPressed, button.Name + " Space-up did not activate exactly once.");
+                    if (clicks != 2 || button.IsPressed)
+                        throw new InvalidOperationException($"{suffix}/{button.Name} Space-up expected one Enter click, one Space click and a released button: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
                     Pump();
                     Check(button.IsKeyboardFocused, button.Name + " lost keyboard focus after Space/zoom.");
                     foreach (var highContrast in new[] { false, true, false })
