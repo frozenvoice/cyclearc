@@ -48,7 +48,7 @@ public sealed class CursorUsageProvider : IUsageProvider
             var client = owned ?? _clientFactory!(profile);
             var source = _sourceFactory?.Invoke(profile)
                 ?? new CursorUsageCollector(_accounts, profile.Id, client, _clock);
-            return new CursorQuotaService(_accounts, profile, client, source, _clock, owned as IDisposable);
+            return new CursorQuotaService(_accounts, profile, client, source, _clock, owned as IDisposable, auth);
         }
         catch
         {
@@ -80,8 +80,9 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
 
     public CursorQuotaService(CodexAccountStore accounts, CodexAccountProfile profile,
         ICursorUsageClient client, ICursorUsageSource source, IClock? clock = null,
-        IDisposable? ownedResources = null)
+        IDisposable? ownedResources = null, ICursorAuthSource? sessionProbe = null)
     {
+        _sessionProbe = sessionProbe;
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _profile = profile ?? throw new ArgumentNullException(nameof(profile));
         if (profile.Provider != UsageProviderId.Cursor)
@@ -142,6 +143,37 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
     public bool IsConnected => _binding is { Disconnected: false };
     public bool IsRefreshing { get; private set; }
     public bool ReceivesPassiveUpdates => false;
+
+    private readonly ICursorAuthSource? _sessionProbe;
+    private readonly object _sessionGate = new();
+    private DateTime? _probedStamp;
+
+    /// <summary>
+    /// True once each time Cursor has stored a usable token after this account's session
+    /// expired. Only a changed database stamp leads to reading the token, and only its expiry
+    /// is checked; nothing is written or renewed.
+    /// </summary>
+    public bool TakeRenewedSession()
+    {
+        if (_sessionProbe is not ICursorAuthChangeStamp stamps || !IsConnected || IsRefreshing
+            || Snapshot.TechnicalDetail != CursorSession.ExpiredFailure) return false;
+        lock (_sessionGate)
+        {
+            var stamp = stamps.ChangeStamp();
+            if (stamp is null || stamp == _probedStamp) return false;
+            // A database that is mid-commit or locked yields no token: leave the stamp unseen so
+            // the next pass reads it again instead of losing Cursor's renewal.
+            if (_sessionProbe.Read().AccessToken is not { } token) return false;
+            _probedStamp = stamp;
+            return CursorSession.IsUsable(token, _clock.UtcNow);
+        }
+    }
+
+    /// <summary>Makes the last renewal due again when its re-check could not run.</summary>
+    public void RearmRenewedSession()
+    {
+        lock (_sessionGate) _probedStamp = null;
+    }
     public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => IsConnected
         && (Snapshot.LastAttemptedRefresh is null || now - Snapshot.LastAttemptedRefresh.Value >= interval);
     public event Action<CodexQuotaSnapshot>? Changed;

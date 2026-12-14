@@ -443,6 +443,41 @@ public sealed class CursorWidgetAccountModelTests
         Assert.Null(model.Periods[2].RemainingPercent);
     }
 
+    // The widget, popup rows and detail card share this state: Cursor's own session expired
+    // while Cursor was closed, so the last values stay and only a neutral note says so.
+    [Fact]
+    public void ExpiredCursorSessionKeepsTheRingWithoutTheWarningIcon()
+    {
+        UiText.SetLanguage(UiLanguage.English);
+        var snapshot = Snapshot([Window("cursor-auto", 20, 20, 100, 80, Now.AddDays(1))],
+            CodexQuotaStatus.Stale, Now.AddHours(-20), CursorSession.ExpiredFailure);
+
+        var model = WidgetAccountModel.From(Account(snapshot), selected: true, UsagePeriodPreference.Auto, Now);
+
+        Assert.False(model.StatusPresentation!.IsWarning);
+        Assert.False(model.IsStale);
+        Assert.False(CursorUsagePresentation.IsStale(snapshot));
+        Assert.Equal("Open Cursor to update", model.StatusText);
+        Assert.NotEmpty(model.Periods);
+        Assert.Contains("Cursor session expired · updates when Cursor opens", model.Tooltip);
+        Assert.DoesNotContain("Stale data", model.Tooltip);
+
+        UiText.SetLanguage(UiLanguage.Korean);
+        try
+        {
+            var korean = WidgetAccountModel.From(Account(snapshot), selected: true, UsagePeriodPreference.Auto, Now);
+            Assert.Equal("Cursor 열면 갱신", korean.StatusText);
+            Assert.Contains("Cursor 세션 만료 · Cursor를 열면 자동 갱신", korean.Tooltip);
+        }
+        finally { UiText.SetLanguage(UiLanguage.English); }
+
+        // Other stale states keep their warning.
+        var failed = Snapshot([Window("cursor-auto", 20, 20, 100, 80, Now.AddDays(1))],
+            CodexQuotaStatus.Stale, Now.AddHours(-20), "cursor-live-request-failed");
+        Assert.True(WidgetAccountModel.From(Account(failed), true, UsagePeriodPreference.Auto, Now).StatusPresentation!.IsWarning);
+        Assert.True(CursorUsagePresentation.IsStale(failed));
+    }
+
     private static CodexAccountView Account(CodexQuotaSnapshot snapshot) =>
         new(new CodexAccountProfile("cursor-widget", "", "Cursor widget")
         {

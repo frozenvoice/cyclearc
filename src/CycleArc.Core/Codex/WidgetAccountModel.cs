@@ -121,7 +121,7 @@ public sealed record WidgetAccountModel(
             ring,
             periods,
             status,
-            snapshot.Status == CodexQuotaStatus.Stale,
+            snapshot.Status == CodexQuotaStatus.Stale && snapshot.TechnicalDetail != CursorSession.ExpiredFailure,
             selected,
             CursorUsagePresentation.IsCursor(snapshot)
                 ? account.DisplayName + Environment.NewLine + CursorTooltip(snapshot, ring, at, cursorProtected, account.CursorActivity, cursorLink)
@@ -224,6 +224,12 @@ public sealed record WidgetAccountModel(
 
     private static string CursorStatusText(CodexQuotaSnapshot snapshot, DateTimeOffset now)
     {
+        if (snapshot.Status == CodexQuotaStatus.Stale && snapshot.TechnicalDetail == CursorSession.ExpiredFailure)
+        {
+            var waiting = CursorUsagePresentation.FailureText(snapshot.TechnicalDetail);
+            return CodexDeadlineFormatting.Elapsed(snapshot.LastSuccessfulRefresh, now) is { } waitingElapsed
+                ? waiting + " · " + waitingElapsed : waiting;
+        }
         if (snapshot.Status == CodexQuotaStatus.Stale)
         {
             var stale = UiText.T("Stale data", "오래된 데이터");

@@ -28,6 +28,13 @@ public static class CursorUsagePresentation
         ? UiText.T($"Updated {DisplayFormatting.FormatStamp(at)}", $"업데이트 {DisplayFormatting.FormatStamp(at)}")
         : UiText.T("Updated: unknown", "업데이트 시각: 확인 불가");
 
+    /// <summary>
+    /// Previous values shown as a warning. An expired Cursor session also keeps previous
+    /// values, but it is a wait for Cursor to run, so it is shown as neutral.
+    /// </summary>
+    public static bool IsStale(CodexQuotaSnapshot snapshot) => IsCursor(snapshot)
+        && snapshot.Status == CodexQuotaStatus.Stale && snapshot.TechnicalDetail != CursorSession.ExpiredFailure;
+
     public static string StatusText(CodexQuotaSnapshot snapshot)
     {
         if (!IsCursor(snapshot)) return "";
@@ -36,6 +43,8 @@ public static class CursorUsagePresentation
         return snapshot.Status switch
         {
             CodexQuotaStatus.Available => UpdatedText(snapshot),
+            CodexQuotaStatus.Stale when snapshot.TechnicalDetail == CursorSession.ExpiredFailure =>
+                UiText.T("Showing the last checked Cursor values", "마지막으로 확인한 Cursor 값을 표시합니다"),
             CodexQuotaStatus.Stale => UiText.T("Stale data · showing the last valid Cursor values", "오래된 데이터 · 마지막으로 확인된 Cursor 값을 표시합니다"),
             CodexQuotaStatus.Refreshing => UiText.T("Refreshing Cursor usage", "Cursor 사용량 새로고침 중"),
             CodexQuotaStatus.SignedOut => UiText.T("Cursor sign-in required", "Cursor 로그인 필요"),
@@ -47,6 +56,9 @@ public static class CursorUsagePresentation
     public static string FailureText(string? detail) => detail switch
     {
         "cursor-auth-required" or "cursor-signed-out" or "cursor-live-auth-required" => UiText.T("Cursor sign-in required", "Cursor 로그인 필요"),
+        // Cursor renews its short-lived session only while it runs; CycleArc waits for it.
+        CursorSession.ExpiredFailure => UiText.T("Cursor session expired · updates when Cursor opens",
+            "Cursor 세션 만료 · Cursor를 열면 자동 갱신"),
         "cursor-identity-mismatch" or "cursor-live-identity-mismatch" => UiText.T("Cursor account changed", "Cursor 계정 변경됨"),
         "cursor-credential-unavailable" or "cursor-live-unavailable" => UiText.T("Cursor account could not be read", "Cursor 계정을 읽을 수 없음"),
         "cursor-request-failed" or "cursor-live-request-failed" => UiText.T("Cursor usage request failed", "Cursor 사용량 조회 실패"),

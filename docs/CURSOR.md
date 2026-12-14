@@ -175,7 +175,22 @@ are used. The current upstream construction is
 pipe-delimited component of the JWT `sub` is the user id. The app must not log,
 persist, or expose this value. The access JWT is accepted only while its
 decoded `exp` is more than 60 seconds away; the upstream Cursor.app reader does
-not refresh it. The production .NET reader/client was also verified on this PC at
+not refresh it.
+
+Between 2026-12-06 and 2026-12-09 the stored access JWT changed from one that
+lasted weeks to one that lasts about a day (about 25 hours from Cursor's last
+write). Cursor's own session logs on this PC showed no Cursor run from
+2026-11-01 to 2026-11-30 while CycleArc checks kept succeeding; from 2026-12-10
+each failure came about 25 hours after the previous Cursor launch, and each
+recovery at the minute Cursor was opened. Only the running Cursor app renews the
+token. Both `GET cursor.com/api/auth/me` (204, no identity) and
+`AuthService/GetUserMeta` (401) rejected the expired token, so it is not the local
+check that fails. CycleArc still never renews it: an expired token is reported as
+`cursor-live-session-expired` ("Cursor session expired · updates when Cursor
+opens"), keeps the last values without the warning icon, and sends no request.
+While that state lasts, CycleArc compares only the write times of `state.vscdb`
+and its `-wal`; when they change it reads the token's `exp` once, and if Cursor
+has stored a usable token it re-checks that account immediately. The production .NET reader/client was also verified on this PC at
 2026-09-20 12:35 UTC: server identity matched, four separate quota rows were read,
 three contained known percentages, four carried reset timestamps, and the optional
 Grok request completed. The probe wrote no account, connection or quota cache.

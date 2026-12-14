@@ -673,7 +673,7 @@ public partial class FlyoutWindow : Window
     private void BindCodex(CodexQuotaSnapshot snapshot)
     {
         var stale = ClaudeUsagePresentation.IsStale(snapshot)
-            || (CursorUsagePresentation.IsCursor(snapshot) && snapshot.Status == CodexQuotaStatus.Stale);
+            || CursorUsagePresentation.IsStale(snapshot);
         ClaudeUsageHeader.Visibility = ClaudeUsagePageButton.Visibility = snapshot.Provider == UsageProviderId.Claude
             ? Visibility.Visible : Visibility.Collapsed;
         ClaudeUsageTitle.Text = ClaudeUsagePresentation.Title;
