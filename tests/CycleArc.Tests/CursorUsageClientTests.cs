@@ -89,11 +89,13 @@ public sealed class CursorUsageClientTests
         Assert.Equal(Now.AddMinutes(2), result.RetryAfter);
     }
 
+    // A malformed token is a sign-in problem; an expired one is a session only the running
+    // Cursor app renews. Neither ever reaches the network.
     [Theory]
-    [InlineData("[]")]
-    [InlineData("null")]
-    [InlineData("{\"sub\":\"acct-fixture\",\"exp\":0}")]
-    public async Task MalformedOrExpiredCredentialNeverSendsARequest(string payload)
+    [InlineData("[]", "cursor-live-auth-required")]
+    [InlineData("null", "cursor-live-auth-required")]
+    [InlineData("{\"sub\":\"acct-fixture\",\"exp\":0}", CursorSession.ExpiredFailure)]
+    public async Task MalformedOrExpiredCredentialNeverSendsARequest(string payload, string expected)
     {
         var calls = 0;
         using var http = new HttpClient(new Handler((_, _) =>
@@ -108,7 +110,7 @@ public sealed class CursorUsageClientTests
 
         var result = await client.FetchAsync(Binding(), default);
 
-        Assert.Equal("cursor-live-auth-required", result.Failure);
+        Assert.Equal(expected, result.Failure);
         Assert.Null(result.Sample);
         Assert.Equal(0, calls);
     }

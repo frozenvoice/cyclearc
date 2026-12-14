@@ -43,11 +43,15 @@ public sealed record WidgetStatusPresentation(
             || detail is "claude-auth-required" or "claude-live-auth-required" or "cursor-auth-required"
                 or "cursor-signed-out" or "cursor-live-auth-required";
         var knownFailure = FailureSummary(detail);
-        var stale = originalStatus == CodexQuotaStatus.Stale;
+        // Cursor renews its own short-lived session only while it runs. Until it does, the last
+        // values stay as they were: a wait for Cursor, not a sign-in problem or a failed check.
+        var cursorSession = detail == CursorSession.ExpiredFailure && !auth && !identity;
+        var stale = originalStatus == CodexQuotaStatus.Stale && !cursorSession;
         var failed = originalStatus is CodexQuotaStatus.ProtocolMismatch or CodexQuotaStatus.TimedOut
             or CodexQuotaStatus.Cancelled or CodexQuotaStatus.CodexNotFound
             || (originalStatus == CodexQuotaStatus.Unavailable && snapshot.LastAttemptedRefresh is not null
-                && detail is not ("claude-connected-waiting" or "cursor-connected-waiting" or "codex-identity-pending"));
+                && detail is not ("claude-connected-waiting" or "cursor-connected-waiting" or "codex-identity-pending")
+                && !cursorSession);
         var warning = identity || auth || stale || knownFailure is not null || failed;
         var severity = warning ? WidgetStatusSeverity.Warning
             : HasHealthyServerSample(snapshot) && !signingIn ? WidgetStatusSeverity.Normal : WidgetStatusSeverity.Pending;
@@ -55,6 +59,7 @@ public sealed record WidgetStatusPresentation(
             : auth ? detail == "claude-live-auth-required"
                 ? UiText.T("Claude Desktop login required", "Claude Desktop 로그인 필요")
                 : UiText.T("Sign in required", "로그인 필요")
+            : cursorSession ? UiText.T("Open Cursor to update", "Cursor 열면 갱신")
             : knownFailure ?? (stale ? UiText.T("Previous data", "이전 데이터")
                 : failed ? originalStatus == CodexQuotaStatus.CodexNotFound
                     ? UiText.T("Codex not found", "Codex 찾을 수 없음") : UiText.T("Check failed", "조회 실패")

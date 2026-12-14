@@ -189,6 +189,9 @@ public partial class App : Application
         {
             if (!IsExiting) _widgetController?.MaintainVisibility();
             if (!IsExiting && _passiveTask.IsCompleted) _passiveTask = ReadPassiveUsageAsync();
+            // An expired Cursor session is re-checked once Cursor itself has renewed it. Until the
+            // database stamp changes this reads no token and sends no request.
+            if (!IsExiting && _cursorSessionTask.IsCompleted) _cursorSessionTask = CheckRenewedCursorSessionsAsync();
             // Local file stamps only. A receipt rebinds the display; it never starts a usage request.
             // A receipt that ages out of the ring rule rebinds once, also without a file change.
             if (!IsExiting && ((_cursorActivity?.Poll() == true) | UpdateCursorIntegration()
@@ -351,6 +354,15 @@ public partial class App : Application
         try { await Task.Run(() => _codex.RefreshPassiveAsync(_lifetime.Token), _lifetime.Token); }
         catch (OperationCanceledException) { }
         catch { _log.Warn("Passive usage inbox could not be read"); }
+    }
+
+    private Task _cursorSessionTask = Task.CompletedTask;
+
+    private async Task CheckRenewedCursorSessionsAsync()
+    {
+        try { await Task.Run(() => _codex.RefreshRenewedCursorSessionsAsync(_lifetime.Token), _lifetime.Token); }
+        catch (OperationCanceledException) { }
+        catch { _log.Warn("Cursor session renewal check failed"); }
     }
 
     private async Task RefreshCodexAsync(bool automatic = false)

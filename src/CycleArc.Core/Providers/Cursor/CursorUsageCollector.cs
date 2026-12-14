@@ -394,6 +394,7 @@ public sealed class CursorUsageCollector : ICursorUsageSource
     }
 
     private static bool ValidFailure(string? failure) => failure is null or "cursor-live-auth-required"
+        or CursorSession.ExpiredFailure
         or "cursor-live-request-failed" or "cursor-live-rate-limited" or "cursor-live-identity-mismatch"
         or "cursor-live-unavailable" or "cursor-live-busy";
 

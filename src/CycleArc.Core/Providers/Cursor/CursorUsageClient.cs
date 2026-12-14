@@ -49,6 +49,9 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
         var credentials = _auth.Read();
         if (credentials.AccessToken is null)
             return new(false, credentials.Failure ?? "cursor-live-auth-required");
+        // Only the running Cursor app renews its token; an expired one is not a lost sign-in.
+        if (CursorSession.IsExpired(credentials.AccessToken, _clock.UtcNow))
+            return new(false, CursorSession.ExpiredFailure);
 
         try
         {
@@ -71,6 +74,8 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
         var credentials = _auth.Read();
         if (credentials.AccessToken is null)
             return new(null, credentials.Failure ?? "cursor-live-auth-required");
+        if (CursorSession.IsExpired(credentials.AccessToken, _clock.UtcNow))
+            return new(null, CursorSession.ExpiredFailure);
 
         try
         {

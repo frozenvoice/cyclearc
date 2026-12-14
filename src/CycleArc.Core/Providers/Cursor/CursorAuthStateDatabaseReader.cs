@@ -12,7 +12,7 @@ namespace CycleArc.Providers.Cursor;
 /// in memory with the Chromium OSCrypt key from Cursor's Local State. Plaintext JWTs are
 /// unchanged. The refresh-token row, cookies, history, WAL files and logs are not read.
 /// </summary>
-public sealed class CursorAuthStateDatabaseReader : ICursorAuthSource
+public sealed class CursorAuthStateDatabaseReader : ICursorAuthSource, ICursorAuthChangeStamp
 {
     public const string AccessTokenKey = "cursorAuth/accessToken";
     public const string SafeStoragePrefix = "cursor-safe-storage:v1:";
@@ -102,6 +102,29 @@ public sealed class CursorAuthStateDatabaseReader : ICursorAuthSource
         catch (Exception ex) when (IsExpectedReaderFailure(ex))
         {
             return new(null, "cursor-live-unavailable");
+        }
+    }
+
+    /// <summary>
+    /// The latest write time of the database and its write-ahead log. Cursor commits its
+    /// renewed token there; reading the stamps opens neither file.
+    /// </summary>
+    public DateTime? ChangeStamp()
+    {
+        try
+        {
+            if (_path() is not { Length: > 0 } path) return null;
+            path = Path.GetFullPath(path);
+            DateTime? latest = null;
+            foreach (var file in new[] { path, path + "-wal" })
+                if (File.Exists(file) && File.GetLastWriteTimeUtc(file) is var stamp && (latest is null || stamp > latest))
+                    latest = stamp;
+            return latest;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or PathTooLongException)
+        {
+            return null;
         }
     }
 

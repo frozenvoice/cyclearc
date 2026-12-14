@@ -2,6 +2,28 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Cursor session expiry (2026-12-14 Asia/Seoul):
+  - Diagnosis on the working profile, read only: the stored Cursor access JWT expired at
+    2026-12-14 02:21, about 25 h after Cursor last wrote its database. Cursor's session logs
+    showed no Cursor run 2026-11-01..11-30 while CycleArc checks succeeded daily; from
+    2026-12-10 the usage-history status transitions failed about 25 h after each Cursor launch
+    and recovered at the launch minute. One read-only probe with the expired token got
+    `cursor.com/api/auth/me` 204 and `AuthService/GetUserMeta` 401. Only times and status codes
+    were printed; no token was shown or stored.
+  - Change: an expired token now yields `cursor-live-session-expired` with no request; the
+    widget, popup rows and detail card keep the last values without the warning colour or
+    icon ("Open Cursor to update" / "Cursor 열면 갱신"). While that state lasts, the passive
+    loop compares only `state.vscdb`/`-wal` write times; on a change it reads the token's
+    `exp` once and re-checks that account if it is usable. A locked read or a busy refresh
+    leaves the renewal due. Nothing is written or renewed.
+  - Real check (this PC): a scratch watcher using the production `ChangeStamp()` and
+    `CursorSession.IsUsable` saw Cursor start at 23:47:12, a `-wal` write at 23:47:13 with the
+    old token and a usable token at 23:47:24, detected at 23:47:26. The installed app was not
+    changed, so the end-to-end re-check in the installed app is not yet observed.
+  - Synthetic: `CursorSessionExpiryTests`, the updated `CursorUsageClientTests` case and a
+    `CursorWidgetAccountModelTests` EN/KO case. An older build reading the new cache code
+    rejects that cache and shows no last values until its next check (downgrade only).
+
 - 0.13.1 release preparation (2026-12-07 Asia/Seoul)
   - The local `dev-run.ps1 -NoLaunch` gate passed in 10m 13s on the 0.13.1 versioned
     source based on `24e4d8bc`. All 2,550 unit tests passed and default WPF UiSmoke

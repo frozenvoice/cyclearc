@@ -57,7 +57,7 @@ internal static class AccountSummary
     private static RowView Describe(CodexAccountView account, bool selected, bool compactNotice)
     {
         var stale = ClaudeUsagePresentation.IsStale(account.Snapshot)
-            || (CursorUsagePresentation.IsCursor(account.Snapshot) && account.Snapshot.Status == CodexQuotaStatus.Stale);
+            || CursorUsagePresentation.IsStale(account.Snapshot);
         var unconnected = ClaudeUsagePresentation.IsUnconnected(account);
         var status = account.IsSigningIn ? UiText.T("Signing in…", "로그인 중…")
             : unconnected ? ClaudeUsagePresentation.NotConnectedLabel

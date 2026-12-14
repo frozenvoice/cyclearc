@@ -338,6 +338,30 @@ public sealed class CodexAccountManager : IDisposable
         finally { _passiveGate.Release(); }
     }
 
+    /// <summary>
+    /// Re-checks a Cursor account as soon as the Cursor app has renewed the session that expired
+    /// while it was closed, instead of waiting for the next interval or a manual refresh.
+    /// </summary>
+    public async Task RefreshRenewedCursorSessionsAsync(CancellationToken token)
+    {
+        if (!await _cursorSessionGate.WaitAsync(0, token).ConfigureAwait(false)) return;
+        try
+        {
+            CursorQuotaService[] services;
+            lock (_gate)
+                services = _services.Where(pair => pair.Key != _loginProfile && !_draftProfiles.Contains(pair.Key))
+                    .Select(pair => pair.Value).OfType<CursorQuotaService>().ToArray();
+            foreach (var service in services)
+            {
+                if (!service.TakeRenewedSession()) continue;
+                var result = await service.RefreshLiveAsync(token).ConfigureAwait(false);
+                if (result.FailureCategory is "cursor-live-busy" or "cursor-service-released") service.RearmRenewedSession();
+            }
+        }
+        finally { _cursorSessionGate.Release(); }
+    }
+    private readonly SemaphoreSlim _cursorSessionGate = new(1, 1);
+
     public Task<CodexRefreshResult> RefreshAutomaticallyAsync(TimeSpan interval, CancellationToken token)
     {
         // All entry points join the same coordinator, including automatic checks.

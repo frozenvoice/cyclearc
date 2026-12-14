@@ -21,6 +21,57 @@ public interface ICursorAuthSource
     CursorAuthRead Read();
 }
 
+/// <summary>
+/// A cheap signal that Cursor may have written its sign-in state again: the latest write time
+/// of its state database files, read without opening the database or the token.
+/// </summary>
+public interface ICursorAuthChangeStamp
+{
+    DateTime? ChangeStamp();
+}
+
+/// <summary>
+/// Cursor's access token is short-lived and only the running Cursor app renews it. CycleArc
+/// never renews it, so an expired token is a session to wait for, not a missing sign-in.
+/// </summary>
+public static class CursorSession
+{
+    public const string ExpiredFailure = "cursor-live-session-expired";
+
+    /// <summary>The margin the request path keeps, so a token never expires mid-request.</summary>
+    public static readonly TimeSpan ExpiryMargin = TimeSpan.FromSeconds(60);
+
+    public static bool IsExpired(string token, DateTimeOffset now) =>
+        TryReadExpiry(token, out var expiry) && expiry <= now + ExpiryMargin;
+
+    public static bool IsUsable(string token, DateTimeOffset now) =>
+        TryReadExpiry(token, out var expiry) && expiry > now + ExpiryMargin;
+
+    /// <summary>The JWT's decoded <c>exp</c>; nothing else of the token is read or kept.</summary>
+    public static bool TryReadExpiry(string token, out DateTimeOffset expiry)
+    {
+        expiry = default;
+        var parts = token.Split('.');
+        if (parts.Length != 3) return false;
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + ((4 - payload.Length % 4) % 4), '=');
+            using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("exp", out var value)
+                || value.ValueKind != JsonValueKind.Number
+                || !value.TryGetInt64(out var seconds)) return false;
+            expiry = DateTimeOffset.FromUnixTimeSeconds(seconds);
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException or ArgumentOutOfRangeException)
+        {
+            return false;
+        }
+    }
+}
+
 public sealed record CursorIdentity(string? Email, string? AccountId, string StableFingerprint)
 {
     public static string? Fingerprint(string? email, string? accountId)

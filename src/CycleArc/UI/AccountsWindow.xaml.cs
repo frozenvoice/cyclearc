@@ -460,7 +460,7 @@ public partial class AccountsWindow : Window
     }
 
     private static bool NeedsCursorSignIn(CursorConnectionResult result) =>
-        (result.Success ? result.UsageFailure : result.Failure) == "cursor-live-auth-required";
+        (result.Success ? result.UsageFailure : result.Failure) is "cursor-live-auth-required" or CursorSession.ExpiredFailure;
 
     private void StartCursorDisconnect(string id)
     {
