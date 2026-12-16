@@ -27,9 +27,12 @@ public sealed class ClaudeOAuthUsageClient : IClaudeLiveUsageClient
             var credentials = _credentials.Read(_clock.UtcNow);
             if (credentials.Credentials.Count == 0) return new(null, credentials.Failure ?? "claude-live-auth-required");
             var mismatch = false;
+            var sawExpired = false;
+            var attempted = false;
             foreach (var credential in credentials.Credentials.Take(4))
             {
-                if (credential.ExpiresAt <= _clock.UtcNow) continue;
+                if (credential.ExpiresAt <= _clock.UtcNow) { sawExpired = true; continue; }
+                attempted = true;
                 using var profileReply = await SendAsync("profile", credential.AccessToken, bounded.Token).ConfigureAwait(false);
                 if (profileReply.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) continue;
                 if (!profileReply.IsSuccessStatusCode) return Failure(profileReply);
@@ -42,7 +45,8 @@ public sealed class ClaudeOAuthUsageClient : IClaudeLiveUsageClient
                 var sample = ParseUsage(usage.RootElement, _clock.UtcNow);
                 return new(sample);
             }
-            return new(null, mismatch ? "claude-live-identity-mismatch" : "claude-live-auth-required");
+            return new(null, mismatch ? "claude-live-identity-mismatch"
+                : !attempted && sawExpired ? ClaudeDesktopSession.ExpiredFailure : "claude-live-auth-required");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException

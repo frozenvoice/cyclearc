@@ -38,7 +38,7 @@ public class WidgetInteractionTests
         Assert.Contains("OnPreviewLeftDown", xaml, StringComparison.Ordinal);
         Assert.Contains("OnMouseDown", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("31/50", xaml, StringComparison.Ordinal);
-        var widgetCode = File.ReadAllText(Find("src/CycleArc/UI/FloatingWidget.xaml.cs"));
+        var widgetCode = ReadAll("src/CycleArc/UI", "FloatingWidget*.cs");
         Assert.Contains("FlyoutRequested", widgetCode, StringComparison.Ordinal);
         Assert.Contains("RefreshRequested", widgetCode, StringComparison.Ordinal);
         Assert.Contains("ContextMenuRequested", widgetCode, StringComparison.Ordinal);
@@ -47,7 +47,7 @@ public class WidgetInteractionTests
         Assert.Contains("IsScrollChrome", widgetCode, StringComparison.Ordinal);
         Assert.Contains("ShouldBeginWindowDrag", widgetCode, StringComparison.Ordinal);
         Assert.Contains("MouseButton.Middle", widgetCode, StringComparison.Ordinal);
-        var appCode = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var appCode = ReadAll("src/CycleArc", "App*.cs");
         Assert.Contains("RefreshCodexAsync", appCode, StringComparison.Ordinal);
         Assert.DoesNotContain("TryGetConversation", appCode, StringComparison.Ordinal);
     }
@@ -55,7 +55,7 @@ public class WidgetInteractionTests
     [Fact]
     public void FloatingWidget_ShowsEveryAccountFromTheSharedOverview()
     {
-        var widgetCode = File.ReadAllText(Find("src/CycleArc/UI/FloatingWidget.xaml.cs"));
+        var widgetCode = ReadAll("src/CycleArc/UI", "FloatingWidget*.cs");
         Assert.Contains("public void BindAccounts(", widgetCode, StringComparison.Ordinal);
         Assert.Contains("public void Relayout(", widgetCode, StringComparison.Ordinal);
         Assert.Contains("RecoverInto(", widgetCode, StringComparison.Ordinal);
@@ -83,7 +83,7 @@ public class WidgetInteractionTests
         Assert.DoesNotContain("Relayout(", update, StringComparison.Ordinal);
         Assert.DoesNotContain("ApplyNativeSize(", update, StringComparison.Ordinal);
 
-        var appCode = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var appCode = ReadAll("src/CycleArc", "App*.cs");
         Assert.Contains("widget.AccountSelected += id => _codex.Select(id)", appCode, StringComparison.Ordinal);
         Assert.Contains("widget.FlyoutRequested += ShowMain", appCode, StringComparison.Ordinal);
         Assert.Contains("widget.SettingsRequested += ShowSettings", appCode, StringComparison.Ordinal);
@@ -143,7 +143,7 @@ public class WidgetInteractionTests
     public void WidgetCloseMenu_HidesAndPersistsWithoutExitingApp()
     {
         var tray = File.ReadAllText(Find("src/CycleArc/UI/TrayController.cs"));
-        var app = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var app = ReadAll("src/CycleArc", "App*.cs");
         Assert.Contains("CloseWidgetRequested?.Invoke()", tray);
         Assert.Contains("위젯 닫기", tray);
         Assert.Contains("widget.ContextMenuRequested += () => _tray.ShowWidgetContextMenu()", app);
@@ -160,7 +160,7 @@ public class WidgetInteractionTests
     [Fact]
     public void CreditHelp_TogglesAndReusesItsPopupAcrossRefresh()
     {
-        var code = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml.cs"));
+        var code = ReadAll("src/CycleArc/UI", "FlyoutWindow*.cs");
         Assert.Contains("tip.IsOpen = !tip.IsOpen", code);
         Assert.Contains("_creditHelpTip ??= MakeTooltip(helpText)", code);
         Assert.Contains("ToolTipService.SetIsEnabled(CreditHelpButton, false)", code);
@@ -204,6 +204,13 @@ public class WidgetInteractionTests
         Assert.Equal("20", (string?)viewbox.Attribute("Width"));
         Assert.Equal("20", (string?)viewbox.Attribute("Height"));
     }
+    private static string ReadAll(string relativeDir, string pattern)
+    {
+        var anchor = relativeDir.EndsWith("/UI", StringComparison.Ordinal) ? "src/CycleArc/UI/FlyoutWindow.xaml" : "src/CycleArc/App.xaml";
+        var dir = Path.GetDirectoryName(Find(anchor))!;
+        return string.Join(Environment.NewLine, Directory.GetFiles(dir, pattern).OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllText));
+    }
+
     private static string Find(string relative)
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

@@ -63,7 +63,7 @@ public class ClaudeLiveUsageTests
         using var http = new HttpClient(new Handler((_, _) => throw new Exception("No network request expected.")));
         var result = await new ClaudeOAuthUsageClient(new Credentials(Now.AddSeconds(-1)), http, data.Clock)
             .FetchAsync(data.Binding, default);
-        Assert.Equal("claude-live-auth-required", result.Failure);
+        Assert.Equal(ClaudeDesktopSession.ExpiredFailure, result.Failure);
         Assert.DoesNotContain("fixture-token", new ClaudeDesktopCredential("fixture-token", Now).ToString());
     }
 

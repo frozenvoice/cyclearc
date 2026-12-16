@@ -1,5 +1,3 @@
-using System.Text.Json;
-using CycleArc.Providers.ChatGpt;
 using CycleArc.Services;
 
 namespace CycleArc.Tests;
@@ -32,52 +30,10 @@ public class SettingsApplicationTests
     }
 
     [Fact]
-    public void CheckingResetAnchor_MarksUserConfigured()
-    {
-        var settings = AppSettings.CreateDefaults();
-        SettingsApplication.Apply(settings, BaseEdit(settings) with { ResetAnchorConfigured = true });
-        Assert.True(settings.ResetAnchorConfigured);
-
-        var coverage = new CoverageInfo { NormalChats = true };
-        var snapshot = new QuotaEngine().Build(
-            [],
-            settings,
-            new DateTimeOffset(2026, 9, 4, 12, 0, 0, TimeSpan.Zero),
-            DateTimeOffset.UtcNow,
-            coverage,
-            new QuotaMetadataSet(),
-            AppSyncStatus.UpToDate);
-        Assert.Equal(ResetAnchorSource.UserConfigured, snapshot.ResetAnchorSource);
-        Assert.Equal(CoverageConfidence.HighConfidence, coverage.CountConfidence);
-    }
-
-    [Fact]
-    public void UncheckingResetAnchor_ReturnsToDefaultEstimated()
-    {
-        var settings = AppSettings.CreateDefaults();
-        settings.ResetAnchorConfigured = true;
-        SettingsApplication.Apply(settings, BaseEdit(settings) with { ResetAnchorConfigured = false });
-        Assert.False(settings.ResetAnchorConfigured);
-
-        var coverage = new CoverageInfo { NormalChats = true };
-        var snapshot = new QuotaEngine().Build(
-            [],
-            settings,
-            new DateTimeOffset(2026, 9, 4, 12, 0, 0, TimeSpan.Zero),
-            DateTimeOffset.UtcNow,
-            coverage,
-            new QuotaMetadataSet(),
-            AppSyncStatus.UpToDate);
-        Assert.Equal(ResetAnchorSource.Default, snapshot.ResetAnchorSource);
-        Assert.Equal(CoverageConfidence.Estimated, coverage.CountConfidence);
-        Assert.True(snapshot.ResetEstimated);
-    }
-
-    [Fact]
     public void ExistingSettingsWithoutFlag_RemainUnconfirmed()
     {
         var json = """{"version":1,"autoSync":true,"startWithWindows":true}""";
-        var loaded = JsonSerializer.Deserialize<AppSettings>(json, ChatGptJson.Options);
+        var loaded = SettingsMigration.FromJson(json);
         Assert.NotNull(loaded);
         Assert.False(loaded.ResetAnchorConfigured);
     }
@@ -99,7 +55,7 @@ public class SettingsApplicationTests
     public void DeprecatedFlyoutCloseOnDeactivate_StillDeserializes()
     {
         var json = """{"version":2,"flyoutCloseOnDeactivate":false,"flyoutPinned":true}""";
-        var loaded = JsonSerializer.Deserialize<AppSettings>(json, ChatGptJson.Options);
+        var loaded = SettingsMigration.FromJson(json);
         Assert.NotNull(loaded);
         Assert.False(loaded.FlyoutCloseOnDeactivate);
         Assert.True(loaded.FlyoutPinned);

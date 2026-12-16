@@ -149,7 +149,7 @@ public class ThemeSelectionStateTests
     [Fact]
     public void ApplyTheme_UpdatesSelectionBrushesForDarkAndLight()
     {
-        var source = File.ReadAllText(FindAppSource());
+        var source = ReadAllAppSources();
 
         Assert.Contains("CheckBoxBackgroundBrush", source, StringComparison.Ordinal);
         Assert.Contains("CheckBoxBorderBrush", source, StringComparison.Ordinal);
@@ -253,16 +253,14 @@ public class ThemeSelectionStateTests
         return path;
     }
 
-    private static string FindAppSource()
+    private static string ReadAllAppSources()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
-            var candidate = Path.Combine(current.FullName, "src", "CycleArc", "App.xaml.cs");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
+            var dir = Path.Combine(current.FullName, "src", "CycleArc");
+            if (File.Exists(Path.Combine(dir, "App.xaml.cs")))
+                return string.Join(Environment.NewLine, Directory.GetFiles(dir, "App*.cs").OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllText));
 
             current = current.Parent;
         }

@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using CycleArc.Providers.ChatGpt;
 using CycleArc.Services;
 
 namespace CycleArc.Tests;
@@ -24,7 +23,9 @@ public class WebViewDiagnosticRemovalTests
     [Fact]
     public void AppAndSettings_NoLongerWireWebViewDiagnosticCallbacks()
     {
-        var app = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var appDirectory = Path.GetDirectoryName(Find("src/CycleArc/App.xaml.cs"))!;
+        var app = string.Join(Environment.NewLine,
+            Directory.GetFiles(appDirectory, "App*.cs").Select(File.ReadAllText));
         var settings = File.ReadAllText(Find("src/CycleArc/UI/SettingsWindow.xaml.cs"));
         Assert.DoesNotContain("WebViewDiagnosticRequested", app, StringComparison.Ordinal);
         Assert.DoesNotContain("FullWebViewVerificationRequested", app, StringComparison.Ordinal);
@@ -38,18 +39,6 @@ public class WebViewDiagnosticRemovalTests
         Assert.DoesNotContain("OnUseWebViewDefault", settings, StringComparison.Ordinal);
         Assert.DoesNotContain("_ => _webViewTransport", app, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowLoginAsync", app, StringComparison.Ordinal);
-        Assert.Contains("AuthTransportKind.WebView2", File.ReadAllText(Find("src/CycleArc/UI/WelcomeWindow.xaml.cs")), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void WebView2FallbackTransport_RemainsAvailable()
-    {
-        Assert.Equal(1, (int)AuthTransportKind.WebView2);
-        Assert.Equal("WebView2 fallback", UiText.TransportWebView);
-        var transport = File.ReadAllText(Find("src/CycleArc/WebView/WebViewTransport.cs"));
-        Assert.Contains("class WebViewTransport", transport, StringComparison.Ordinal);
-        Assert.Contains("IWebViewInteractiveLogin", transport, StringComparison.Ordinal);
-        Assert.DoesNotContain("IWebViewDiagnosticHost", transport, StringComparison.Ordinal);
     }
 
     private static string Find(string relative)

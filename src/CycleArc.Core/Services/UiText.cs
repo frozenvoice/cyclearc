@@ -168,13 +168,13 @@ public static class UiText
     public static string CompanionWaiting => T("Waiting for extension", "확장 프로그램 연결을 기다리는 중");
     public static string CompanionNotInstalled => T("Not installed", "설치되지 않음");
     public static string Forbidden403 => T(
-        CompanionDiagnostics.Forbidden403,
+        "ChatGPT rejected the page request (403).",
         "ChatGPT가 페이지 요청을 거부했습니다 (403)");
     public static string NoChatGptTab => T(
-        CompanionDiagnostics.NoChatGptTab,
+        "Open or sign in to ChatGPT and try again.",
         "ChatGPT를 열거나 로그인한 다음 다시 시도하세요");
     public static string PageBridgeUnavailable => T(
-        CompanionDiagnostics.PageBridgeUnavailable,
+        "The ChatGPT page bridge is unavailable.",
         "ChatGPT 페이지 브리지를 사용할 수 없습니다");
 
     public static string IncompleteReconstruction => T("Incomplete reconstruction", "대화 기록 재구성이 불완전합니다");
@@ -270,7 +270,7 @@ public static class UiText
         "Temporary and deleted chats cannot be reconstructed from account history.",
         "임시 대화와 삭제된 대화는 계정 기록으로 재구성할 수 없습니다.");
     public static string HistoryLoadedWithoutUsage => T(
-        SyncEngine.MissingAssistantUsageDiagnostic,
+        "History loaded without reconstructable assistant usage metadata.",
         "대화 기록은 불러왔지만 어시스턴트 사용량 메타데이터를 재구성하지 못했습니다.");
     public static string ReasoningReconstructedNote => T(
         "Sol reasoning counts are reconstructed statistics, not an official remaining quota.",

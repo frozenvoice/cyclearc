@@ -222,7 +222,8 @@ public sealed class ClaudeLiveUsageCollector : IClaudeLiveUsageSource
         || (double.IsFinite(window.UsedPercentage) && window.UsedPercentage is >= 0 and <= 100
             && (window.ResetsAt is null || window.ResetsAt > DateTimeOffset.UnixEpoch));
     private static bool ValidFailure(string? failure) => failure is null or "claude-live-auth-required"
-        or "claude-live-request-failed" or "claude-live-rate-limited" or "claude-live-identity-mismatch" or "claude-live-unavailable";
+        or ClaudeDesktopSession.ExpiredFailure or "claude-live-request-failed" or "claude-live-rate-limited"
+        or "claude-live-identity-mismatch" or "claude-live-unavailable";
     private static DateTimeOffset ClampRetry(DateTimeOffset retry, DateTimeOffset now) =>
         retry < now.AddSeconds(5) ? now.AddSeconds(5) : retry > now.AddHours(23) ? now.AddHours(23) : retry;
     private static string BindingKey(ClaudeConnectionBinding binding) =>

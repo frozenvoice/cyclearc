@@ -7,21 +7,6 @@ namespace CycleArc.Tests;
 public class FlyoutUxAndFailureSummaryTests
 {
     [Fact]
-    public void TaskbarStrip_DoesNotAssignHoverToolTip()
-    {
-        var source = File.ReadAllText(Find("src/CycleArc/UI/TaskbarStatusStripWindow.xaml.cs"));
-        var xaml = File.ReadAllText(Find("src/CycleArc/UI/TaskbarStatusStripWindow.xaml"));
-        Assert.DoesNotContain("ToolTip =", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolTip=", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolTipService", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolTip", xaml, StringComparison.Ordinal);
-        Assert.Contains("FlyoutRequested", source, StringComparison.Ordinal);
-        Assert.Contains("RefreshRequested", source, StringComparison.Ordinal);
-        Assert.Contains("ContextMenuRequested", source, StringComparison.Ordinal);
-        Assert.Contains("ReassertTopmost", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void FlyoutPinPolicy_PinMeansTopmostOnly_AndNeverHidesOnDeactivate()
     {
         Assert.False(AppSettings.CreateDefaults().FlyoutPinned);
@@ -56,7 +41,7 @@ public class FlyoutUxAndFailureSummaryTests
         Assert.False(FlyoutWindowState.UseSavedPosition(positionConfigured: false));
         Assert.False(FlyoutWindowState.RepositionNearAnchorOnUnpin);
 
-        var app = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var app = ReadAll("src/CycleArc", "App*.cs");
         Assert.Contains("UseSavedPosition(_settings.FlyoutPositionConfigured)", app, StringComparison.Ordinal);
         Assert.DoesNotContain("UseSavedPosition(_settings.FlyoutPinned", app, StringComparison.Ordinal);
         var pinChanged = Slice(app, "_flyout.PinChanged", "_flyout.PositionChanged");
@@ -81,8 +66,8 @@ public class FlyoutUxAndFailureSummaryTests
     public void Flyout_DoesNotHideOnDeactivation_AndHeaderActionsStayIndependent()
     {
         var xaml = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml"));
-        var code = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml.cs"));
-        var app = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var code = ReadAll("src/CycleArc/UI", "FlyoutWindow*.cs");
+        var app = ReadAll("src/CycleArc", "App*.cs");
         Assert.False(FlyoutWindowState.HidesOnDeactivate);
         Assert.DoesNotContain("Deactivated=", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("OnDeactivated", xaml, StringComparison.Ordinal);
@@ -175,8 +160,8 @@ public class FlyoutUxAndFailureSummaryTests
     [Fact]
     public void FlyoutCode_CloseHidesWithoutExit_AndDragWorksPinnedOrUnpinned()
     {
-        var code = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml.cs"));
-        var app = File.ReadAllText(Find("src/CycleArc/App.xaml.cs"));
+        var code = ReadAll("src/CycleArc/UI", "FlyoutWindow*.cs");
+        var app = ReadAll("src/CycleArc", "App*.cs");
         var close = Slice(code, "private void OnCloseClick", "private void OnHeaderMouseLeftButtonDown");
         Assert.Contains("Hide();", close, StringComparison.Ordinal);
         Assert.DoesNotContain("Shutdown", close, StringComparison.Ordinal);
@@ -249,103 +234,6 @@ public class FlyoutUxAndFailureSummaryTests
     }
 
     [Fact]
-    public void CoverageWindow_DefaultViewHidesParserDiagnostics()
-    {
-        var xaml = File.ReadAllText(Find("src/CycleArc/UI/CoverageWindow.xaml"));
-        var code = File.ReadAllText(Find("src/CycleArc/UI/CoverageWindow.xaml.cs"));
-        Assert.Contains("AdvancedExpander", xaml, StringComparison.Ordinal);
-        Assert.Contains("AdvancedPanel", xaml, StringComparison.Ordinal);
-        Assert.Contains("IsExpanded=\"False\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("DataStatusPresentation.From", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("CoverageCompactLabel", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("conversation_id", code, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void EnglishFailureSummary_OmitsTechnicalNoise()
-    {
-        var coverage = new CoverageInfo
-        {
-            FailedConversations = 3,
-            ConversationIncomplete = true,
-            NormalIndexState = CollectionState.Complete,
-            ArchivedIndexState = CollectionState.Complete,
-            ProjectsIndexState = CollectionState.Complete,
-            FailureSummary =
-            {
-                FailedThisSyncCount = 3,
-                BodyTimeoutCount = 1,
-                SchemaMismatchCount = 2
-            }
-        };
-        UiText.SetLanguage(UiLanguage.English);
-        try
-        {
-            Assert.Equal("3 conversations not read", DisplayFormatting.CoverageCompactLabel(coverage));
-            var details = string.Join('\n', DisplayFormatting.CoverageFailureDetailLines(coverage));
-            Assert.Contains("Read timeout    1", details, StringComparison.Ordinal);
-            Assert.Contains("Response format mismatch    2", details, StringComparison.Ordinal);
-            Assert.Contains("Failed this sync    3", details, StringComparison.Ordinal);
-            Assert.Contains("lower bound", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("SchemaMismatch", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("BodyTimeout", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("generation", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("HTTP status=0", details, StringComparison.Ordinal);
-        }
-        finally
-        {
-            UiText.SetLanguage(UiLanguage.English);
-        }
-    }
-
-    [Fact]
-    public void PayloadTooLarge_UsesSizeLabelNotSchemaMismatch()
-    {
-        var coverage = new CoverageInfo
-        {
-            FailedConversations = 1,
-            ConversationIncomplete = true,
-            FailureSummary =
-            {
-                FailedThisSyncCount = 1,
-                PayloadTooLargeCount = 1
-            }
-        };
-        UiText.SetLanguage(UiLanguage.Korean);
-        try
-        {
-            var details = string.Join('\n', DisplayFormatting.CoverageFailureDetailLines(coverage));
-            Assert.Contains("응답 크기 초과    1", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("응답 형식 불일치", details, StringComparison.Ordinal);
-            Assert.DoesNotContain("SchemaMismatch", details, StringComparison.Ordinal);
-            Assert.Equal("응답 크기 초과", DisplayFormatting.FailureCategoryLabel("PayloadTooLarge"));
-            Assert.Equal("응답 크기 초과", DisplayFormatting.FailureCategoryLabel("ResponseTooLarge"));
-        }
-        finally
-        {
-            UiText.SetLanguage(UiLanguage.English);
-        }
-
-        Assert.Equal("Response too large", DisplayFormatting.FailureCategoryLabel(ConversationFetchBackoff.PayloadTooLarge));
-        Assert.Equal(ConversationFetchBackoff.PayloadTooLarge, ConversationFetchBackoff.NormalizeCategory("ResponseTooLarge"));
-    }
-
-    [Fact]
-    public void GlobalIndexFailure_DoesNotInventConversationCounts()
-    {
-        var coverage = new CoverageInfo
-        {
-            IndexIncomplete = true,
-            NormalIndexState = CollectionState.Failed,
-            FailedConversations = 0
-        };
-        Assert.False(coverage.FailureSummary.HasConversationFailures);
-        Assert.Empty(DisplayFormatting.CoverageFailureDetailLines(coverage));
-        Assert.Equal(UiText.Partial, DisplayFormatting.CoverageCompactLabel(coverage));
-        Assert.DoesNotContain("conversations not read", DisplayFormatting.CoverageCompactLabel(coverage), StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public void RefreshIndicator_IdleActiveHiddenAndResume()
     {
         var controller = new RefreshIndicatorController();
@@ -357,10 +245,10 @@ public class FlyoutUxAndFailureSummaryTests
         Assert.Equal(RefreshIndicatorTransition.Stopped, controller.Apply(false));
         Assert.False(controller.IsAnimating);
         Assert.Equal(0, controller.Angle);
-        var active = CombinedRefreshCoordinator.Present(true, true, combinedManual: true);
+        var active = new FlyoutRefreshPresentation(false, true, UiText.RefreshAllProgress);
         Assert.True(active.Active);
         Assert.Equal(UiText.RefreshAllProgress, active.ProgressText);
-        var idle = CombinedRefreshCoordinator.Present(false, false);
+        var idle = new FlyoutRefreshPresentation(true, false, "");
         Assert.False(idle.Active);
         Assert.True(idle.ShowNormalStatus);
         var hiddenRefreshing = FlyoutRefreshVisualState.Create(true, false);
@@ -370,6 +258,13 @@ public class FlyoutUxAndFailureSummaryTests
         Assert.True(shownRefreshing.RunAnimation);
         Assert.True(shownRefreshing.SpinnerVisible);
         Assert.False(shownRefreshing.IdleIconVisible);
+    }
+
+    private static string ReadAll(string relativeDir, string pattern)
+    {
+        var anchor = relativeDir.EndsWith("/UI", StringComparison.Ordinal) ? "src/CycleArc/UI/FlyoutWindow.xaml" : "src/CycleArc/App.xaml";
+        var dir = Path.GetDirectoryName(Find(anchor))!;
+        return string.Join(Environment.NewLine, Directory.GetFiles(dir, pattern).OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllText));
     }
 
     private static string Slice(string source, string start, string end)

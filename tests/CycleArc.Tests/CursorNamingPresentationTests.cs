@@ -80,11 +80,6 @@ public sealed class CursorNamingPresentationTests
             Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-api"), tooltip);
             Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-sand"), tooltip);
 
-            var widgetStatus = WidgetStatusFormatter.CodexLine(snapshot);
-            Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-auto"), widgetStatus);
-            Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-api"), widgetStatus);
-            Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-sand"), widgetStatus);
-
             var account = new CodexAccountView(
                 new CodexAccountProfile("cursor-naming", "", "Cursor naming") { Provider = UsageProviderId.Cursor },
                 snapshot)

@@ -47,7 +47,7 @@ public class RefreshIndicatorControllerTests
     {
         var controller = new RefreshIndicatorController();
         controller.Apply(true);
-        var failed = CombinedRefreshCoordinator.Present(false, false);
+        var failed = new FlyoutRefreshPresentation(true, false, "");
         Assert.False(failed.Active);
         Assert.Equal(RefreshIndicatorTransition.Stopped, controller.Apply(failed.Active));
         Assert.False(controller.IsAnimating);
@@ -70,11 +70,11 @@ public class RefreshIndicatorControllerTests
         UiText.SetLanguage(UiLanguage.English);
         try
         {
-            var english = CombinedRefreshCoordinator.Present(true, false, combinedManual: true);
+            var english = new FlyoutRefreshPresentation(false, true, UiText.RefreshAllProgress);
             Assert.Equal("Refreshing...", english.ProgressText);
             Assert.False(string.IsNullOrWhiteSpace(english.ProgressText));
             UiText.SetLanguage(UiLanguage.Korean);
-            var korean = CombinedRefreshCoordinator.Present(true, true, combinedManual: true);
+            var korean = new FlyoutRefreshPresentation(false, true, UiText.RefreshAllProgress);
             Assert.Equal("동기화 중...", korean.ProgressText);
             Assert.Equal("동기화 중", UiText.Syncing);
             Assert.Equal("새로고침 중...", UiText.CodexRefreshing);

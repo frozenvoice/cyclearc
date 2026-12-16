@@ -345,8 +345,10 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
   Successful-check timestamps use completion time, while attempt timestamps retain start time.
   Automatic checks use the newest attempt/completion and the saved interval, with a minimum two-minute cooldown after failures; manual checks remain available.
 - All three providers show actual provided periods, used/remaining percentages and reset times. Codex additionally shows reset-credit metadata. Claude labels a successful Desktop live response **Updated** with its fetched time, labels statusLine/history fallback data **Received**, preserves previous values as stale on failure, and hides live quota on identity mismatch. Signed-out or unavailable states remain distinct.
-- The desktop never constructs ChatGPT transports, collectors, SQLite stores, pairing servers
-  or Pro reset services. Retired WPF views and WebView2 are excluded from its build.
+- The desktop never constructs ChatGPT transports, collectors, pairing servers
+  or Pro reset services. Retired WPF views, WebView2, taskbar overlays, ChatGPT reconstruction
+  code and `src/CycleArc.CompanionHost` have been removed from the active source tree (preserved
+  in Git history).
 - The development publish check bundles the .NET runtime and produces one self-contained Windows
   x64 `CycleArc.exe`; the stable 0.6.0 release is packaged as `CycleArc-Setup.exe` with Velopack
   helper assets managed by the installer. Codex CLI remains an external installed/sign-in
@@ -355,9 +357,8 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
   Startup removes only known native-host registrations matching the old owned manifest path.
   The browser extension must be removed via the browser's extension manager.
 - The solution is `CycleArc.sln`; all source/test projects and namespaces use CycleArc.
-  `src/CycleArc` is the WPF app, `src/CycleArc.Core` holds active and retained legacy logic,
-  `tests/CycleArc.Tests` holds regression tests, and `src/CycleArc.CompanionHost` is the
-  retired host, still built for legacy checks but never published with the app.
+  `src/CycleArc` is the WPF app, `src/CycleArc.Core` holds active provider and shared logic,
+  and `tests/CycleArc.Tests` / `tests/CycleArc.UiSmoke` hold regression and UI smoke tests.
 - `LegacyInstallation` centralizes persisted data, registry, mutex, pipe and backup identifiers.
   These retain their old values so upgrades continue finding settings/cache and safely removing
   previous registrations. The shared mutex also prevents old and new builds running together.
@@ -431,11 +432,11 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
   The bottom account summaries retain attention and connection-recovery states. Settings is owned by the visible
   flyout so it stays above a pinned card. Ring captions omit the product prefix; the old
   accuracy badge is removed. Widget-only options are disabled when the widget is off.
-- Cleanup audit: old WPF views/WebView2/companion are excluded from desktop build, but legacy
-  Core logic, SQLite package, compatibility settings fields and regression tests remain.
-  Removing that shared legacy layer requires a separate source/project split; none runs as
-  a legacy conversation collector. The removed quota-trend feature described below is separate
-  from these retained reconstruction types and their provider-independent regression tests.
+- Cleanup audit: retired WPF views, WebView2, taskbar overlays, ChatGPT/companion source,
+  `src/CycleArc.CompanionHost` and retired-only tests have been removed from the active tree
+  (preserved in Git history). Active compatibility layers remain: `LegacyInstallation`
+  (`%LOCALAPPDATA%\ProMeter`, mutex, registry), `LegacyCompanionCleanup`, `LegacyDesktopMigration`,
+  JSON settings compatibility fields and `Microsoft.Data.Sqlite` (used by the Cursor local auth reader).
 
 <a id="observed-quota-history"></a>
 

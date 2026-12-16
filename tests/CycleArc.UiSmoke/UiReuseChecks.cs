@@ -345,10 +345,10 @@ internal static class UiReuseChecks
                 "The popup refresh spinner did not run while refreshing.");
             for (var bind = 0; bind < 3; bind++) flyout.SetRefreshPresentation(new FlyoutRefreshPresentation(false, true, "refreshing"));
             Pump();
-            Require(ReferenceEquals(spinner.GetValue(flyout), running) && running.CurrentState == System.Windows.Media.Animation.ClockState.Active,
+            Require(ReferenceEquals(spinner.GetValue(flyout), running) && running!.CurrentState == System.Windows.Media.Animation.ClockState.Active,
                 "Repeating the refreshing state replaced the running spinner clock.");
             flyout.SetRefreshPresentation(new FlyoutRefreshPresentation(true, false, "")); Pump();
-            Require(running.CurrentState == System.Windows.Media.Animation.ClockState.Stopped && spinner.GetValue(flyout) is null,
+            Require(running!.CurrentState == System.Windows.Media.Animation.ClockState.Stopped && spinner.GetValue(flyout) is null,
                 "The popup refresh spinner kept its clock running after refresh.");
             flyout.SetRefreshPresentation(new FlyoutRefreshPresentation(false, true, "refreshing")); Pump();
             running = (System.Windows.Media.Animation.AnimationClock?)spinner.GetValue(flyout);
@@ -360,7 +360,7 @@ internal static class UiReuseChecks
             Require(resumed is { CurrentState: System.Windows.Media.Animation.ClockState.Active } && !ReferenceEquals(resumed, running),
                 "Showing the still-refreshing popup did not resume exactly one spinner clock.");
             flyout.SetRefreshPresentation(new FlyoutRefreshPresentation(true, false, "")); Pump();
-            Require(resumed.CurrentState == System.Windows.Media.Animation.ClockState.Stopped, "The resumed spinner clock kept running.");
+            Require(resumed!.CurrentState == System.Windows.Media.Animation.ClockState.Stopped, "The resumed spinner clock kept running.");
 
             widget.Show();
             var status = typeof(WidgetAccountModuleView).GetField("_statusClock", PrivateInstance)!;

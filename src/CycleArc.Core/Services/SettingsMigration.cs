@@ -2,6 +2,15 @@ namespace CycleArc.Services;
 
 public static class SettingsMigration
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     public static AppSettings FromJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -19,7 +28,7 @@ public static class SettingsMigration
             return AppSettings.CreateDefaults();
         }
 
-        var settings = JsonSerializer.Deserialize<AppSettings>(json, ChatGptJson.Options) ?? AppSettings.CreateDefaults();
+        var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? AppSettings.CreateDefaults();
         var hasTransport = HasProperty(node, "authTransport", "AuthTransport");
         if (!hasTransport)
         {
