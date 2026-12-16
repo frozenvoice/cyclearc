@@ -249,3 +249,9 @@ CI is not where a change is first verified. Before every push:
   first desktop; `--autorun` stays quiet.
 - Release artifacts are unsigned unless the release pipeline is configured for code signing;
   an installer by itself does not remove Windows SmartScreen warnings.
+
+## Task scope and evidence
+
+Use the active Codex configuration and role files for model and reasoning settings.
+
+For changes to usage reporting, replay a redacted fixture through the affected provider and tray view. Check the account, reset time and units together. Confirm that a failed refresh cannot turn an unknown balance into zero.
