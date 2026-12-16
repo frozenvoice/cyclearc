@@ -21,12 +21,15 @@ public static class ClaudeUsagePresentation
         && !account.IsConnected && !account.Snapshot.HasUsablePercentages
         && account.Snapshot.Status == CodexQuotaStatus.Unavailable;
     public static bool IsStale(CodexQuotaSnapshot snapshot) => snapshot.Provider == UsageProviderId.Claude
-        && snapshot.Status == CodexQuotaStatus.Stale;
+        && snapshot.Status == CodexQuotaStatus.Stale
+        && snapshot.TechnicalDetail != ClaudeDesktopSession.ExpiredFailure;
+    public static bool IsSessionExpired(CodexQuotaSnapshot snapshot) => snapshot.Provider == UsageProviderId.Claude
+        && snapshot.TechnicalDetail == ClaudeDesktopSession.ExpiredFailure;
     public static bool IsLive(CodexQuotaSnapshot snapshot) => snapshot.Provider == UsageProviderId.Claude
         && string.Equals(snapshot.TechnicalDetail, LiveDetail, StringComparison.Ordinal);
     public static bool IsLiveFailure(string? detail) => detail is
-        "claude-live-auth-required" or "claude-live-request-failed" or "claude-live-rate-limited"
-        or "claude-live-identity-mismatch" or "claude-live-unavailable";
+        "claude-live-auth-required" or ClaudeDesktopSession.ExpiredFailure or "claude-live-request-failed"
+        or "claude-live-rate-limited" or "claude-live-identity-mismatch" or "claude-live-unavailable";
     // Tooltips and sentences keep the full date: a fallback receipt can be days or years old.
     public static string ReceiptStamp(CodexQuotaSnapshot snapshot) => snapshot.LastSuccessfulRefresh is { } received
         ? DisplayFormatting.FormatStamp(received) : UiText.Never;
@@ -41,6 +44,7 @@ public static class ClaudeUsagePresentation
     {
         LiveDetail => UiText.T("Fetched from Claude server", "Claude 서버에서 조회됨"),
         "claude-desktop-history" => UiText.T("Read from Claude Desktop subscription history", "Claude Desktop 구독 사용량 기록에서 읽음"),
+        ClaudeDesktopSession.ExpiredFailure => UiText.T("Open Claude Desktop to update", "Claude Desktop 열면 갱신"),
         var detail when IsLiveFailure(detail) => UiText.T("Claude server check failed · showing previous values", "Claude 서버 조회 실패 · 이전 값 표시"),
         _ => UiText.T("Received via Claude Code statusLine", "Claude Code statusLine 수신")
     };
@@ -48,6 +52,7 @@ public static class ClaudeUsagePresentation
     {
         LiveDetail => UiText.T("Via server", "서버 조회"),
         "claude-desktop-history" => UiText.T("Via Desktop history", "Desktop 기록"),
+        ClaudeDesktopSession.ExpiredFailure => UiText.T("Open Claude Desktop to update", "Claude Desktop 열면 갱신"),
         var detail when IsLiveFailure(detail) => UiText.T("Previous value · server check failed", "이전 값 · 서버 조회 실패"),
         _ => UiText.T("Via Code", "Code에서 수신")
     };
@@ -64,6 +69,7 @@ public static class ClaudeUsagePresentation
         "claude-desktop-unavailable" => UiText.T("Desktop usage unavailable", "데스크톱 사용량을 확인할 수 없음"),
         "claude-desktop-identity-unverified" => UiText.T("Desktop account not verified", "데스크톱 계정을 확인할 수 없음"),
         "claude-live-auth-required" => UiText.T("Claude Desktop login required", "Claude Desktop 로그인 필요"),
+        ClaudeDesktopSession.ExpiredFailure => UiText.T("Open Claude Desktop to update", "Claude Desktop 열면 갱신"),
         "claude-live-request-failed" => UiText.T("Claude server request failed", "Claude 서버 조회 실패"),
         "claude-live-rate-limited" => UiText.T("Claude server rate limited", "Claude 서버 요청 제한"),
         "claude-live-identity-mismatch" => UiText.T("Claude Desktop account changed", "Claude Desktop 계정 변경됨"),
@@ -78,6 +84,8 @@ public static class ClaudeUsagePresentation
         {
             var action = snapshot.TechnicalDetail switch
             {
+                ClaudeDesktopSession.ExpiredFailure => UiText.T("Claude Desktop's local session expired while it was closed. Open Claude Desktop and CycleArc will check again automatically.",
+                    "Claude Desktop이 닫혀 있는 동안 로컬 세션이 만료되었습니다. Claude Desktop을 열면 CycleArc가 자동으로 다시 확인합니다."),
                 "claude-live-auth-required" or "claude-live-identity-mismatch" => UiText.T("Sign in to the intended Claude account in Claude Desktop, then retry CycleArc refresh. CycleArc checks the quota directly; no Claude Code model request is needed.",
                     "Claude Desktop에서 사용할 계정으로 로그인한 뒤 CycleArc 새로고침을 다시 시도하세요. CycleArc가 한도를 직접 확인하므로 Claude Code 모델 요청은 필요하지 않습니다."),
                 "claude-live-rate-limited" => UiText.T("Wait briefly, then retry CycleArc refresh. The quota check does not use a model request.",

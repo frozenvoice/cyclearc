@@ -16,3 +16,9 @@ public readonly record struct FlyoutRefreshVisualState(
             RunAnimation: motion);
     }
 }
+
+public readonly record struct FlyoutRefreshPresentation(bool Enabled, bool Active, string ProgressText)
+{
+    public bool ShowNormalStatus => !Active;
+    public bool ShowRefreshProgress => Active && !string.IsNullOrWhiteSpace(ProgressText);
+}

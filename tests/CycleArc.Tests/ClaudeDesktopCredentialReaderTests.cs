@@ -109,7 +109,7 @@ public sealed class ClaudeDesktopCredentialReaderTests
         var read = Reader(root.Path).Read(Now);
 
         Assert.Empty(read.Credentials);
-        Assert.Equal("claude-live-auth-required", read.Failure);
+        Assert.Equal(ClaudeDesktopSession.ExpiredFailure, read.Failure);
     }
 
     [Fact]

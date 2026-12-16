@@ -44,7 +44,7 @@ public class FlyoutRefreshAndLocalizationTests
         Assert.Contains("IsLargeArc=\"True\"", spinner.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("IsMouseOver", icon.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("Storyboard", button.ToString(), StringComparison.Ordinal);
-        var flyoutCode = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml.cs"));
+        var flyoutCode = ReadAll("src/CycleArc/UI", "FlyoutWindow*.cs");
         Assert.Contains("RefreshIndicatorController", flyoutCode, StringComparison.Ordinal);
         Assert.Contains("RepeatBehavior.Forever", flyoutCode, StringComparison.Ordinal);
         Assert.Contains("RefreshSpinnerRotate", flyoutCode, StringComparison.Ordinal);
@@ -62,61 +62,17 @@ public class FlyoutRefreshAndLocalizationTests
     }
 
     [Fact]
-    public void RefreshPresentation_DisablesDuringCombinedManual_AndKeepsProviderText()
-    {
-        var idle = CombinedRefreshCoordinator.Present(false, false);
-        Assert.True(idle.Enabled);
-        Assert.False(idle.Active);
-        Assert.Equal("", idle.ProgressText);
-        Assert.True(idle.ShowNormalStatus);
-        Assert.False(idle.ShowRefreshProgress);
-
-        var autoCodex = CombinedRefreshCoordinator.Present(false, true);
-        Assert.True(autoCodex.Enabled);
-        Assert.True(autoCodex.Active);
-        Assert.False(autoCodex.ShowNormalStatus);
-        Assert.True(autoCodex.ShowRefreshProgress);
-
-        var bothBackground = CombinedRefreshCoordinator.Present(true, true);
-        Assert.False(bothBackground.Enabled);
-        Assert.True(bothBackground.Active);
-        Assert.False(bothBackground.ShowNormalStatus);
-        Assert.True(bothBackground.ShowRefreshProgress);
-
-        var manual = CombinedRefreshCoordinator.Present(true, true, combinedManual: true);
-        Assert.False(manual.Enabled);
-        Assert.True(manual.Active);
-        Assert.Equal(UiText.RefreshAllProgress, manual.ProgressText);
-        Assert.False(manual.ShowNormalStatus);
-        Assert.True(manual.ShowRefreshProgress);
-
-        var restored = CombinedRefreshCoordinator.Present(false, false);
-        Assert.True(restored.Enabled);
-        Assert.False(restored.Active);
-        Assert.True(restored.ShowNormalStatus);
-        Assert.False(restored.ShowRefreshProgress);
-    }
-
-    [Fact]
     public void FlyoutHeader_UsesOneRefreshSpinnerAndAccessibleStatus()
     {
-        var idle = CombinedRefreshCoordinator.Present(false, false);
+        var idle = new FlyoutRefreshPresentation(true, false, "");
         Assert.True(idle.ShowNormalStatus);
         Assert.False(idle.ShowRefreshProgress);
 
-        var chatgpt = CombinedRefreshCoordinator.Present(true, false);
-        Assert.False(chatgpt.ShowNormalStatus);
-        Assert.True(chatgpt.ShowRefreshProgress);
+        var active = new FlyoutRefreshPresentation(false, true, UiText.RefreshAllProgress);
+        Assert.False(active.ShowNormalStatus);
+        Assert.True(active.ShowRefreshProgress);
 
-        var combined = CombinedRefreshCoordinator.Present(true, true, combinedManual: true);
-        Assert.False(combined.ShowNormalStatus);
-        Assert.True(combined.ShowRefreshProgress);
-
-        var done = CombinedRefreshCoordinator.Present(false, false);
-        Assert.True(done.ShowNormalStatus);
-        Assert.False(done.ShowRefreshProgress);
-
-        var flyoutCode = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml.cs"));
+        var flyoutCode = ReadAll("src/CycleArc/UI", "FlyoutWindow*.cs");
         Assert.DoesNotContain("\n        StatusText.Visibility =", flyoutCode, StringComparison.Ordinal);
         Assert.DoesNotContain("RefreshProgressText", flyoutCode, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.SetName(StatusIndicator", flyoutCode, StringComparison.Ordinal);
@@ -223,50 +179,12 @@ public class FlyoutRefreshAndLocalizationTests
         Assert.Equal("OnCloseClick", (string?)directClose.Attribute("Click"));
         Assert.Equal("{StaticResource FlyoutHeaderIconButton}", (string?)directClose.Attribute("Style"));
         Assert.Null(directClose.Attribute("Visibility"));
-        var code = File.ReadAllText(Find("src/CycleArc/UI/FlyoutWindow.xaml.cs"));
+        var code = ReadAll("src/CycleArc/UI", "FlyoutWindow*.cs");
         Assert.Contains("CloseButton.ToolTip = UiText.Close", code, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.SetName(CloseButton, UiText.Close)", code, StringComparison.Ordinal);
         Assert.NotNull(directClose.Descendants(ns + "Path").Single(element => (string?)element.Attribute(x + "Name") == "CloseIcon"));
         Assert.NotEqual((string?)title.Attribute("Grid.Column"), (string?)statusHost.Attribute("Grid.Column"));
         Assert.NotEqual((string?)button.Attribute("Grid.Column"), (string?)statusHost.Attribute("Grid.Column"));
-    }
-
-    [Fact]
-    public async Task CombinedRefresh_KeepsIndependentResults_AndAlwaysReleasesBusy()
-    {
-        var coordinator = new CombinedRefreshCoordinator(
-            (_, _) => Task.FromResult(new SyncOutcome(AppSyncStatus.UpToDate, null, 3)),
-            _ => Task.FromResult(new CodexRefreshResult(
-                CodexQuotaSnapshot.Empty(CodexQuotaStatus.CodexNotFound, "missing"),
-                false,
-                "codex-not-found")));
-        CombinedRefreshResult? observed = null;
-        try
-        {
-            observed = await coordinator.RefreshAllAsync(true, CancellationToken.None);
-            Assert.Equal(AppSyncStatus.UpToDate, observed.ChatGpt?.Status);
-            Assert.Equal(CodexQuotaStatus.CodexNotFound, observed.Codex.Snapshot.Status);
-            Assert.True(observed.PartialFailure);
-            Assert.False(observed.TotalFailure);
-        }
-        finally
-        {
-            Assert.False(coordinator.ChatGptRefreshing);
-            Assert.False(coordinator.CodexRefreshing);
-            Assert.True(coordinator.RefreshButtonEnabled);
-        }
-
-        var failing = new CombinedRefreshCoordinator(
-            (_, _) => throw new InvalidOperationException("boom"),
-            _ => Task.FromResult(new CodexRefreshResult(
-                new CodexQuotaSnapshot(CodexQuotaStatus.Available, null, DateTimeOffset.Now, DateTimeOffset.Now, null, null, null, [new CodexQuotaWindow(null, 10, 300, null, CodexWindowKind.FiveHour)], null),
-                false,
-                null)));
-        var afterException = await failing.RefreshAllAsync(true, CancellationToken.None);
-        Assert.Equal(AppSyncStatus.Error, afterException.ChatGpt?.Status);
-        Assert.Equal(CodexQuotaStatus.Available, afterException.Codex.Snapshot.Status);
-        Assert.False(failing.BothRefreshing);
-        Assert.True(failing.RefreshButtonEnabled);
     }
 
     [Fact]
@@ -333,111 +251,10 @@ public class FlyoutRefreshAndLocalizationTests
         Assert.NotEqual("Weekly", CodexDisplayFormatting.DurationLabel(240));
     }
 
-    [Fact]
-    public void StripWindow_UsesSafeOverlayFlags()
+    private static string ReadAll(string relativeDir, string pattern)
     {
-        var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TaskbarStatusStripWindow.xaml"));
-        Assert.Contains("WindowStyle=\"None\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("ShowInTaskbar=\"False\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("ShowActivated=\"False\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Topmost=\"True\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("CardBrush", xaml, StringComparison.Ordinal);
-        Assert.Contains("TextBrush", xaml, StringComparison.Ordinal);
-        var source = File.ReadAllText(Find("src/CycleArc/UI/TaskbarStatusStripWindow.xaml.cs"));
-        Assert.Contains("FlyoutRequested", source, StringComparison.Ordinal);
-        Assert.Contains("RefreshRequested", source, StringComparison.Ordinal);
-        Assert.Contains("ContextMenuRequested", source, StringComparison.Ordinal);
-        var win32 = File.ReadAllText(Find("src/CycleArc/UI/TaskbarWin32.cs"));
-        Assert.DoesNotContain("SetParent", win32, StringComparison.Ordinal);
-        Assert.DoesNotContain("SetWindowsHook", win32, StringComparison.Ordinal);
-        Assert.Contains("WsExNoActivate", win32, StringComparison.Ordinal);
-        Assert.Contains("~WsExTransparent", win32, StringComparison.Ordinal);
-        Assert.Contains("ReassertTopmostNoActivate", win32, StringComparison.Ordinal);
-        Assert.Contains("TaskbarTopmostPlacement.HwndTopmost", win32, StringComparison.Ordinal);
-        Assert.Contains("TaskbarTopmostPlacement.Flags", win32, StringComparison.Ordinal);
-        Assert.Contains("SetWindowPos", win32, StringComparison.Ordinal);
-        Assert.DoesNotContain("SetForegroundWindow", win32, StringComparison.Ordinal);
-        Assert.DoesNotContain("SetFocus", win32, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolTip =", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolTip=", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ToolTip", xaml, StringComparison.Ordinal);
-        Assert.Contains("UiCallbackMarshal.TryPost", source, StringComparison.Ordinal);
-        Assert.Contains("Dispatcher.BeginInvoke", source, StringComparison.Ordinal);
-        Assert.Contains("HasShutdownStarted", source, StringComparison.Ordinal);
-        Assert.Contains("HasShutdownFinished", source, StringComparison.Ordinal);
-        var systemHandler = source[source.IndexOf("private void OnSystemLayout", StringComparison.Ordinal)..];
-        Assert.DoesNotContain("RequestReposition();", systemHandler.Split("Dispatcher.BeginInvoke")[0], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task CombinedManualRefresh_DisablesButtonUntilFinished()
-    {
-        var gate = new TaskCompletionSource();
-        var coordinator = new CombinedRefreshCoordinator(
-            async (_, _) =>
-            {
-                await gate.Task;
-                return new SyncOutcome(AppSyncStatus.UpToDate, null, 1);
-            },
-            async _ =>
-            {
-                await gate.Task;
-                return new CodexRefreshResult(
-                    CodexQuotaSnapshot.Empty(CodexQuotaStatus.Available),
-                    false,
-                    null);
-            });
-
-        var running = coordinator.RefreshAllAsync(true, CancellationToken.None);
-        Assert.True(coordinator.ManualRefreshInProgress);
-        Assert.False(coordinator.RefreshButtonEnabled);
-        var busy = CombinedRefreshCoordinator.Present(
-            coordinator.ChatGptRefreshing,
-            coordinator.CodexRefreshing,
-            coordinator.ManualRefreshInProgress);
-        Assert.False(busy.Enabled);
-        Assert.True(busy.Active);
-        Assert.Equal(UiText.RefreshAllProgress, busy.ProgressText);
-        gate.SetResult();
-        await running;
-        Assert.False(coordinator.ManualRefreshInProgress);
-        Assert.True(coordinator.RefreshButtonEnabled);
-        var restored = CombinedRefreshCoordinator.Present(false, false, coordinator.ManualRefreshInProgress);
-        Assert.True(restored.Enabled);
-        Assert.False(restored.Active);
-    }
-
-    [Fact]
-    public async Task CombinedManualRefresh_CancellationReenablesButton()
-    {
-        using var cts = new CancellationTokenSource();
-        var coordinator = new CombinedRefreshCoordinator(
-            async (_, token) =>
-            {
-                await Task.Delay(Timeout.Infinite, token);
-                return new SyncOutcome(AppSyncStatus.UpToDate, null, 0);
-            },
-            async token =>
-            {
-                await Task.Delay(Timeout.Infinite, token);
-                return new CodexRefreshResult(
-                    CodexQuotaSnapshot.Empty(CodexQuotaStatus.Cancelled),
-                    false,
-                    "cancelled");
-            });
-        var running = coordinator.RefreshAllAsync(true, cts.Token);
-        Assert.False(coordinator.RefreshButtonEnabled);
-        cts.Cancel();
-        try
-        {
-            await running;
-        }
-        catch (OperationCanceledException)
-        {
-        }
-
-        Assert.False(coordinator.ManualRefreshInProgress);
-        Assert.True(coordinator.RefreshButtonEnabled);
+        var dir = Path.GetDirectoryName(Find(Path.Combine(relativeDir, "FlyoutWindow.xaml").Replace('\\', '/')))!;
+        return string.Join(Environment.NewLine, Directory.GetFiles(dir, pattern).OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllText));
     }
 
     private static string Find(string relative)

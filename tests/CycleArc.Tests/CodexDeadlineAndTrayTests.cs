@@ -140,13 +140,12 @@ public class CodexDeadlineAndTrayTests
     [Fact]
     public void Desktop_UsesWindowsNotificationIconAndCannotCreateTaskbarOverlay()
     {
-        var app = Read("src/CycleArc/App.xaml.cs");
+        var app = ReadAll("src/CycleArc", "App*.cs");
         Assert.DoesNotContain("TaskbarStatusStripWindow", app);
         Assert.DoesNotContain("ApplyTaskbarStrip", app);
         Assert.Contains("_settings.TaskbarStatusEnabled = false", app);
-        var project = Read("src/CycleArc/CycleArc.csproj");
-        Assert.Contains("UI\\TaskbarStatusStripWindow.xaml.cs", project);
-        Assert.Contains("UI\\TaskbarWin32.cs", project);
+        Assert.False(File.Exists(PathOf("src/CycleArc/UI/TaskbarStatusStripWindow.xaml.cs")));
+        Assert.False(File.Exists(PathOf("src/CycleArc/UI/TaskbarWin32.cs")));
         var tray = Read("src/CycleArc/UI/TrayController.cs");
         Assert.Contains("new NotifyIcon", tray);
         Assert.Contains("LeftClick?.Invoke()", tray);
@@ -164,10 +163,16 @@ public class CodexDeadlineAndTrayTests
         Assert.Contains("SettingsSwitch", xaml);
     }
 
-    private static string Read(string path)
+    private static string PathOf(string path)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CycleArc.sln"))) dir = dir.Parent;
-        return File.ReadAllText(Path.Combine(dir!.FullName, path));
+        return Path.Combine(dir!.FullName, path);
     }
+
+    private static string ReadAll(string relativeDir, string pattern) =>
+        string.Join(Environment.NewLine, Directory.GetFiles(PathOf(relativeDir), pattern)
+            .OrderBy(p => p, StringComparer.Ordinal).Select(File.ReadAllText));
+
+    private static string Read(string path) => File.ReadAllText(PathOf(path));
 }

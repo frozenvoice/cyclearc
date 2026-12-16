@@ -15,7 +15,7 @@
     <AssemblyName>CycleArc</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Description>Windows tray monitor for Codex and Claude account usage</Description>
+    <Description>Windows tray monitor for Codex, Claude and Cursor account usage</Description>
     <Product>CycleArc</Product>
   </PropertyGroup>
   <!-- Test-only build flavours for scripts/Verify-InstalledUpdate.ps1, plus one compile-only CI
@@ -33,9 +33,5 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\cyclearc.ico" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Remove="Services\ToastNotificationService.cs;WebView\**\*.cs;Companion\**\*.cs;UI\WelcomeWindow.xaml.cs;UI\MainWindow.xaml.cs;UI\CoverageWindow.xaml.cs;UI\TaskbarStatusStripWindow.xaml.cs;UI\TaskbarWin32.cs" />
-    <Page Remove="UI\WelcomeWindow.xaml;UI\MainWindow.xaml;UI\CoverageWindow.xaml;UI\TaskbarStatusStripWindow.xaml" />
   </ItemGroup>
 </Project>

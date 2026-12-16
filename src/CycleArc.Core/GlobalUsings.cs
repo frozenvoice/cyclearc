@@ -3,4 +3,3 @@ global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using System.Text.Json.Serialization;
 global using CycleArc.Models;
-global using CycleArc.Providers.ChatGpt;

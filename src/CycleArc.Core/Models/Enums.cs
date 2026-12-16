@@ -7,6 +7,13 @@ public enum SubscriptionPreset
     Custom
 }
 
+/// <summary>Retained for backwards-compatible deserialization of existing settings.json files.</summary>
+public enum AuthTransportKind
+{
+    BrowserCompanion = 0,
+    WebView2 = 1
+}
+
 public enum QuotaFamily
 {
     Unknown,

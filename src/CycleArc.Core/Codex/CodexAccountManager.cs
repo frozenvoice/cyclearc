@@ -362,6 +362,37 @@ public sealed class CodexAccountManager : IDisposable
     }
     private readonly SemaphoreSlim _cursorSessionGate = new(1, 1);
 
+    /// <summary>
+    /// Re-checks a Claude account as soon as Claude Desktop has renewed the session that expired
+    /// while it was closed, instead of waiting for the next interval or a manual refresh.
+    /// </summary>
+    public async Task RefreshRenewedClaudeSessionsAsync(CancellationToken token)
+    {
+        if (!await _claudeSessionGate.WaitAsync(0, token).ConfigureAwait(false)) return;
+        try
+        {
+            ClaudeQuotaService[] services;
+            lock (_gate)
+                services = _services.Where(pair => pair.Key != _loginProfile && !_draftProfiles.Contains(pair.Key))
+                    .Select(pair => pair.Value).OfType<ClaudeQuotaService>().ToArray();
+            foreach (var service in services)
+            {
+                if (!service.TakeRenewedSession()) continue;
+                try
+                {
+                    await service.RefreshLiveAsync(token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    service.RearmRenewedSession();
+                    throw;
+                }
+            }
+        }
+        finally { _claudeSessionGate.Release(); }
+    }
+    private readonly SemaphoreSlim _claudeSessionGate = new(1, 1);
+
     public Task<CodexRefreshResult> RefreshAutomaticallyAsync(TimeSpan interval, CancellationToken token)
     {
         // All entry points join the same coordinator, including automatic checks.

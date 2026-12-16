@@ -7,16 +7,20 @@ namespace CycleArc.Providers.Claude;
 
 public sealed class ClaudeUsageProvider(CodexAccountStore accounts, IClock? clock = null, ClaudeConnectionService? connections = null,
     Func<CodexAccountProfile, IClaudeDesktopUsageSource>? desktopFactory = null,
-    Func<CodexAccountProfile, IClaudeLiveUsageSource>? liveFactory = null) : IUsageProvider
+    Func<CodexAccountProfile, IClaudeLiveUsageSource>? liveFactory = null,
+    Func<CodexAccountProfile, IClaudeDesktopCredentialSource>? sessionProbeFactory = null) : IUsageProvider
 {
     public UsageProviderId Id => UsageProviderId.Claude;
     public IUsageAccountService Create(CodexAccountProfile profile)
     {
         if (profile.Provider != Id) throw new ArgumentException("Wrong usage provider.");
+        var live = liveFactory?.Invoke(profile);
+        var sessionProbe = sessionProbeFactory?.Invoke(profile)
+            ?? (live is not null ? new ClaudeDesktopCredentialReader() : null);
         return new ClaudeQuotaService(new ClaudeStatusLineStore(accounts.ClaudeStatusLinePath(profile.Id), profile.Id), clock,
             () => new ClaudeConnectionStore(accounts, profile.Id).Read(), fingerprint => connections?.Email(profile.Id, fingerprint),
-            new ClaudeFailureStore(accounts), desktopFactory?.Invoke(profile), liveFactory?.Invoke(profile),
-            new ClaudeResetTimingStore(accounts, profile.Id));
+            new ClaudeFailureStore(accounts), desktopFactory?.Invoke(profile), live,
+            new ClaudeResetTimingStore(accounts, profile.Id), sessionProbe);
     }
 }
 
@@ -26,6 +30,9 @@ public sealed class ClaudeQuotaService : IUsageAccountService, ILiveUsageAccount
     private readonly ClaudeFailureStore? _failureStore;
     private readonly IClaudeDesktopUsageSource? _desktop;
     private readonly IClaudeLiveUsageSource? _live;
+    private readonly IClaudeDesktopCredentialSource? _sessionProbe;
+    private readonly object _sessionGate = new();
+    private string? _probedStamp;
     private ClaudeDesktopUsageUpdate? _lastDesktop;
     private ClaudeLiveUsageUpdate? _lastLive;
     private DateTimeOffset? _lastLiveAttemptAt;
@@ -44,12 +51,14 @@ public sealed class ClaudeQuotaService : IUsageAccountService, ILiveUsageAccount
     public ClaudeQuotaService(ClaudeStatusLineStore store, IClock? clock = null,
         Func<ClaudeConnectionRead>? readConnection = null, Func<string?, string?>? email = null,
         ClaudeFailureStore? failureStore = null, IClaudeDesktopUsageSource? desktop = null,
-        IClaudeLiveUsageSource? live = null, ClaudeResetTimingStore? resetTiming = null)
+        IClaudeLiveUsageSource? live = null, ClaudeResetTimingStore? resetTiming = null,
+        IClaudeDesktopCredentialSource? sessionProbe = null)
     {
         _store = store;
         _failureStore = failureStore;
         _desktop = desktop;
         _live = live;
+        _sessionProbe = sessionProbe;
         _clock = clock ?? SystemClock.Instance;
         _resets = new(resetTiming);
         _readConnection = readConnection;
@@ -76,6 +85,36 @@ public sealed class ClaudeQuotaService : IUsageAccountService, ILiveUsageAccount
     public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => _live is not null
         && HasBoundConnection
         && (_lastLiveAttemptAt is null || now - _lastLiveAttemptAt.Value >= interval);
+
+    /// <summary>
+    /// True once when a Claude Desktop session that expired while Claude Desktop was closed has
+    /// been renewed by Claude Desktop itself. Until the config file stamp changes this reads no
+    /// credential and never sends a request.
+    /// </summary>
+    public bool TakeRenewedSession()
+    {
+        if (_live is null || !HasBoundConnection || _sessionProbe is not IClaudeDesktopSessionStampSource stamps
+            || _lastLive?.Failure != ClaudeDesktopSession.ExpiredFailure)
+            return false;
+        lock (_sessionGate)
+        {
+            var stamp = stamps.ChangeStamp();
+            if (stamp is null || stamp == _probedStamp) return false;
+            var read = _sessionProbe.Read(_clock.UtcNow);
+            // A config file that is mid-write or temporarily locked reports unavailable: leave the
+            // stamp unseen so the next passive tick reads it again instead of missing the renewal.
+            if (read.Failure == "claude-live-unavailable") return false;
+            _probedStamp = stamp;
+            return read.Credentials.Count > 0;
+        }
+    }
+
+    /// <summary>Makes the last renewal due again when its re-check could not run.</summary>
+    public void RearmRenewedSession()
+    {
+        lock (_sessionGate) _probedStamp = null;
+    }
+
     public event Action<CodexQuotaSnapshot>? Changed;
 
     /// <summary>Reads only projected statusLine/Desktop data. It never invokes the live source.</summary>
@@ -118,6 +157,7 @@ public sealed class ClaudeQuotaService : IUsageAccountService, ILiveUsageAccount
     {
         await _gate.WaitAsync(token).ConfigureAwait(false);
         IsRefreshing = true;
+        lock (_sessionGate) _probedStamp = null;
         var attemptedAt = _clock.UtcNow;
         _lastLiveAttemptAt = attemptedAt;
         try

@@ -205,7 +205,6 @@ public class CodexSnapshotStoreTests
         var result = await service.RefreshAsync(@"C:\Tools\codex.exe", CancellationToken.None);
         Assert.Equal(CodexQuotaStatus.Stale, result.Snapshot.Status);
         Assert.Equal(42, result.Snapshot.Windows[0].UsedPercent);
-        Assert.Contains("C42%", TaskbarStatusFormatter.Format(new QuotaSnapshot(), result.Snapshot, TaskbarStripMode.Compact), StringComparison.Ordinal);
         Assert.Contains(UiText.CodexDataStale, CodexDisplayFormatting.StatusText(result.Snapshot), StringComparison.Ordinal);
         Assert.Contains(UiText.CodexProtocolChanged, CodexDisplayFormatting.StatusText(result.Snapshot), StringComparison.Ordinal);
         Assert.Contains("codex refresh status=ProtocolMismatch", logs[0], StringComparison.Ordinal);

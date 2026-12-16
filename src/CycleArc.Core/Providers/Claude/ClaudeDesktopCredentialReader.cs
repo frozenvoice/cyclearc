@@ -41,7 +41,7 @@ public interface IClaudeDesktopCredentialSource
 /// This is a bounded, read-only source. It never writes Desktop state and never
 /// reads refresh tokens, cookies, prompts, responses, or conversation files.
 /// </summary>
-public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSource
+public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSource, IClaudeDesktopSessionStampSource
 {
     public const int MaxInputBytes = 1024 * 1024;
     public const int MaxJsonDepth = 16;
@@ -112,11 +112,36 @@ public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSour
         _unprotect = unprotect ?? UnprotectWithWindowsDpapi;
     }
 
+    public string? ChangeStamp()
+    {
+        var parts = new List<string>(_roots.Count);
+        foreach (var root in _roots)
+        {
+            var configStamp = FileStamp(Path.Combine(root, ConfigFileName));
+            if (configStamp is null) continue;
+            var stateStamp = FileStamp(Path.Combine(root, LocalStateFileName)) ?? "missing";
+            parts.Add($"{root}|{configStamp}|{stateStamp}");
+        }
+        return parts.Count == 0 ? null : string.Join(';', parts);
+    }
+
+    private static string? FileStamp(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return null;
+            return $"{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        }
+        catch (Exception ex) when (IsExpectedReaderFailure(ex)) { return null; }
+    }
+
     public ClaudeDesktopCredentialRead Read(DateTimeOffset now)
     {
         var candidates = new List<TokenCandidate>();
         var unavailable = false;
         var sawCache = false;
+        var sawExpired = false;
 
         foreach (var root in _roots)
         {
@@ -128,12 +153,15 @@ public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSour
             }
             unavailable |= result.Unavailable;
             sawCache |= result.SawCache;
+            sawExpired |= result.SawExpired;
         }
 
         if (candidates.Count == 0)
             return new(Array.Empty<ClaudeDesktopCredential>(), unavailable && sawCache
                 ? "claude-live-unavailable"
-                : "claude-live-auth-required");
+                : sawExpired
+                    ? ClaudeDesktopSession.ExpiredFailure
+                    : "claude-live-auth-required");
 
         var selected = candidates
             .GroupBy(candidate => (candidate.AccountId, candidate.OrganizationId))
@@ -298,6 +326,7 @@ public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSour
     private static RootReadResult ParseCache(byte[] plaintext, DateTimeOffset now)
     {
         var candidates = new List<TokenCandidate>();
+        var sawExpired = false;
         try
         {
             using var document = JsonDocument.Parse(plaintext, JsonOptions);
@@ -323,15 +352,18 @@ public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSour
                     || token.Any(char.IsControl)) continue;
                 if (!TryGetUniqueProperty(property.Value, "expiresAt", out var expiresValue, out var expiresPresent))
                     return RootReadResult.UnavailableResult;
-                if (!expiresPresent
-                    || !TryReadExpiresAt(expiresValue, out var expiresAt)
-                    || expiresAt <= now)
+                if (!expiresPresent || !TryReadExpiresAt(expiresValue, out var expiresAt))
                     continue;
+                if (expiresAt <= now)
+                {
+                    sawExpired = true;
+                    continue;
+                }
 
                 candidates.Add(new(accountId, organizationId, clientId, scope, token, expiresAt));
             }
 
-            return new(candidates, false, true);
+            return new(candidates, false, true, sawExpired);
         }
         catch (Exception ex) when (IsExpectedReaderFailure(ex))
         {
@@ -525,7 +557,8 @@ public sealed class ClaudeDesktopCredentialReader : IClaudeDesktopCredentialSour
     private readonly record struct RootReadResult(
         IReadOnlyList<TokenCandidate> Candidates,
         bool Unavailable,
-        bool SawCache)
+        bool SawCache,
+        bool SawExpired = false)
     {
         public static RootReadResult Missing => new(Array.Empty<TokenCandidate>(), false, false);
         public static RootReadResult UnavailableResult => new(Array.Empty<TokenCandidate>(), true, true);

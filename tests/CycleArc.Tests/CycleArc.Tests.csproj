@@ -29,11 +29,8 @@
     <Compile Include="..\..\src\CycleArc.Setup\SetupState.cs" Link="SetupState.cs" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\CycleArc\UI\Themes.xaml" Link="Themes.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\CycleArc\UI\FlyoutWindow.xaml" Link="FlyoutWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\CycleArc\UI\CoverageWindow.xaml" Link="CoverageWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\CycleArc\UI\TaskbarStatusStripWindow.xaml" Link="TaskbarStatusStripWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\CycleArc\UI\FloatingWidget.xaml" Link="FloatingWidget.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\CycleArc\UI\SettingsWindow.xaml" Link="SettingsWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\fake-codex-app-server.js" CopyToOutputDirectory="PreserveNewest" />

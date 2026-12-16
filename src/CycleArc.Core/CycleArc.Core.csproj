@@ -2,14 +2,11 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>CycleArc</RootNamespace>
-    <Description>Codex account quota and desktop presentation logic; retained legacy metering tests</Description>
+    <Description>Codex, Claude and Cursor account quota and desktop presentation logic</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
     <!-- Keep the native SQLite bundle above the CVE-2025-6965 vulnerable range. -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Fixtures\**\*.json" />
   </ItemGroup>
 </Project>

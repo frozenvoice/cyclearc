@@ -121,7 +121,8 @@ public sealed record WidgetAccountModel(
             ring,
             periods,
             status,
-            snapshot.Status == CodexQuotaStatus.Stale && snapshot.TechnicalDetail != CursorSession.ExpiredFailure,
+            snapshot.Status == CodexQuotaStatus.Stale
+                && snapshot.TechnicalDetail is not (CursorSession.ExpiredFailure or ClaudeDesktopSession.ExpiredFailure),
             selected,
             CursorUsagePresentation.IsCursor(snapshot)
                 ? account.DisplayName + Environment.NewLine + CursorTooltip(snapshot, ring, at, cursorProtected, account.CursorActivity, cursorLink)
