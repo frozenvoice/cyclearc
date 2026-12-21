@@ -69,7 +69,7 @@ internal static class ToolTipUiChecks
                     var tip = new ToolTip
                     {
                         Content = item.Content, PlacementTarget = (UIElement)host.Content,
-                        Placement = PlacementMode.Absolute, HorizontalOffset = 50, VerticalOffset = 50
+                        Placement = PlacementMode.Absolute, HorizontalOffset = TestDesktop.X + 50, VerticalOffset = TestDesktop.Y + 50
                     };
                     try
                     {

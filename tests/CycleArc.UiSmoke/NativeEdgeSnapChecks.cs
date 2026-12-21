@@ -27,7 +27,7 @@ internal static class NativeEdgeSnapChecks
             null, null, 0, [new("five", 38, 300, now.AddHours(2), CodexWindowKind.FiveHour)], null);
         var account = WidgetFixture.Synthetic("edge-native", "Synthetic account", snapshot);
         var lines = new List<string>();
-        foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+        foreach (var screen in TestDesktop.Screens)
         {
             var work = screen.WorkingArea;
             var screenName = screen.DeviceName.Replace("\\", "").Replace(".", "");
@@ -55,7 +55,7 @@ internal static class NativeEdgeSnapChecks
                     SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero,
                         work.Left + 80, work.Top + 80, 0, 0, 0x0015); // size/z-order/activation unchanged
                     Pump(window);
-                    if (!screen.Primary && System.Windows.Forms.Screen.PrimaryScreen is { } primary)
+                    if (TestDesktop.AllMonitors && !screen.Primary && System.Windows.Forms.Screen.PrimaryScreen is { } primary)
                     {
                         // Cross the real DPI boundary with the pointer while detached, then
                         // verify release is on the destination display (no boundary magnet).
@@ -173,7 +173,7 @@ internal static class NativeEdgeSnapChecks
         var guard = new Window
         {
             Title = "Synthetic focus guard", Width = 240, Height = 100,
-            ShowInTaskbar = false, ShowActivated = true, WindowStartupLocation = WindowStartupLocation.CenterScreen
+            ShowInTaskbar = false, ShowActivated = true, Left = TestDesktop.X + 900, Top = TestDesktop.Y + 500
         };
         try
         {

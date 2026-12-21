@@ -22,7 +22,7 @@ internal static class WidgetMultiAccountChecks
     private static readonly DateTimeOffset Now = new(2026, 3, 4, 9, 30, 0, TimeSpan.Zero);
 
     // The narrow work area used for the wrapped preview; wide enough for three modules only.
-    private static readonly IReadOnlyList<ScreenRect> Narrow = [new ScreenRect(0, 0, 760, 1040)];
+    private static readonly IReadOnlyList<ScreenRect> Narrow = [TestDesktop.Area(0, 0, 760, 1040)];
 
     public static void Run(string? directory = null)
     {

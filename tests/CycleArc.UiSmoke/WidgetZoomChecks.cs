@@ -315,7 +315,7 @@ internal static class WidgetZoomChecks
         string[] order =
         [
             "WidgetZoomOutButton", "WidgetZoomPercentText", "WidgetZoomInButton", "WidgetRefreshButton",
-            "WidgetSettingsButton", "WidgetCloseButton",
+            "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton",
         ];
         foreach (var accountCount in new[] { 1, 3, 5 })
         foreach (var percent in new[] { FlyoutZoom.MinPercent, 100, FlyoutZoom.MaxPercent })
@@ -366,7 +366,15 @@ internal static class WidgetZoomChecks
                     checks++;
                 }
 
-                // The new buttons must not have squeezed the product name out of the header.
+                // Only a single account is too narrow for the name beside every tool; it is then
+                // left out whole, never cut, and the logo stays.
+                if (accountCount == 1)
+                {
+                    Check(((FrameworkElement)widget.FindName("ProductTitle")).Visibility == Visibility.Collapsed,
+                        $"The product title does not make room with {where}.");
+                    checks++;
+                    continue;
+                }
                 var title = (FrameworkElement)widget.FindName("ProductTitle");
                 Check(title.ActualWidth > 0 && title.ActualWidth + 0.5 >= title.DesiredSize.Width,
                     $"The product title is clipped or collapsed with {where}.");
@@ -558,7 +566,7 @@ internal static class WidgetZoomChecks
     {
         var checks = 0;
         var accounts = MixedHeights().Take(3).ToArray();
-        var widget = new FloatingWidget { ShowActivated = false, ShowInTaskbar = false, Left = 40, Top = 40 };
+        var widget = new FloatingWidget { ShowActivated = false, ShowInTaskbar = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
         var flyout = new FlyoutWindow { ShowActivated = false, ShowInTaskbar = false };
         try
         {
@@ -718,6 +726,7 @@ internal static class WidgetZoomChecks
             // Two different sizes saved together, the way the application saves them.
             var settings = store.Load();
             settings.FloatingWidgetEnabled = true;
+            (settings.WidgetLeft, settings.WidgetTop) = (TestDesktop.X + 40, TestDesktop.Y + 40);
             settings.WidgetZoomPercent = 90;
             settings.FlyoutZoomPercent = 130;
             store.Save(settings);
@@ -758,6 +767,7 @@ internal static class WidgetZoomChecks
             var older = SettingsMigration.FromJson(
                 "{ \"Version\": 1, \"FloatingWidgetEnabled\": true, \"FlyoutZoomPercent\": 130 }");
             reported.Clear();
+            (older.WidgetLeft, older.WidgetTop) = (TestDesktop.X + 40, TestDesktop.Y + 40);
             controller.Recreate(older, overview);
             Pump();
             Check(controller.CurrentWindow?.ZoomPercent == FlyoutZoom.DefaultPercent,
@@ -768,7 +778,7 @@ internal static class WidgetZoomChecks
 
             // A value outside the range is clamped for display without being written back.
             reported.Clear();
-            controller.Recreate(new AppSettings { FloatingWidgetEnabled = true, WidgetZoomPercent = 400 }, overview);
+            controller.Recreate(new AppSettings { FloatingWidgetEnabled = true, WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40, WidgetZoomPercent = 400 }, overview);
             Pump();
             Check(controller.CurrentWindow?.ZoomPercent == FlyoutZoom.MaxPercent,
                 $"An out-of-range saved size opened at {controller.CurrentWindow?.ZoomPercent}.");

@@ -47,7 +47,7 @@ internal static class ShortcutChecks
             Press(flyout, Key.F5);
             Check(flyoutRefreshes == 1, "F5 started a second refresh while one was running.");
 
-            widget.Apply(new AppSettings());
+            widget.Apply(new AppSettings { WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40 });
             widget.Left = -20000; widget.Top = -20000;
             widget.Show();
             var widgetRefreshes = 0;

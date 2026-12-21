@@ -200,7 +200,7 @@ internal static class UsageCreditUiChecks
                     "Card expansion changed 2 DIP snapped margin.");
             }
             var fit = typeof(FlyoutWindow).GetMethod("FitContentToWorkArea", BindingFlags.NonPublic | BindingFlags.Instance)!;
-            fit.Invoke(flyout, [new ScreenRect(0, 0, 460, 400)]);
+            fit.Invoke(flyout, [TestDesktop.Area(0, 0, 460, 400)]);
             flyout.UpdateLayout();
             Require(((ScrollViewer)flyout.FindName("FlyoutContentScroll")).ScrollableHeight > 0,
                 "Small work area no longer scrolls.");

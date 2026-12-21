@@ -131,6 +131,7 @@ internal static class Program
         {
             Begin("wpf-initialization");
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            TestDesktop.AdoptUnplacedWindows();
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
                 Source = new Uri("/CycleArc;component/UI/Themes.xaml", UriKind.Relative)
@@ -855,8 +856,8 @@ internal static class Program
     {
         var settings = new AppSettings { WidgetLeft = 9000, WidgetTop = 9000,
             WidgetPixelLeft = 100, WidgetPixelTop = 100, WidgetOpacity = 0.3 };
-        var secondary = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(x => !x.Primary);
-        if (secondary is not null)
+        var secondary = TestDesktop.Screen;
+        if (!secondary.Primary)
         {
             // Inset from the secondary origin so the current arranged widget still fits.
             // Right-178 was the old single-account width and overflowed a module-sized panel.
@@ -879,7 +880,7 @@ internal static class Program
                 PumpDispatcher(widget.Dispatcher);
                 if (widget.PixelPosition != (settings.WidgetPixelLeft!.Value, settings.WidgetPixelTop!.Value))
                     throw new InvalidOperationException($"Widget physical position changed on restart: {widget.PixelPosition}.");
-                if (secondary is not null && attempt == 0)
+                if (!secondary.Primary && attempt == 0)
                     settings.WidgetPixelTop = secondary.WorkingArea.Bottom
                         - (int)Math.Ceiling(widget.ActualHeight * VisualTreeHelper.GetDpi(widget).DpiScaleY) - 5;
             }

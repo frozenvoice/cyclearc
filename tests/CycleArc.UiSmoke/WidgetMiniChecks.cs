@@ -143,7 +143,7 @@ internal static class WidgetMiniChecks
         // Attached to the right edge, the pill keeps that edge at every size and on return.
         var settings = new AppSettings
         {
-            WidgetMini = true, WidgetLeft = 1700, WidgetTop = 2,
+            WidgetMini = true, WidgetLeft = TestDesktop.X + 1700, WidgetTop = TestDesktop.Y + 2,
             WidgetHorizontalAnchor = HorizontalEdgeAnchor.Right, WidgetVerticalAnchor = VerticalEdgeAnchor.Top
         };
         var widget = Shown(settings, Three(), "b");
@@ -277,9 +277,9 @@ internal static class WidgetMiniChecks
 
             // At the left edge there is no room, so the same tools open on the other side.
             tray.HideNow();
-            widget.Left = 2;
+            widget.Left = TestDesktop.X + 2;
             tray.ShowBriefly();
-            Check(tray.Side == WidgetMiniTraySide.Right && widget.Left == 2, "At the left edge the tools did not open on the right.");
+            Check(tray.Side == WidgetMiniTraySide.Right && widget.Left == TestDesktop.X + 2, "At the left edge the tools did not open on the right.");
             Press(tray.FullButton);
             Check(full == 1 && !tray.IsOpen, "The full-widget button did nothing or left the tools open.");
 
@@ -330,11 +330,11 @@ internal static class WidgetMiniChecks
         foreach (var compact in new[] { false, true })
         {
             var accounts = Three();
-            var full = Shown(new AppSettings { WidgetCompact = compact, WidgetLeft = 300, WidgetTop = 300 }, accounts, "b");
+            var full = Shown(new AppSettings { WidgetCompact = compact, WidgetLeft = TestDesktop.X + 300, WidgetTop = TestDesktop.Y + 300 }, accounts, "b");
             try
             {
                 var size = (full.ActualWidth, full.ActualHeight);
-                full.Apply(new AppSettings { WidgetCompact = compact, WidgetMini = true, WidgetLeft = 300, WidgetTop = 300 });
+                full.Apply(new AppSettings { WidgetCompact = compact, WidgetMini = true, WidgetLeft = TestDesktop.X + 300, WidgetTop = TestDesktop.Y + 300 });
                 Pump();
                 Check(full.IsMini && Near(full.ActualWidth, 190), "Turning mini on did not shrink the widget.");
                 // Bound while mini, with a different account count, then back.
@@ -342,14 +342,14 @@ internal static class WidgetMiniChecks
                 Pump();
                 Check(Near(full.ActualWidth, 166), "The pill did not follow the account count.");
                 full.BindAccounts(accounts, "b", workAreas: Desk, now: Now);
-                full.Apply(new AppSettings { WidgetCompact = compact, WidgetLeft = 300, WidgetTop = 300 });
+                full.Apply(new AppSettings { WidgetCompact = compact, WidgetLeft = TestDesktop.X + 300, WidgetTop = TestDesktop.Y + 300 });
                 Pump();
                 Check(!full.IsMini && Near(full.ActualWidth, size.ActualWidth) && Near(full.ActualHeight, size.ActualHeight),
                     $"The full widget came back as {full.ActualWidth:0.#}x{full.ActualHeight:0.#}, not {size.ActualWidth:0.#}x{size.ActualHeight:0.#}.");
                 Check(full.Modules.Count == 3 && full.Modules.All(module => module.IsVisible && module.IsCompact == compact),
                     "The full widget lost its accounts.");
                 full.BindAccounts([], "", workAreas: Desk, now: Now);
-                full.Apply(new AppSettings { WidgetMini = true });
+                full.Apply(new AppSettings { WidgetMini = true, WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40 });
                 Check(!full.IsMini && ((FrameworkElement)full.FindName("EmptyStateText")).IsVisible, "Without accounts the connect message is gone.");
             }
             finally { full.Close(); }
@@ -361,7 +361,7 @@ internal static class WidgetMiniChecks
     {
         var settings = new AppSettings
         {
-            WidgetLeft = 1700, WidgetTop = 900,
+            WidgetLeft = TestDesktop.X + 1700, WidgetTop = TestDesktop.Y + 900,
             WidgetHorizontalAnchor = HorizontalEdgeAnchor.Right, WidgetVerticalAnchor = VerticalEdgeAnchor.Bottom
         };
         var accounts = Three();
@@ -456,7 +456,7 @@ internal static class WidgetMiniChecks
         UiText.SetLanguage(UiLanguage.Korean);
         typeof(App).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [AppTheme.Dark]);
         var accounts = Three();
-        var work = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+        var work = TestDesktop.Screen.WorkingArea;
         var widget = new FloatingWidget { ShowActivated = false };
         var selected = new List<string>();
         var toggles = 0;
@@ -543,7 +543,7 @@ internal static class WidgetMiniChecks
 
     private static FloatingWidget Mini(CodexAccountView[] accounts, string selected, int zoom)
     {
-        var widget = Shown(new AppSettings { WidgetMini = true, WidgetLeft = 400, WidgetTop = 300 }, accounts, selected, zoom);
+        var widget = Shown(new AppSettings { WidgetMini = true, WidgetLeft = TestDesktop.X + 400, WidgetTop = TestDesktop.Y + 300 }, accounts, selected, zoom);
         Check(widget.IsMini, "The mini widget is not showing.");
         return widget;
     }
@@ -592,7 +592,9 @@ internal static class WidgetMiniChecks
     {
         var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         target.RaiseEvent(args);
-        Check(args.Handled, $"{key} was not handled{(widget is null ? " by the tools" : "")}.");
+        // The product reads the real modifier keys and focus, so somebody using the PC can interfere.
+        Check(args.Handled, $"{key} was not handled{(widget is null ? " by the tools" : "")} (modifiers {Keyboard.Modifiers}, "
+            + $"focus {Keyboard.FocusedElement?.GetType().Name ?? "elsewhere"}, window active {widget?.IsActive}).");
     }
 
     private static bool Near(double actual, double expected) => Math.Abs(actual - expected) < 1.01;

@@ -101,7 +101,7 @@ internal static class WidgetDpiChecks
 
         UiText.SetLanguage(UiLanguage.Korean);
         applyTheme.Invoke(null, [AppTheme.Dark]);
-        var screens = System.Windows.Forms.Screen.AllScreens;
+        var screens = TestDesktop.Screens;
         foreach (var screen in screens)
         {
             var widget = new FloatingWidget { ShowActivated = false };

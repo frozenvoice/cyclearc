@@ -62,11 +62,11 @@ internal static class AccountFeatureUiChecks
         var widget = new FloatingWidget();
         try
         {
-            widget.Apply(new AppSettings());
+            widget.Apply(new AppSettings { WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40 });
             widget.BindAccounts(accounts, "busy", workAreas: WidgetFixture.Desktop);
             WidgetFixture.RenderWidget(widget, null);
             var normalWidth = widget.LastLayout!.Width;
-            widget.Apply(new AppSettings { WidgetCompact = true });
+            widget.Apply(new AppSettings { WidgetCompact = true, WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40 });
             widget.BindAccounts(accounts, "busy", workAreas: WidgetFixture.Desktop);
             WidgetFixture.RenderWidget(widget, stem is null ? null : stem + ".png");
             Check(widget.Modules.All(module => module.IsCompact && Math.Abs(module.Width - WidgetGridLayout.CompactModuleWidth) < 0.01),
@@ -81,7 +81,7 @@ internal static class AccountFeatureUiChecks
                     "A compact module still shows the badge or summary.");
                 Check(module.NameText.ActualWidth <= module.ActualWidth, "A compact module's name escapes it.");
             }
-            widget.Apply(new AppSettings());
+            widget.Apply(new AppSettings { WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40 });
             widget.BindAccounts(accounts, "busy", workAreas: WidgetFixture.Desktop);
             WidgetFixture.RenderWidget(widget, null);
             Check(widget.Modules.All(module => !module.IsCompact) && Math.Abs(widget.LastLayout!.Width - normalWidth) < 1,

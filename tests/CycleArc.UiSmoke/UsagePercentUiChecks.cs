@@ -184,8 +184,8 @@ internal static class UsagePercentUiChecks
 
     private static void CheckShownPair(UsageProviderId provider)
     {
-        var widget = new FloatingWidget { ShowActivated = false, Left = 40, Top = 40 };
-        var flyout = new FlyoutWindow { ShowActivated = false, Left = 340, Top = 40 };
+        var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+        var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 340, Top = TestDesktop.Y + 40 };
         try
         {
             var target = Account(provider, "target", Cases[0]);

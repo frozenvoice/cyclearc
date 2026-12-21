@@ -49,9 +49,9 @@ internal static class ObservationRemovalUiChecks
                 var count = kind == "one" ? 1 : kind == "three" ? 3 : 5;
                 var mixed = kind == "mixed";
                 var accounts = Accounts(count, mixed);
-                var workAreas = kind == "wrapped" ? new[] { new ScreenRect(0, 0, 760, 1040) } : WidgetFixture.Desktop;
-                var widget = new FloatingWidget { ShowActivated = false, Topmost = false, Left = 20, Top = 20 };
-                var flyout = new FlyoutWindow { ShowActivated = false, Left = 30, Top = 30 };
+                var workAreas = kind == "wrapped" ? new[] { TestDesktop.Area(0, 0, 760, 1040) } : WidgetFixture.Desktop;
+                var widget = new FloatingWidget { ShowActivated = false, Topmost = false, Left = TestDesktop.X + 20, Top = TestDesktop.Y + 20 };
+                var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 30, Top = TestDesktop.Y + 30 };
                 var at = "initial bind";
                 try
                 {

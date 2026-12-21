@@ -8,10 +8,12 @@ public partial class FloatingWidget
     /// <summary>The expanded account was clicked: open its details, or close them if they are open.</summary>
     public event Action? FlyoutToggleRequested;
     public event Action? FullWidgetRequested;
+    public event Action? MiniWidgetRequested;
 
     private bool _mini;
     private IReadOnlyList<WidgetAccountModel> _models = [];
     private WidgetMiniTray? _tray;
+    private WidgetSwitchFade _switchFade = null!;
 
     /// <summary>The pill is on screen. Without an account the full layout keeps its connect message.</summary>
     public bool IsMini => _mini && _models.Count > 0;
@@ -23,6 +25,7 @@ public partial class FloatingWidget
 
     private void InitializeMini()
     {
+        _switchFade = new WidgetSwitchFade(this, WidgetRoot);
         MiniPanel.Activated += ActivateMini;
         MouseEnter += (_, _) => { if (IsMini && _drag is null) _tray?.RequestShow(); };
         MouseLeave += (_, _) => _tray?.RequestHide();
@@ -39,6 +42,9 @@ public partial class FloatingWidget
     private void ApplyMini(bool mini)
     {
         if (_mini == mini) return;
+        // Without an account both settings show the same connect message.
+        if (_models.Count > 0) _switchFade.Begin();
+        var keyboard = IsKeyboardFocusWithin;
         _mini = mini;
         if (mini)
         {
@@ -50,6 +56,8 @@ public partial class FloatingWidget
         // The module grid may have been built for another account count while the pill was shown.
         _shape = (-1, -1, -1);
         ShowMini();
+        // The focused button has just been hidden; keep the keyboard on this widget.
+        if (keyboard && IsMini) MiniPanel.Segments.FirstOrDefault(segment => segment.Model?.IsExpanded == true)?.Focus();
     }
 
     private WidgetMiniTray CreateTray()

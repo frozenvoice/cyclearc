@@ -122,7 +122,7 @@ internal static class UiReuseChecks
     // composition, which only lives while the same focused editor is untouched).
     private static void CheckAccountEditing(Action<AppTheme> applyTheme, AppTheme theme)
     {
-        var window = new AccountsWindow { ShowActivated = true, Left = 40, Top = 40, Width = 700, Height = 800 };
+        var window = new AccountsWindow { ShowActivated = true, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40, Width = 700, Height = 800 };
         try
         {
             var renamed = new List<(string Id, string Label)>();
@@ -333,8 +333,8 @@ internal static class UiReuseChecks
     // keeps ticking every frame until a garbage collection happens to collect it.
     private static void CheckAnimationClocks()
     {
-        var flyout = new FlyoutWindow { ShowActivated = false, Left = 40, Top = 40 };
-        var widget = new FloatingWidget { ShowActivated = false, Left = 40, Top = 40 };
+        var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+        var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
         try
         {
             flyout.Show();
@@ -472,8 +472,8 @@ internal static class UiReuseChecks
         var tray = new TrayController();
         try
         {
-            var settings = new AppSettings { UsageAlertsEnabled = false, FloatingWidgetEnabled = true, WidgetLeft = 20,
-                WidgetTop = 20, FlyoutPositionConfigured = true, FlyoutLeft = 120, FlyoutTop = 80 };
+            var settings = new AppSettings { UsageAlertsEnabled = false, FloatingWidgetEnabled = true, WidgetLeft = TestDesktop.X + 20,
+                WidgetTop = TestDesktop.Y + 20, FlyoutPositionConfigured = true, FlyoutLeft = TestDesktop.X + 120, FlyoutTop = TestDesktop.Y + 80 };
             Set("_settings", settings); Set("_settingsStore", new SettingsStore(Path.Combine(root, "settings.json")));
             Set("_log", new AppLog(Path.Combine(root, "logs"))); Set("_tray", tray); Set("_codex", manager);
             Set("_refresh", manager.Refresh); Set("_flyout", null); Set("_widgetController", null);
@@ -604,8 +604,8 @@ internal static class UiReuseChecks
         var current = typeof(TrayController).GetField("_current", PrivateInstance)!;
         try
         {
-            Set("_settings", new AppSettings { UsageAlertsEnabled = false, FloatingWidgetEnabled = true, WidgetLeft = 20,
-                WidgetTop = 20, FlyoutPositionConfigured = true, FlyoutLeft = 120, FlyoutTop = 80 });
+            Set("_settings", new AppSettings { UsageAlertsEnabled = false, FloatingWidgetEnabled = true, WidgetLeft = TestDesktop.X + 20,
+                WidgetTop = TestDesktop.Y + 20, FlyoutPositionConfigured = true, FlyoutLeft = TestDesktop.X + 120, FlyoutTop = TestDesktop.Y + 80 });
             Set("_settingsStore", new SettingsStore(Path.Combine(root, "settings.json")));
             Set("_log", new AppLog(Path.Combine(root, "logs"))); Set("_tray", tray); Set("_codex", manager);
             Set("_refresh", manager.Refresh); Set("_flyout", null); Set("_widgetController", null);

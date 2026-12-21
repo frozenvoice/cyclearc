@@ -39,6 +39,8 @@ internal static class WidgetMotionChecks
                 RefreshButton(directory, suffix);
             }
             Urgency();
+            SwitchFades(directory);
+            HeaderFitsOneAccount(directory);
             HeaderToolsAndCursor();
             SelectedLastModuleIsWhole();
         }
@@ -48,7 +50,7 @@ internal static class WidgetMotionChecks
             applyTheme.Invoke(null, [AppTheme.Dark]);
         }
         Console.WriteLine($"PASS: full widget motion in EN/KO Dark/Light, full and compact (Windows animation effects {(WidgetMotion.Animates ? "on" : "off")}): "
-            + "ring and bar values, selection, refresh and its result, urgency, resting tools, cursor and the last selected module at 100-200% layout DPI.");
+            + "ring and bar values, selection, refresh and its result, urgency, resting tools, cursor, the fade between full and mini, one-account header and the last selected module at 100-200% layout DPI.");
     }
 
     private static void ValuesAndSelection(string? directory, string suffix, bool compact)
@@ -169,6 +171,83 @@ internal static class WidgetMotionChecks
         void Bind(params CodexAccountView[] next) => widget.BindAccounts(next, "a", workAreas: WidgetFixture.Desktop, now: Now);
     }
 
+    // The widget is the other layout at once; only the picture of the old one lingers.
+    private static void SwitchFades(string? directory)
+    {
+        var settings = new AppSettings { WidgetLeft = TestDesktop.X + 300, WidgetTop = TestDesktop.Y + 300, WidgetAlwaysOnTop = true };
+        var widget = Shown(settings, Three(), "b");
+        var fade = (WidgetSwitchFade)typeof(FloatingWidget).GetField("_switchFade", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(widget)!;
+        var root = (FrameworkElement)widget.FindName("WidgetRoot");
+        FloatingWidget? fresh = null;
+        try
+        {
+            Check(fade.Picture is null, "Opening the widget started a switch.");
+            widget.MiniWidgetRequested += () => { settings.WidgetMini = true; widget.Apply(settings); };
+            var button = (Button)widget.FindName("WidgetMiniButton");
+            foreach (var mini in new[] { true, false })
+            {
+                var old = (widget.Left, widget.Top, widget.ActualWidth, widget.ActualHeight);
+                var foreground = GetForegroundWindow();
+                if (mini) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else { settings.WidgetMini = false; widget.Apply(settings); }
+                Check(widget.IsMini == mini && widget.ActualWidth != old.ActualWidth, "The switch waited for its fade.");
+                Check(fade.Picture is null != WidgetMotion.Animates, "The switch has no fade, or fades with Windows animations off.");
+                if (fade.Picture is { } picture)
+                {
+                    Check((picture.Left, picture.Top, picture.ActualWidth, picture.ActualHeight) == old, "The old layout does not stay where it was.");
+                    var between = false;
+                    var watch = Stopwatch.StartNew();
+                    while (fade.Picture is not null && watch.Elapsed < TimeSpan.FromSeconds(2))
+                    {
+                        Wait(0.02);
+                        between |= root.Opacity is > 0.1 and < 0.9 && ((UIElement)picture.Content).Opacity is > 0.1 and < 0.9;
+                    }
+                    Check(between && !picture.IsVisible, $"The layouts did not crossfade (between {between}).");
+                }
+                Wait(0.3);
+                Check(root.Opacity == 1 && GetForegroundWindow() == foreground, "The switch left the widget faded or took the foreground.");
+                fresh = Shown(settings, Three(), "b");
+                Check(Pixels(root).SequenceEqual(Pixels((FrameworkElement)fresh.FindName("WidgetRoot"))),
+                    $"mini={mini}: the widget after a switch is not what a new one shows.");
+                fresh.Close();
+            }
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            widget.Hide();
+            Check(fade.Picture is null && root.Opacity == 1, "The old layout outlived a hidden widget.");
+            widget.Show();
+            // Turned back halfway: only the latest picture may remain, and it still ends clean.
+            settings.WidgetMini = false; widget.Apply(settings); Wait(0.08);
+            settings.WidgetMini = true; widget.Apply(settings);
+            Check(widget.OwnedWindows.Count == (WidgetMotion.Animates ? 1 : 0), "A second switch left the first picture behind.");
+            Wait(0.5);
+            Check(widget.OwnedWindows.Count == 0 && root.Opacity == 1, "A quick switch back did not settle.");
+        }
+        finally { widget.Close(); fresh?.Close(); }
+    }
+
+    private static void HeaderFitsOneAccount(string? directory)
+    {
+        foreach (var compact in new[] { false, true })
+        {
+            var widget = Full([Claude("b", "Claude", 60, 20)], "b", compact);
+            try
+            {
+                var header = (FrameworkElement)widget.FindName("WidgetHeader");
+                foreach (var name in new[] { "WidgetZoomOutButton", "WidgetRefreshButton", "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton" })
+                {
+                    var button = (Button)widget.FindName(name);
+                    if (compact && name == "WidgetZoomOutButton") { Check(!button.IsVisible, "One compact account keeps the zoom buttons."); continue; }
+                    var box = button.TransformToAncestor(header).TransformBounds(new Rect(button.RenderSize));
+                    Check(button.IsVisible && box.Left >= 23 && box.Right <= header.ActualWidth + 0.1 && header.ActualWidth <= widget.ActualWidth - 22 + 0.1,
+                        $"compact={compact}: {name} is cut with one account ({box.Left:0.#}-{box.Right:0.#} of {header.ActualWidth:0.#}, window {widget.ActualWidth:0.#}).");
+                }
+                if (directory is not null)
+                    AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-one-account{(compact ? "-compact" : "")}.png"));
+            }
+            finally { widget.Close(); }
+        }
+    }
+
     private static void HeaderToolsAndCursor()
     {
         var widget = Full(Three(), "b", compact: false);
@@ -220,7 +299,7 @@ internal static class WidgetMotionChecks
     {
         UiText.SetLanguage(UiLanguage.Korean);
         typeof(App).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [AppTheme.Dark]);
-        var work = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+        var work = TestDesktop.Screen.WorkingArea;
         var widget = new FloatingWidget { ShowActivated = false };
         var selected = 0;
         GetCursorPos(out var original);
@@ -274,7 +353,7 @@ internal static class WidgetMotionChecks
     }
 
     private static FloatingWidget Full(CodexAccountView[] accounts, string selected, bool compact) =>
-        Shown(new AppSettings { WidgetCompact = compact, WidgetLeft = 300, WidgetTop = 300 }, accounts, selected);
+        Shown(new AppSettings { WidgetCompact = compact, WidgetLeft = TestDesktop.X + 300, WidgetTop = TestDesktop.Y + 300 }, accounts, selected);
 
     private static double Value(DependencyObject target, string property) => (double)target.GetValue(
         (DependencyProperty)target.GetType().GetField(property, BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!);
@@ -285,6 +364,7 @@ internal static class WidgetMotionChecks
         ((SolidColorBrush)brush).Color == ((SolidColorBrush)Application.Current.FindResource(key)).Color;
 
     [StructLayout(LayoutKind.Sequential)] private struct CursorInfo { public int Size, Flags; public IntPtr Cursor; public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CursorInfo info);
     [DllImport("user32.dll")] private static extern IntPtr LoadCursor(IntPtr instance, int name);
 }

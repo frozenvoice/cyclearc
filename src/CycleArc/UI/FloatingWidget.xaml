@@ -175,6 +175,13 @@
                         <TextBlock x:Name="WidgetRefreshGlyph" Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
+                    <Button x:Name="WidgetMiniButton" Style="{StaticResource WidgetIconButton}"
+                            Click="OnMiniClick">
+                        <Path x:Name="WidgetMiniIcon" Width="16" Height="16"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M9.3,3.1 L9.3,6.7 L12.9,6.7 M9.3,6.7 L13.7,2.3 M6.7,12.9 L6.7,9.3 L3.1,9.3 M6.7,9.3 L2.3,13.7"/>
+                    </Button>
                     <Button x:Name="WidgetSettingsButton" Style="{StaticResource WidgetIconButton}"
                             Click="OnSettingsClick">
                         <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12"
