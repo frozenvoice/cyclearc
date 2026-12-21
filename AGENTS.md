@@ -146,6 +146,7 @@ Run commands from the repository root. Use `--no-build` only for code already bu
 - UiSmoke opens its windows on the monitor to the right of the main one when there is one. Take
   positions and work areas from `TestDesktop` rather than fixed main-monitor coordinates;
   `CYCLEARC_UISMOKE_ALL_MONITORS=1` makes the per-monitor checks visit every monitor.
+  `CYCLEARC_UISMOKE_NO_ANIMATION=1` runs as if Windows animation effects were off; use it for changes to movement.
 - Use focused UiSmoke modes while developing. Before such a change reaches `main`, run the
   argument-free UiSmoke above once locally on the final integrated source, to exit 0 and its
   `[ui-smoke] COMPLETE` line, when the change touches: a shared WPF view/resource/layout/lifecycle;

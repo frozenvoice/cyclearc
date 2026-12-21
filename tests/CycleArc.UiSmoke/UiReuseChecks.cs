@@ -371,9 +371,11 @@ internal static class UiReuseChecks
             widget.BindAccounts(accounts, accounts[0].Profile.Id);
             Pump();
             var active = (System.Windows.Media.Animation.AnimationClock?)status.GetValue(widget.Modules[0]);
+            // With Windows' animation effects off the icon stays, but nothing turns.
             Require(widget.Modules[0].StatusActivityIcon.Visibility != Visibility.Visible
-                || active is { CurrentState: System.Windows.Media.Animation.ClockState.Active },
-                "The widget activity icon is shown without its rotation.");
+                || (SystemParameters.ClientAreaAnimation
+                    ? active is { CurrentState: System.Windows.Media.Animation.ClockState.Active } : active is null),
+                "The widget activity icon is shown without its rotation, or turns with Windows animations off.");
             if (active is not null)
             {
                 for (var bind = 0; bind < 3; bind++) widget.BindAccounts(Copies(accounts), accounts[0].Profile.Id);

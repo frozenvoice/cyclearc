@@ -132,6 +132,7 @@ internal static class Program
             Begin("wpf-initialization");
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             TestDesktop.AdoptUnplacedWindows();
+            TestDesktop.ApplyAnimationSetting();
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
                 Source = new Uri("/CycleArc;component/UI/Themes.xaml", UriKind.Relative)
