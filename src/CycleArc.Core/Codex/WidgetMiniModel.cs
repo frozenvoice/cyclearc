@@ -43,12 +43,15 @@ public sealed record WidgetMiniModel(
     public string DotBrushKey => Dot == WidgetMiniDot.Unverified ? "MutedBrush" : UsageRingBands.ArcBrushKey(WorstBand);
 
     /// <summary>
-    /// A collapsed account that became more urgent. The first sample, and anything lost or
-    /// regained after a failed check, is not news about usage.
+    /// The account became more urgent. The first sample, and anything lost or regained after a
+    /// failed check, is not news about usage.
     /// </summary>
-    public bool WorsenedFrom(WidgetMiniModel? previous) =>
-        previous is not null && previous.ProfileId == ProfileId && !IsExpanded
+    public bool IsMoreUrgentThan(WidgetMiniModel? previous) =>
+        previous is not null && previous.ProfileId == ProfileId
         && Dot != WidgetMiniDot.Unverified && previous.Dot != WidgetMiniDot.Unverified && Dot > previous.Dot;
+
+    /// <summary>In the pill only a collapsed account asks for a look; the open one shows its numbers.</summary>
+    public bool WorsenedFrom(WidgetMiniModel? previous) => !IsExpanded && IsMoreUrgentThan(previous);
 
     public static WidgetMiniModel From(WidgetAccountModel model)
     {

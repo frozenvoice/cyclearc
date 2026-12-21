@@ -178,6 +178,16 @@ internal static class Program
                 WidgetMiniChecks.RunNative();
                 return 0;
             }
+            if (args is ["--widget-motion"] or ["--widget-motion", _])
+            {
+                WidgetMotionChecks.Run(args.Length == 2 ? args[1] : null);
+                return 0;
+            }
+            if (args is ["--widget-motion-native"])
+            {
+                WidgetMotionChecks.RunNative();
+                return 0;
+            }
             if (args is ["--shortcuts"])
             {
                 ShortcutChecks.Run();
@@ -470,6 +480,8 @@ internal static class Program
             AccountFeatureUiChecks.Run();
             Begin("widget-mini");
             WidgetMiniChecks.Run();
+            Begin("widget-motion");
+            WidgetMotionChecks.Run();
             Begin("tray-widget");
             TrayWidgetChecks.Run(app);
             Begin("environment-callbacks");

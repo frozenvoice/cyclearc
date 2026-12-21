@@ -30,9 +30,6 @@ public sealed class WidgetMiniView : Border
 
     public IReadOnlyList<WidgetMiniSegment> Segments => _segments;
 
-    /// Client-area animation is Windows' own "Animation effects" switch.
-    internal static bool Animates => SystemParameters.ClientAreaAnimation;
-
     public WidgetMiniView()
     {
         Tag = "WidgetMini";
@@ -183,7 +180,7 @@ public sealed class WidgetMiniSegment : Border
         if (previous?.ProfileId != model.ProfileId) _spacePressed = false;
         // Another account taking this slot, a first bind and a hidden widget all land directly.
         var animate = previous is not null && previous.ProfileId == model.ProfileId
-            && previous.IsExpanded != model.IsExpanded && IsVisible && WidgetMiniView.Animates;
+            && previous.IsExpanded != model.IsExpanded && IsVisible && WidgetMotion.Animates;
         _refreshing = refreshing;
         NameText.Text = model.Name;
         ValueText.Text = model.RemainingText;
@@ -193,9 +190,10 @@ public sealed class WidgetMiniSegment : Border
         _mark.Bind(model);
         _ping.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, model.DotBrushKey);
         _warning.Visibility = model.IsExpanded && model.IsWarning ? Visibility.Visible : Visibility.Collapsed;
-        Move(this, WidthProperty, model.IsExpanded ? WidgetMiniLayout.ExpandedWidth : WidgetMiniLayout.DotWidth, SwitchTime, animate);
-        Move(_mark, WidgetMiniMark.OpenProperty, model.IsExpanded ? 1 : 0, SwitchTime, animate);
-        Move(_text, OpacityProperty, model.IsExpanded ? 1 : 0, FadeTime, animate);
+        // Both widths share one duration and easing, so their sum stays constant.
+        WidgetMotion.Move(this, WidthProperty, model.IsExpanded ? WidgetMiniLayout.ExpandedWidth : WidgetMiniLayout.DotWidth, SwitchTime, animate);
+        WidgetMotion.Move(_mark, WidgetMiniMark.OpenProperty, model.IsExpanded ? 1 : 0, SwitchTime, animate);
+        WidgetMotion.Move(_text, OpacityProperty, model.IsExpanded ? 1 : 0, FadeTime, animate);
 
         ToolTip = model.Tooltip;
         AutomationProperties.SetName(this, model.AccessibleName);
@@ -227,20 +225,6 @@ public sealed class WidgetMiniSegment : Border
             done ? "OkBrush" : model.IsExhausted ? "DangerBrush" : "MutedBrush");
     }
 
-    // The opening and closing widths share one duration and easing, so their sum stays constant.
-    // The base value is always the destination: when the animation ends, or a rebind arrives in
-    // the middle of it, the property is already where it belongs.
-    private static void Move(FrameworkElement target, DependencyProperty property, double to, TimeSpan duration, bool animate)
-    {
-        var from = (double)target.GetValue(property);
-        target.SetValue(property, to);
-        if (!animate) return;
-        target.BeginAnimation(property, new DoubleAnimation(from, to, duration)
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
-        });
-    }
-
     /// <summary>
     /// Repeating clocks run only while a refresh is on and the pill is on screen. Without
     /// animation the same state stays readable as a still arc and dimmed dots.
@@ -249,7 +233,7 @@ public sealed class WidgetMiniSegment : Border
     {
         var active = Model is not null && (_refreshing || Model.IsRefreshing);
         var expanded = Model?.IsExpanded == true;
-        var moving = active && IsLoaded && IsVisible && WidgetMiniView.Animates;
+        var moving = active && IsLoaded && IsVisible && WidgetMotion.Animates;
         _spinner.Visibility = active && expanded ? Visibility.Visible : Visibility.Collapsed;
         if (moving && expanded)
         {
@@ -281,13 +265,13 @@ public sealed class WidgetMiniSegment : Border
             FlyoutWindow.StopClock(ref _breatheClock);
             _mark.ApplyAnimationClock(OpacityProperty, null);
         }
-        _mark.Opacity = active && !expanded && !WidgetMiniView.Animates ? 0.6 : 1;
+        _mark.Opacity = active && !expanded && !WidgetMotion.Animates ? 0.6 : 1;
     }
 
     // An account that became more urgent asks for a look three times; it never takes the pill over.
     private void Ping()
     {
-        if (!IsVisible || !WidgetMiniView.Animates) return;
+        if (!IsVisible || !WidgetMotion.Animates) return;
         var length = TimeSpan.FromSeconds(1.1);
         var repeat = new RepeatBehavior(3);
         var fade = new DoubleAnimation(0.9, 0, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };

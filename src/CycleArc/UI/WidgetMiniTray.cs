@@ -200,7 +200,7 @@ public sealed class WidgetMiniTray
         Side = _chooseSide(WidgetMiniTraySide.Left);
         _popup.IsOpen = true;
         UpdateSpin();
-        if (!WidgetMiniView.Animates) return;
+        if (!WidgetMotion.Animates) return;
         var time = TimeSpan.FromSeconds(0.18);
         Surface.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, time) { FillBehavior = FillBehavior.Stop });
         _slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(Side == WidgetMiniTraySide.Left ? 10 : -10, 0, time)
@@ -307,7 +307,7 @@ public sealed class WidgetMiniTray
 
     private void UpdateSpin()
     {
-        if (_refreshing && _popup.IsOpen && WidgetMiniView.Animates)
+        if (_refreshing && _popup.IsOpen && WidgetMotion.Animates)
         {
             if (_spinClock is not null) return;
             _spinClock = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever }.CreateClock();

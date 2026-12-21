@@ -94,6 +94,13 @@ public partial class FloatingWidget
         if (Content is not FrameworkElement content) return;
         InvalidateMeasure();
         content.InvalidateMeasure();
+        // A direct Measure stops at the first element that still counts as measured, and the scroll
+        // viewer's own parts sit between it and the modules. Modules bound after a zoom then left
+        // the panel at its earlier size, and the window came out too narrow for the hairlines,
+        // cutting the last account's border.
+        foreach (var start in new DependencyObject[] { ModuleHost, ModuleScroller })
+            for (var part = start; part is not null && part != content; part = VisualTreeHelper.GetParent(part))
+                (part as UIElement)?.InvalidateMeasure();
         content.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
         var (width, height) = ArrangedSize();
         content.Arrange(new System.Windows.Rect(new System.Windows.Size(width, height)));

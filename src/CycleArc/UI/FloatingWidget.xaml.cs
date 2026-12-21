@@ -37,6 +37,10 @@ public partial class FloatingWidget : Window
     private bool _dragAnchorsCleared;
     private bool _showMoney, _showResets;
     private bool _compact;
+    private WidgetRefreshMotion _refreshMotion = null!;
+    private double _toolOpacity = 1;
+    // Keeps the muted icons at about 3:1 on the light and dark grounds.
+    internal const double RestingToolOpacity = 0.68;
     private double ModuleWidth => _compact ? WidgetGridLayout.CompactModuleWidth : WidgetGridLayout.ModuleWidth;
 
     /// <summary>The edges currently attached to the widget, persisted by the app.</summary>
@@ -46,8 +50,11 @@ public partial class FloatingWidget : Window
     {
         InitializeComponent();
         InitializeMini();
+        InitializeHeaderTools();
         UpdateZoomControls();
         ShowActivated = false;
+        // The framework marks this event handled after reading Cursor, hence handledEventsToo.
+        AddHandler(Mouse.QueryCursorEvent, new QueryCursorEventHandler(OnQueryCursor), handledEventsToo: true);
         ContentRendered += (_, _) =>
         {
             if (_positionReady) return;
@@ -145,6 +152,7 @@ public partial class FloatingWidget : Window
         _workAreas = workAreas;
         _models = models;
         ShowMini();
+        UpdateHeaderTools();
         if (IsMini)
         {
             LastLayout = null;
@@ -417,8 +425,32 @@ public partial class FloatingWidget : Window
     {
         WidgetRefreshButton.IsEnabled = !refreshing;
         UpdateRefreshLabel(refreshing);
+        _refreshMotion.Set(refreshing, _models.Count > 0
+            && !_models.Any(model => model.StatusPresentation?.IsWarning ?? model.IsStale));
         MiniPanel.SetRefreshing(refreshing);
         _tray?.SetRefreshing(refreshing);
+    }
+
+    // The tools step back until the pointer or the keyboard reaches the widget, or a refresh has
+    // something to show. They stay visible and clickable, and high contrast never dims them.
+    private void InitializeHeaderTools()
+    {
+        _refreshMotion = new WidgetRefreshMotion(WidgetRefreshButton, WidgetRefreshGlyph);
+        _refreshMotion.Changed += UpdateHeaderTools;
+        MouseEnter += (_, _) => UpdateHeaderTools();
+        MouseLeave += (_, _) => UpdateHeaderTools();
+        IsKeyboardFocusWithinChanged += (_, _) => UpdateHeaderTools();
+        UpdateHeaderTools();
+    }
+
+    private void UpdateHeaderTools()
+    {
+        var clear = IsMouseOver || IsKeyboardFocusWithin || _refreshMotion.IsActive || SystemParameters.HighContrast;
+        var opacity = clear ? 1 : RestingToolOpacity;
+        if (_toolOpacity == opacity) return;
+        _toolOpacity = opacity;
+        WidgetMotion.Move(WidgetHeaderTools, OpacityProperty, opacity, TimeSpan.FromSeconds(0.15),
+            IsVisible && WidgetMotion.Animates);
     }
 
     private void UpdateRefreshLabel(bool refreshing)
