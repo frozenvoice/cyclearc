@@ -29,6 +29,7 @@ public sealed class TrayController : IDisposable
     public event Action? ManageAccountsRequested;
     public event Action<bool>? WidgetClickThroughToggled;
     public event Action<bool>? WidgetTopmostToggled;
+    public event Action<bool>? WidgetMiniToggled;
     /// <summary>The accounts offered under Accounts, read each time the menu opens.</summary>
     public Func<IReadOnlyList<TrayAccountChoice>>? AccountsProvider { get; set; }
     /// <summary>The widget options offered under Widget, read each time the menu opens.</summary>
@@ -76,6 +77,10 @@ public sealed class TrayController : IDisposable
         {
             menu.Items.Add(UiText.ResetWidgetSize, null, (_, _) => ResetWidgetZoomRequested?.Invoke());
             menu.Items.Add(UiText.T("Close widget", "위젯 닫기"), null, (_, _) => CloseWidgetRequested?.Invoke());
+            var mini = new ToolStripMenuItem(UiText.T("Mini widget", "미니 위젯")) { Name = "WidgetMini" };
+            mini.Click += (_, _) => WidgetMiniToggled?.Invoke(WidgetStateProvider?.Invoke().Mini != true);
+            menu.Opening += (_, _) => mini.Checked = WidgetStateProvider?.Invoke().Mini == true;
+            menu.Items.Add(mini);
             menu.Items.Add(new ToolStripSeparator());
         }
         menu.Items.Add(UiText.OpenApp, null, (_, _) => OpenRequested?.Invoke());
@@ -157,6 +162,9 @@ public sealed class TrayController : IDisposable
         parent.DropDownItems.Add(topmost);
         parent.DropDownItems.Add(new ToolStripMenuItem(UiText.ResetWidgetSize, null, (_, _) => ResetWidgetZoomRequested?.Invoke())
         { Enabled = state.Enabled });
+        var mini = new ToolStripMenuItem(UiText.T("Mini widget", "미니 위젯")) { Checked = state.Mini, Enabled = state.Enabled };
+        mini.Click += (_, _) => WidgetMiniToggled?.Invoke(!state.Mini);
+        parent.DropDownItems.Add(mini);
         TrayMenuTheme.Apply(parent.DropDown, DarkMenus);
     }
 
@@ -233,4 +241,4 @@ public sealed class TrayController : IDisposable
 
 public sealed record TrayAccountChoice(string Id, string Name, bool Selected);
 
-public readonly record struct TrayWidgetState(bool Enabled, bool ClickThrough, bool AlwaysOnTop);
+public readonly record struct TrayWidgetState(bool Enabled, bool ClickThrough, bool AlwaysOnTop, bool Mini = false);

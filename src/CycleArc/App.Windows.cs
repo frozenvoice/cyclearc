@@ -110,6 +110,15 @@ public partial class App
         ToggleFlyout();
     }
 
+    private void ToggleFlyoutFromWidget()
+    {
+        EnsureFlyout();
+        var visible = _flyout!.IsVisible && _flyout.WindowState != WindowState.Minimized;
+        var covered = visible && WindowCover.IsCoveredByAnotherApp(_flyout);
+        if (FlyoutWindowState.ToggleFromWidget(visible, covered) == FlyoutToggleAction.Hide) _flyout.Hide();
+        else ShowMain();
+    }
+
     // One About window: choosing About again brings the open one forward.
     private void ShowAbout()
     {
@@ -354,6 +363,8 @@ public partial class App
             // It never triggers a login or an extra usage request.
             widget.AccountSelected += id => _codex.Select(id);
             widget.FlyoutRequested += ShowMain;
+            widget.FlyoutToggleRequested += ToggleFlyoutFromWidget;
+            widget.FullWidgetRequested += () => ChangeWidgetOption(() => _settings.WidgetMini = false);
             widget.SettingsRequested += ShowSettings;
             widget.CloseRequested += CloseWidget;
             widget.RefreshRequested += () => _ = RefreshCodexAsync();

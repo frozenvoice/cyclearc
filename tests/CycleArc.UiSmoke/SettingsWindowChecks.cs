@@ -240,6 +240,16 @@ internal static class SettingsWindowChecks
         content.UpdateLayout();
         Check(alwaysOnTop.IsEnabled && clickThrough.IsEnabled && opacity.IsEnabled,
             "Enabling the widget must enable its dependent options.");
+
+        // The mini switch starts from the saved value and counts as an unapplied change.
+        var mini = (CheckBox)window.FindName("WidgetMiniBox");
+        var apply = (Button)window.FindName("ApplyButton");
+        var before = apply.IsEnabled;
+        Check(mini.IsChecked == false, "Mini widget is not off by default in Settings.");
+        mini.IsChecked = true;
+        Check(apply.IsEnabled, "Turning the mini widget on is not an unapplied change.");
+        mini.IsChecked = false;
+        Check(apply.IsEnabled == before, "Turning the mini widget back off left an unapplied change.");
     }
 
     private static int CheckHelpExpander(SettingsWindow window, FrameworkElement content, TabControl tabs,

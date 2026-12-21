@@ -1,5 +1,10 @@
 # Documentation previews
 
+`mini-widget-en-dark.png` and `mini-widget-ko-light.png` were added on **2026-12-21** from the
+development source: the production **Mini widget** at 150% app zoom with synthetic accounts.
+Reproduce after a Release build with `--widget-mini artifacts/previews`
+(`mini-widget-normal-{en-dark,ko-light}-150.png`).
+
 On **2026-12-07**, the 18 `overview-{dark,light}.png`,
 `accounts-overview-{en,ko}-{dark,light}.png`, `claude-live-{en,ko}-{dark,light}.png`,
 `claude-waiting-{en,ko}-{dark,light}.png` and `claude-overview-{en,ko}-{dark,light}.png`

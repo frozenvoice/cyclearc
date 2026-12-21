@@ -318,7 +318,11 @@ Usage comes from the Desktop live profile/usage check when available, then the o
 | Right-click the widget | Open its menu, including Close widget |
 | Right-click the tray icon → Show widget | Enable and reopen the widget at its saved position and size; it stays hidden when no account is displayable |
 | Right-click the tray icon → Accounts | Switch the account shown in the popup, tray and widget, or open Manage accounts |
-| Right-click the tray icon → Widget | Show or close the widget and toggle click-through or always on top, including while a click-through widget cannot be right-clicked |
+| Right-click the tray icon → Widget | Show or close the widget and toggle click-through, always on top or the mini widget, including while a click-through widget cannot be right-clicked |
+| Settings → Widget → Mini widget | Shrink the widget to one slim pill: what is left and the time to reset for the selected account, a dot for each of the others. Also in the widget's and the tray's right-click menus |
+| Dots in the mini widget | Color and size follow that account's most urgent limit; a hollow red dot is used up and a hollow gray dot could not be checked. A small dot on the ring means another limit is more urgent than the one shown |
+| Click in the mini widget | A dot switches to that account; the account with numbers opens or closes the detail popup |
+| Hover over the mini widget | Zoom, refresh and full-widget buttons appear on its left, or on its right when the left has no room. With the keyboard, Tab continues from the last account to these buttons |
 | `F5` or `Ctrl` + `R` in the popup or widget | Refresh all accounts, the same as the refresh button |
 | `Ctrl` + mouse wheel over the popup or widget | Enlarge or reduce that window one step per notch |
 | `Ctrl` + `Alt` + `U` (optional) | Open or hide the popup from any application. Turn it on in **Settings → General**; if another program owns the keys, CycleArc says so |
@@ -355,6 +359,7 @@ Display period & tray guide**.
 <p><img src="images/settings.png" alt="English settings with visual theme choices, grouped preferences and the current running version" width="780"></p>
 <p><img src="images/widget.png" alt="Compact desktop widget comparing three sample accounts side by side" width="740"></p>
 <p><img src="images/compact-widget-en-dark.png" alt="Dark widget with Compact accounts on: three synthetic Codex accounts showing only names and rings labeled Weekly" width="474"></p>
+<p><img src="images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two synthetic accounts as dots" width="285"></p>
 <p><img src="images/tray-menu-en-dark.png" alt="Dark tray menu with Open, Show widget, Refresh all, Accounts and Widget submenus, Settings and Exit" width="265"></p>
 
 </details>

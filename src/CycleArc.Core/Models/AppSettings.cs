@@ -62,6 +62,8 @@ public sealed class AppSettings
     public bool WidgetClickThrough { get; set; }
     // Compact modules show each account's name and ring only; details stay in the popup.
     public bool WidgetCompact { get; set; }
+    // One slim pill: the selected account in full, every other account as a dot.
+    public bool WidgetMini { get; set; }
     public bool SnapWindowsToScreenEdges { get; set; } = true;
     // Opt-in: Ctrl + Alt + U opens the detail popup from any application.
     public bool GlobalHotkeyEnabled { get; set; }

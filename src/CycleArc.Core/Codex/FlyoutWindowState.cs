@@ -37,4 +37,11 @@ public static class FlyoutWindowState
             ? FlyoutToggleAction.Hide
             : FlyoutToggleAction.BringToFront;
     }
+
+    /// <summary>
+    /// The mini widget sits beside the popup, so its click closes a popup in plain view however
+    /// long ago that was last active, and only raises one another window covers.
+    /// </summary>
+    public static FlyoutToggleAction ToggleFromWidget(bool visible, bool covered) =>
+        !visible ? FlyoutToggleAction.Show : covered ? FlyoutToggleAction.BringToFront : FlyoutToggleAction.Hide;
 }

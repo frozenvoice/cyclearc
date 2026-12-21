@@ -129,6 +129,16 @@ internal static class TrayWidgetChecks
                     Require(refreshButton.IsEnabled && !manager.Refresh.IsRefreshing,
                         "The widget stayed busy after its shared refresh completed.");
                 }
+                // Mini from saved settings, and the way back through its own tools.
+                settings.WidgetMini = true;
+                Call("ApplyWidget");
+                Pump();
+                Require(widget.IsMini && ReferenceEquals(Controller()!.CurrentWindow, widget) && new WindowInteropHelper(widget).Handle == hwnd
+                    && widget.MiniView.Segments[1].Model!.IsExpanded, "Mini did not apply to the open widget.");
+                widget.MiniTray!.FullButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Pump();
+                Require(!widget.IsMini && !settings.WidgetMini && !settingsStore.Load().WidgetMini && widget.Modules.All(module => module.IsVisible),
+                    "The mini widget's full-widget button did not switch back and save.");
                 // The production close button disables and persists, while keeping its HWND reusable.
                 ((System.Windows.Controls.Button)widget.FindName("WidgetCloseButton"))
                     .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -213,7 +223,7 @@ internal static class TrayWidgetChecks
                 using var tray = new TrayController();
                 var selected = new List<string>();
                 var manage = 0;
-                bool? clickThrough = null, topmost = null;
+                bool? clickThrough = null, topmost = null, mini = null;
                 var shows = 0; var closes = 0;
                 tray.AccountsProvider = () => [new("a", "Personal · Codex", true), new("b", "Work · Claude", false)];
                 var widgetState = new TrayWidgetState(true, true, false);
@@ -222,6 +232,7 @@ internal static class TrayWidgetChecks
                 tray.ManageAccountsRequested += () => manage++;
                 tray.WidgetClickThroughToggled += value => clickThrough = value;
                 tray.WidgetTopmostToggled += value => topmost = value;
+                tray.WidgetMiniToggled += value => mini = value;
                 tray.ShowWidgetRequested += () => shows++;
                 tray.CloseWidgetRequested += () => closes++;
                 tray.RebuildMenu(startWithWindows: false);
@@ -242,7 +253,13 @@ internal static class TrayWidgetChecks
                 Require(options[0].Text == UiText.T("Close widget", "위젯 닫기") && options[1].Checked && !options[2].Checked,
                     "The widget submenu does not reflect an open click-through widget.");
                 options[0].PerformClick(); options[1].PerformClick(); options[2].PerformClick();
-                Require(closes == 1 && clickThrough == false && topmost == true, "Widget options did not request the opposite state.");
+                options[4].PerformClick();
+                Require(closes == 1 && clickThrough == false && topmost == true && mini == true && !options[4].Checked,
+                    "Widget options did not request the opposite state.");
+                widgetState = widgetState with { Mini = true };
+                var widgetMenu = (Forms.ContextMenuStrip)typeof(TrayController).GetField("_widgetMenu", PrivateInstance)!.GetValue(tray)!;
+                widgetMenu.Items["WidgetMini"]!.PerformClick();
+                Require(mini == false, "The widget's own menu did not turn mini off.");
                 widgetState = new TrayWidgetState(false, false, true);
                 tray.FillWidget(widget);
                 options = widget.DropDownItems.OfType<Forms.ToolStripMenuItem>().ToArray();

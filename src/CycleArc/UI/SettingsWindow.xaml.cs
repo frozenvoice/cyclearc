@@ -111,6 +111,11 @@ public partial class SettingsWindow : Window
         WidgetClickThroughBox.IsChecked = settings.WidgetClickThrough;
         WidgetClickThroughBox.ToolTip = UiText.T("Mouse clicks pass to the window behind the widget.", "마우스 클릭이 위젯 뒤의 창에 전달됩니다.");
         WidgetClickThroughHint.Text = (string)WidgetClickThroughBox.ToolTip;
+        WidgetMiniLabel.Text = UiText.T("Mini widget", "미니 위젯");
+        WidgetMiniHint.Text = UiText.T("One slim pill: numbers for the selected account, a dot for each of the others.",
+            "선택한 계정은 숫자로, 나머지 계정은 점으로 보여 주는 얇은 위젯입니다.");
+        WidgetMiniBox.IsChecked = settings.WidgetMini;
+        SetName(WidgetMiniBox, WidgetMiniLabel.Text);
         WidgetCompactLabel.Text = UiText.T("Compact accounts", "간단히 표시");
         WidgetCompactHint.Text = UiText.T("Show each account's name and ring only. Period details stay in the popup.",
             "계정별 이름과 링만 표시합니다. 기간별 세부 정보는 팝업에서 확인하세요.");
@@ -203,6 +208,7 @@ public partial class SettingsWindow : Window
         || Math.Abs(WidgetOpacityBox.Value - Math.Clamp(_settings.WidgetOpacity, WidgetOpacityBox.Minimum, 1)) > 0.001
         || (WidgetTopBox.IsChecked == true) != _settings.WidgetAlwaysOnTop
         || (WidgetClickThroughBox.IsChecked == true) != _settings.WidgetClickThrough
+        || (WidgetMiniBox.IsChecked == true) != _settings.WidgetMini
         || (WidgetCompactBox.IsChecked == true) != _settings.WidgetCompact
         || (EdgeSnapBox.IsChecked == true) != _settings.SnapWindowsToScreenEdges
         || (HotkeyBox.IsChecked == true) != _settings.GlobalHotkeyEnabled
@@ -265,6 +271,7 @@ public partial class SettingsWindow : Window
         _settings.WidgetOpacity = WidgetOpacityBox.Value;
         _settings.WidgetAlwaysOnTop = WidgetTopBox.IsChecked == true;
         _settings.WidgetClickThrough = WidgetClickThroughBox.IsChecked == true;
+        _settings.WidgetMini = WidgetMiniBox.IsChecked == true;
         _settings.WidgetCompact = WidgetCompactBox.IsChecked == true;
         _settings.SnapWindowsToScreenEdges = EdgeSnapBox.IsChecked == true;
         _settings.GlobalHotkeyEnabled = HotkeyBox.IsChecked == true;

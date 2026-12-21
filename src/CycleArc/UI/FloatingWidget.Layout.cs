@@ -65,7 +65,7 @@ public partial class FloatingWidget
         {
             var areas = _workAreas ?? DesktopWorkAreas.For(this);
             var target = fixedTarget ?? CurrentWorkArea(areas);
-            LastLayout = ArrangeModules(_modules.Count, target);
+            LastLayout = IsMini ? null : ArrangeModules(_modules.Count, target);
             ApplyArrangedLayout();
             if (detectDroppedSnap && droppedPosition is { } dropped)
             {
@@ -141,6 +141,7 @@ public partial class FloatingWidget
     /// </summary>
     private (double Width, double Height) ArrangedSize()
     {
+        if (IsMini) return MiniSize();
         var content = Content as FrameworkElement;
         var scale = ZoomScale;
         var width = (LastLayout?.Width ?? 0) * scale;
