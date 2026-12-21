@@ -5,6 +5,10 @@
 - CycleArc 0.14.0 release preparation (2026-12-22 Asia/Seoul): the full local gate
   `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 100% host DPI.
   The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
+  - Hosted run 50900563337 failed at `ui-reuse`: the check required a turning activity icon, but the
+    failure matches Windows animation effects being off, where the widget deliberately does not turn.
+    With `CYCLEARC_UISMOKE_NO_ANIMATION=1` the old check failed locally with the same message; the
+    corrected one passes with the effects on and off, and the argument-free UiSmoke completes with them off.
 - Mini widget dot preview (2026-12-22 Asia/Seoul), development source:
   - Change: resting the pointer on a dot for 0.3 s shows that account's limits and reset times above the
     pill (below it at the top of the screen). It replaces the dot's text tooltip. Every limit is listed

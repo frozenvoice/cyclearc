@@ -1,4 +1,7 @@
+using System.Collections;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Windows;
 using CycleArc.Codex;
 using Forms = System.Windows.Forms;
 
@@ -8,6 +11,8 @@ namespace CycleArc.UiSmoke;
 /// Where checks put their windows: the monitor to the right of the main one, so a run does not
 /// cover the desktop somebody is working on. Without such a monitor it is the main one.
 /// CYCLEARC_UISMOKE_ALL_MONITORS=1 makes the per-monitor checks visit every monitor.
+/// CYCLEARC_UISMOKE_NO_ANIMATION=1 runs as if Windows' "Animation effects" were off, as they are
+/// on hosted runners, without touching the setting of the person at this PC.
 /// </summary>
 internal static class TestDesktop
 {
@@ -41,6 +46,20 @@ internal static class TestDesktop
     public static void AdoptUnplacedWindows()
     {
         if (!Screen.Primary) SetWindowsHookEx(5, Hook, IntPtr.Zero, GetCurrentThreadId());
+    }
+
+    public static void ApplyAnimationSetting()
+    {
+        if (Environment.GetEnvironmentVariable("CYCLEARC_UISMOKE_NO_ANIMATION") != "1") return;
+        // Only this process' cached copy of the setting is replaced.
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        _ = SystemParameters.ClientAreaAnimation;
+        var type = typeof(SystemParameters);
+        type.GetField("_clientAreaAnimation", flags)!.SetValue(null, false);
+        var slot = (int)Enum.Parse(type.GetNestedType("CacheSlot", BindingFlags.NonPublic)!, "ClientAreaAnimation");
+        ((BitArray)type.GetField("_cacheValid", flags)!.GetValue(null)!)[slot] = true;
+        if (SystemParameters.ClientAreaAnimation) throw new InvalidOperationException("Animation effects could not be turned off for this run.");
+        Console.WriteLine("[ui-smoke] Animation effects are off for this run.");
     }
 
     private static Forms.Screen Choose()
