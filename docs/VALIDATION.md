@@ -2,6 +2,9 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.14.0 release preparation (2026-12-22 Asia/Seoul): the full local gate
+  `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 100% host DPI.
+  The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
 - Mini widget dot preview (2026-12-22 Asia/Seoul), development source:
   - Change: resting the pointer on a dot for 0.3 s shows that account's limits and reset times above the
     pill (below it at the top of the screen). It replaces the dot's text tooltip. Every limit is listed
