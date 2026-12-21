@@ -36,7 +36,7 @@ The **Codex**, **Claude** or **Cursor** label on account cards, selected details
 
 [Download for Windows](https://github.com/frozenvoice/cyclearc/releases/latest) · [Multi-account examples](#accounts) · [한국어](README.ko.md) · [Quick start](../README.md) · [Report an issue](https://github.com/frozenvoice/cyclearc/issues)
 
-Previews use synthetic accounts. The overview and account detail previews show **0.13.1**.
+Previews use synthetic accounts. The overview and account detail previews show **0.14.0**.
 The [image guide](images/README.md) records the source versions for other previews and historical comparisons.
 
 <table>
@@ -94,7 +94,7 @@ Production views with synthetic usage values; these images do not show a real ac
 
 ## Get started
 
-These .NET 10 requirements describe the 0.13.2 source build. The latest-release link serves the published version; check its release notes for the bundled runtime.
+These .NET 10 requirements describe the 0.14.0 source build. The latest-release link serves the published version; check its release notes for the bundled runtime.
 
 **Requirements:** Windows x64 on a supported Windows 11 release or Windows 10 Enterprise LTSC 1809 or Enterprise/IoT Enterprise LTSC 21H2 edition. The Windows API minimum remains 1809; ordinary Windows 10 editions are outside .NET 10 vendor support. See [OS compatibility](DOTNET10-MIGRATION.md#operating-systems). Codex monitoring requires the installed Codex CLI and network access; discover an existing CLI login or sign in to another account through CycleArc. Claude monitoring requires the official Claude CLI for connection verification, Windows PowerShell, a signed-in Claude Desktop account for live checks, and a signed-in Claude Pro or Max account. StatusLine and Desktop subscription history remain fallbacks.
 
@@ -361,6 +361,7 @@ Display period & tray guide**.
 <p><img src="images/widget.png" alt="Compact desktop widget comparing three sample accounts side by side" width="740"></p>
 <p><img src="images/compact-widget-en-dark.png" alt="Dark widget with Compact accounts on: three synthetic Codex accounts showing only names and rings labeled Weekly" width="474"></p>
 <p><img src="images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two synthetic accounts as dots" width="285"></p>
+<p><img src="images/mini-widget-preview-en-dark.png" alt="Dark mini widget with a preview above its orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></p>
 <p><img src="images/tray-menu-en-dark.png" alt="Dark tray menu with Open, Show widget, Refresh all, Accounts and Widget submenus, Settings and Exit" width="265"></p>
 
 </details>

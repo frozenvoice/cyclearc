@@ -9,6 +9,36 @@ A native Windows tray app for checking each account's usage, credit balance, ext
 
 [Download for Windows](https://github.com/frozenvoice/cyclearc/releases/latest) · [한국어](docs/README.ko.md) · [Detailed user guide](docs/README.en.md) · [Report an issue](https://github.com/frozenvoice/cyclearc/issues)
 
+## At a glance
+
+<table>
+  <tr>
+    <td width="42%" rowspan="3"><img src="docs/images/overview-dark.png" alt="Dark detail popup: 72% of a weekly limit left, its reset time, the current pace and reset credits" width="360"></td>
+    <td><strong>Desktop widget</strong><br>Every account side by side.<br><br><img src="docs/images/widget.png" alt="Dark desktop widget comparing three synthetic accounts, each with a ring, its limits and reset countdowns" width="500"></td>
+  </tr>
+  <tr>
+    <td><strong>Mini widget</strong><br>One slim pill: the selected account, and a dot for each of the others.<br><br><img src="docs/images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two other accounts as dots" width="285"></td>
+  </tr>
+  <tr>
+    <td><strong>A look without switching</strong><br>Rest the pointer on a dot to see that account's limits.<br><br><img src="docs/images/mini-widget-preview-en-dark.png" alt="Mini widget with a preview above the orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></td>
+  </tr>
+</table>
+
+*Production views with synthetic accounts.*
+
+### Mini widget
+
+Switch with the inward-arrows button in the widget's header, **Settings → Widget → Mini widget**, or the widget's or tray icon's right-click menu.
+
+| Do this | To |
+| --- | --- |
+| Read a dot's color | See how urgent that account's tightest limit is |
+| Rest the pointer on a dot | Preview its limits and reset times without switching |
+| Click a dot | Switch CycleArc to that account |
+| Click the open account | Show or hide its detail popup |
+| Point at the pill | Bring up zoom, refresh and full-widget buttons beside it |
+| Drag the pill | Move it; it attaches to screen edges like the full widget |
+
 ## Get started
 
 **Windows x64:** use a supported Windows 11 release or Windows 10 Enterprise LTSC 1809 or Enterprise/IoT Enterprise LTSC 21H2 edition. The Windows API minimum remains 1809; ordinary Windows 10 editions are outside .NET 10 vendor support. See [OS compatibility](docs/DOTNET10-MIGRATION.md#operating-systems). Both distributions bundle the .NET 10 runtime; no separate .NET installation is needed.
@@ -48,7 +78,6 @@ Release artifacts are unsigned unless an approved code-signing pipeline is confi
 
 ## User guide and implementation
 
-<a id="at-a-glance"></a>
 <a id="accounts"></a>
 <a id="claude-code-connection"></a>
 <a id="cursor-connection"></a>
@@ -58,7 +87,7 @@ Release artifacts are unsigned unless an approved code-signing pipeline is confi
 <a id="privacy"></a>
 <a id="upgrading-from-earlier-releases"></a>
 
-The [detailed user guide](docs/README.en.md) includes account examples, production-view previews, controls and earlier-release guidance. Current popup, widget and settings previews use the 0.10.0 development source and synthetic accounts. The development popup header uses a green dot for confirmed current usage, a warning icon for accounts needing attention and a neutral icon for pending or local receipts. Hover for the full status; the refresh button spins during a check. Header actions are grouped as zoom, refresh/settings and pin/close. The pin button toggles keeping the popup above other windows; an upright filled pin with selected chrome means pinned, and an angled outline means unpinned. Tab to it and press Space or Enter to toggle. The rightmost **×** hides the popup while CycleArc keeps running, including when pinned. The account dropdown selects the account displayed in CycleArc. The account cards below retain their errors and connection-recovery notices; selection changes the CycleArc display only.
+The [detailed user guide](docs/README.en.md) includes account examples, production-view previews, controls and earlier-release guidance. Previews use synthetic accounts; the [image guide](docs/images/README.md) records their source versions. The popup header uses a green dot for confirmed current usage, a warning icon for accounts needing attention and a neutral icon for pending or local receipts. Hover for the full status; the refresh button spins during a check. Header actions are grouped as zoom, refresh/settings and pin/close. The pin button toggles keeping the popup above other windows; an upright filled pin with selected chrome means pinned, and an angled outline means unpinned. Tab to it and press Space or Enter to toggle. The rightmost **×** hides the popup while CycleArc keeps running, including when pinned. The account dropdown selects the account displayed in CycleArc. The account cards below retain their errors and connection-recovery notices; selection changes the CycleArc display only.
 
 The popup and widget keep separate saved zoom levels. A small percentage between each header's magnifying-glass −/+ buttons shows the current size relative to the original 100%, and updates with buttons or shortcuts. Localized tooltips and accessible names match `Ctrl + +` / `Ctrl + -` (80–150%); `Ctrl + 0` restores 100%. The popup briefly identifies the actual display period and any fallback. Full shared-period behavior is explained once in **Settings → General → Display period & tray guide**. Healthy, unprovided credit details use a small folded row; zero, unknown, old data, failures and reconnection requirements remain distinct.
 
@@ -74,7 +103,7 @@ Expand **Observed trends** in an account's detail popup for 24-hour, 7-day and 3
 
 Usage percentages in **Observed trends** use a fixed 0–100% scale; point at the chart for the nearest measurement, or choose **Export CSV…** to save the range for a spreadsheet without account identity.
 
-Right-click the tray icon for **Accounts** (switch the displayed account, Manage accounts) and **Widget** (show/close, click-through, always on top). `F5` or `Ctrl` + `R` refreshes and `Ctrl` + mouse wheel zooms the popup or widget; an optional `Ctrl` + `Alt` + `U` shortcut in **Settings → General** opens the popup from any app. A tray click brings a covered popup forward instead of hiding it unseen. When another account of the same service has clearly more room, the popup offers **Most room now**. **Settings → Widget → Compact accounts** shows only names and rings, and **Mini widget** shrinks the widget to one slim pill. Usage alerts take a chosen near-limit threshold and can announce once when a used-up limit is **available again**. Closing Settings with unsaved changes asks first, and removing an account asks for confirmation.
+Right-click the tray icon for **Accounts** (switch the displayed account, Manage accounts) and **Widget** (show/close, click-through, always on top). `F5` or `Ctrl` + `R` refreshes and `Ctrl` + mouse wheel zooms the popup or widget; an optional `Ctrl` + `Alt` + `U` shortcut in **Settings → General** opens the popup from any app. A tray click brings a covered popup forward instead of hiding it unseen. When another account of the same service has clearly more room, the popup offers **Most room now**. **Settings → Widget → Compact accounts** shows only names and rings, and [**Mini widget**](#mini-widget) shrinks the widget to one slim pill. Usage alerts take a chosen near-limit threshold and can announce once when a used-up limit is **available again**. Closing Settings with unsaved changes asks first, and removing an account asks for confirmation.
 
 Recreating the widget after a display change, desktop recovery or position reset keeps an active refresh marked as busy until the shared refresh finishes.
 
@@ -84,7 +113,7 @@ CycleArc makes no model requests to measure usage and collects no prompts, conve
 
 ## Build from source
 
-These requirements describe the 0.13.2 source build. Release downloads (installer and portable ZIP) bundle the .NET 10 runtime; their release notes identify it.
+These requirements describe the 0.14.0 source build. Release downloads (installer and portable ZIP) bundle the .NET 10 runtime; their release notes identify it.
 
 Use Windows, PowerShell 7 and the .NET 10 SDK selected by [`global.json`](global.json). Building the Native AOT Setup window also requires Visual Studio 2022 / Build Tools with **Desktop development with C++**, MSVC x64/x86 tools and a Windows SDK.
 
