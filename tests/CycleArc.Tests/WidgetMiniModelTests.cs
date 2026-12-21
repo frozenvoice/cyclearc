@@ -99,6 +99,17 @@ public class WidgetMiniModelTests
     }
 
     [Fact]
+    public void ThePreviewListsTheLimitThatColorsTheDot_AndAFailedCheckHasNoUrgency()
+    {
+        var model = Mini(41, 88);
+        Assert.Equal(["Left 59%", "Left 12%"], model.Limits.Select(limit => limit.RemainingText));
+        Assert.Equal(model.DotBrushKey, model.Limits[1].BrushKey);
+        Assert.NotEqual(model.DotBrushKey, model.Limits[0].BrushKey);
+        Assert.All(Mini(41, 88, status: CodexQuotaStatus.Stale).Limits, limit => Assert.Equal("MutedBrush", limit.BrushKey));
+        Assert.DoesNotContain(Mini(41, 20, detail: "claude-identity-mismatch").Limits, limit => limit.RemainingText.Contains("59%"));
+    }
+
+    [Fact]
     public void OnlyACollapsedAccountThatGotWorseIsNews()
     {
         var normal = Mini(10, 10);

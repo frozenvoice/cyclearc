@@ -115,6 +115,7 @@ public sealed class WidgetMiniSegment : Border
     };
     private readonly MiniTextRow _text;
     private readonly int _index;
+    private readonly WidgetMiniPreview _preview;
     private AnimationClock? _spinClock, _breatheClock;
     private bool _refreshing, _done, _spacePressed;
 
@@ -129,6 +130,7 @@ public sealed class WidgetMiniSegment : Border
     internal FrameworkElement Warning => _warning;
     internal FrameworkElement TextArea => _text;
     internal bool IsPinging { get; private set; }
+    internal WidgetMiniPreview Preview => _preview;
 
     public WidgetMiniSegment(int index)
     {
@@ -168,8 +170,15 @@ public sealed class WidgetMiniSegment : Border
         body.Children.Add(_text);
         Child = body;
 
+        _preview = new WidgetMiniPreview(this);
+        ToolTipService.SetInitialShowDelay(this, WidgetMiniPreview.OpenDelay);
+
         Loaded += (_, _) => UpdateActivity();
-        IsVisibleChanged += (_, _) => UpdateActivity();
+        IsVisibleChanged += (_, _) =>
+        {
+            UpdateActivity();
+            if (!IsVisible) _preview.Close();
+        };
         Unloaded += (_, _) => UpdateActivity();
     }
 
@@ -195,7 +204,10 @@ public sealed class WidgetMiniSegment : Border
         WidgetMotion.Move(_mark, WidgetMiniMark.OpenProperty, model.IsExpanded ? 1 : 0, SwitchTime, animate);
         WidgetMotion.Move(_text, OpacityProperty, model.IsExpanded ? 1 : 0, FadeTime, animate);
 
-        ToolTip = model.Tooltip;
+        // A dot has no numbers of its own to read, so it previews them; the open account explains itself in words.
+        if (model.IsExpanded) _preview.Close();
+        else _preview.Bind(model);
+        ToolTip = model.IsExpanded ? model.Tooltip : _preview.Tip;
         AutomationProperties.SetName(this, model.AccessibleName);
         AutomationProperties.SetHelpText(this, model.IsExpanded
             ? UiText.T("Press Enter or Space to open or close account details.", "Enter 또는 Space를 눌러 계정 상세를 열거나 닫습니다.")
