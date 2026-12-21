@@ -9,6 +9,10 @@
     failure matches Windows animation effects being off, where the widget deliberately does not turn.
     With `CYCLEARC_UISMOKE_NO_ANIMATION=1` the old check failed locally with the same message; the
     corrected one passes with the effects on and off, and the argument-free UiSmoke completes with them off.
+  - Hosted run 50913032104 passed `ui-reuse` and failed at `widget-motion`: with the pointer resting on
+    the test widget, its hover color broke a color comparison. Reproduced locally by placing the pointer
+    there; those test windows now ignore it. The argument-free UiSmoke and `--widget-recovery-foreground`
+    pass with the effects off and the pointer held at that spot. No product code changed for either failure.
 - Mini widget dot preview (2026-12-22 Asia/Seoul), development source:
   - Change: resting the pointer on a dot for 0.3 s shows that account's limits and reset times above the
     pill (below it at the top of the screen). It replaces the dot's text tooltip. Every limit is listed

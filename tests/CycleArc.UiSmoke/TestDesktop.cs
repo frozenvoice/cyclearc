@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using CycleArc.Codex;
 using Forms = System.Windows.Forms;
 
@@ -24,6 +25,8 @@ internal static class TestDesktop
     public static readonly double X;
     public static readonly double Y;
 
+    private const int ExtendedStyleIndex = -20;
+    private const int TransparentToInput = 0x20;
     private const int UseDefault = unchecked((int)0x80000000);
     private static readonly HookProc Hook = OnCreate;
 
@@ -46,6 +49,23 @@ internal static class TestDesktop
     public static void AdoptUnplacedWindows()
     {
         if (!Screen.Primary) SetWindowsHookEx(5, Hook, IntPtr.Zero, GetCurrentThreadId());
+    }
+
+    /// <summary>
+    /// The real pointer may be resting where a check opens its window, and would hover it. Checks
+    /// that use the pointer do so in their own native modes.
+    /// </summary>
+    public static void IgnorePointer(Window window)
+    {
+        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).EnsureHandle())!;
+        // The widget sets its own styles again whenever options are applied, so keep the bit through those.
+        source.AddHook((IntPtr _, int message, IntPtr kind, IntPtr data, ref bool _) =>
+        {
+            if (message == 0x007C && kind.ToInt64() == ExtendedStyleIndex) // WM_STYLECHANGING: old style, new style
+                Marshal.WriteInt32(data, 4, Marshal.ReadInt32(data, 4) | TransparentToInput);
+            return IntPtr.Zero;
+        });
+        SetWindowLong(source.Handle, ExtendedStyleIndex, GetWindowLong(source.Handle, ExtendedStyleIndex) | TransparentToInput);
     }
 
     public static void ApplyAnimationSetting()
@@ -99,4 +119,6 @@ internal static class TestDesktop
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int kind, HookProc hook, IntPtr module, uint thread);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr window, IntPtr data);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr window, int index, int value);
 }

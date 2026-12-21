@@ -82,7 +82,8 @@ internal static class WidgetMotionChecks
             if (WidgetMotion.Animates)
                 Check(sawRing && sawBar && sawSurface, $"{suffix}: a change jumped (ring {sawRing}, bar {sawBar}, surface {sawSurface}).");
             Check(widget.Modules[2].Background == widget.FindResource("WidgetModuleSelectedBrush")
-                && widget.Modules[0].Background == Brushes.Transparent, "The selection did not settle on the shared theme colours.");
+                && widget.Modules[0].Background == Brushes.Transparent, "The selection did not settle on the shared theme colours: "
+                + string.Join(", ", widget.Modules.Select(module => $"{module.Background} (pointer {module.IsMouseOver}, selected {module.IsSelected})")) + ".");
             fresh = Full(after, "c", compact);
             Check(Pixels((FrameworkElement)widget.Content).SequenceEqual(Pixels((FrameworkElement)fresh.Content)),
                 $"{suffix} compact={compact}: the settled widget is not what a new one shows.");
