@@ -681,6 +681,7 @@ internal static class WidgetMiniChecks
         widget.SetZoom(zoom, notify: false);
         widget.BindAccounts(accounts, selected, UsagePeriodPreference.FiveHour, Desk, Now);
         widget.Apply(settings);
+        TestDesktop.IgnorePointer(widget);
         widget.Show();
         Pump();
         return widget;
