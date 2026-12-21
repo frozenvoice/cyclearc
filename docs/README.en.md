@@ -312,7 +312,7 @@ Usage comes from the Desktop live profile/usage check when available, then the o
 | Drag the widget | Move it and save its position; a finished drag never opens the popup |
 | Click a widget account | Select that account everywhere and open the usage popup |
 | Click the widget header or empty area | Give the widget the keyboard, without opening the popup |
-| Widget header buttons | Resize the widget, refresh, open Settings, or hide it without exiting CycleArc; tooltips and accessible names identify each action. They are dimmed until the pointer or the keyboard reaches the widget |
+| Widget header buttons | Resize the widget, refresh, switch to the mini widget, open Settings, or hide it without exiting CycleArc; tooltips and accessible names identify each action. They are dimmed until the pointer or the keyboard reaches the widget. With a single account the product name, and in the compact view also the zoom buttons, make room for the others |
 | Movement in the widget | The refresh icon turns while accounts are checked and shows a check mark when all of them succeeded; rings and bars move to a new value; a ring spreads three times when that account's most urgent limit gets worse. Turning off Windows animation effects turns all of this off |
 | Tab in the widget | Move through the header controls, then the account modules in account order, with a visible focus indicator |
 | Enter or Space on a focused widget account module | Select that account and open its existing detail popup, just like a mouse click |
@@ -320,7 +320,7 @@ Usage comes from the Desktop live profile/usage check when available, then the o
 | Right-click the tray icon → Show widget | Enable and reopen the widget at its saved position and size; it stays hidden when no account is displayable |
 | Right-click the tray icon → Accounts | Switch the account shown in the popup, tray and widget, or open Manage accounts |
 | Right-click the tray icon → Widget | Show or close the widget and toggle click-through, always on top or the mini widget, including while a click-through widget cannot be right-clicked |
-| Settings → Widget → Mini widget | Shrink the widget to one slim pill: what is left and the time to reset for the selected account, a dot for each of the others. Also in the widget's and the tray's right-click menus |
+| Settings → Widget → Mini widget | Shrink the widget to one slim pill: what is left and the time to reset for the selected account, a dot for each of the others. Also a button in the widget's header, and in the widget's and the tray's right-click menus. The two layouts fade into each other unless Windows animation effects are off |
 | Dots in the mini widget | Color and size follow that account's most urgent limit; a hollow red dot is used up and a hollow gray dot could not be checked. A small dot on the ring means another limit is more urgent than the one shown |
 | Click in the mini widget | A dot switches to that account; the account with numbers opens or closes the detail popup |
 | Hover over the mini widget | Zoom, refresh and full-widget buttons appear on its left, or on its right when the left has no room. With the keyboard, Tab continues from the last account to these buttons |

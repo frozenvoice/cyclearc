@@ -26,9 +26,9 @@ internal static class WidgetLayoutChecks
 {
     private static readonly DateTimeOffset Now = new(2026, 3, 4, 9, 30, 0, TimeSpan.Zero);
     private static readonly IReadOnlyList<ScreenRect> Wide = WidgetFixture.Desktop;
-    private static readonly IReadOnlyList<ScreenRect> Narrow = [new ScreenRect(0, 0, 760, 1040)];
+    private static readonly IReadOnlyList<ScreenRect> Narrow = [TestDesktop.Area(0, 0, 760, 1040)];
     private static readonly IReadOnlyList<ScreenRect> Dual =
-        [new ScreenRect(0, 0, 1920, 1040), new ScreenRect(-760, 0, 760, 1040)];
+        [TestDesktop.Area(0, 0, 1920, 1040), TestDesktop.Area(-760, 0, 760, 1040)];
 
     public static void Run(string? directory = null)
     {
@@ -184,7 +184,7 @@ internal static class WidgetLayoutChecks
             }).ToArray();
             Check(heights[0] + 8 < heights.Max(),
                 $"{suffix}: the first mixed-height module is not shorter than a later one.");
-            var probe = new ScreenRect(0, 0, 760, 1040);
+            var probe = TestDesktop.Area(0, 0, 760, 1040);
             var byFirst = WidgetGridLayout.For(accounts.Length, headerHeight, heights[0], probe);
             var byAll = WidgetGridLayout.For(accounts.Length, headerHeight, heights, probe);
             Check(heights.Take(byAll.Columns).Max() + 8 < heights.Skip(byAll.Columns).Max(),
@@ -196,7 +196,7 @@ internal static class WidgetLayoutChecks
             Check(allTotal > firstTotal + 4,
                 $"{suffix}: later rows are not taller than a first-module estimate.");
             var shortHeight = (int)Math.Round((firstTotal + allTotal) / 2 + (2 * WidgetGridLayout.EdgeMargin));
-            IReadOnlyList<ScreenRect> shortArea = [new ScreenRect(0, 0, 760, shortHeight)];
+            IReadOnlyList<ScreenRect> shortArea = [TestDesktop.Area(0, 0, 760, shortHeight)];
             var expected = WidgetGridLayout.For(accounts.Length, headerHeight, heights, shortArea[0],
                 SystemParameters.VerticalScrollBarWidth);
             var firstOnShort = WidgetGridLayout.For(accounts.Length, headerHeight, heights[0], shortArea[0]);
@@ -308,13 +308,13 @@ internal static class WidgetLayoutChecks
             }
             VisualTreeHelper.SetRootDpi(content, new DpiScale(1, 1));
 
-            widget.Left = -700;
-            widget.Top = 40;
+            widget.Left = TestDesktop.X - 700;
+            widget.Top = TestDesktop.Y + 40;
             widget.Relayout(Dual);
             Layout(widget);
             Check(widget.LastLayout!.Columns == 3 && widget.LastLayout.Rows == 2,
                 $"{suffix}: origin on the narrow monitor did not wrap.");
-            widget.Left = 40;
+            widget.Left = TestDesktop.X + 40;
             widget.Relayout();
             Layout(widget);
             Check(widget.LastLayout!.Columns == 5 && widget.LastLayout.Rows == 1,
@@ -341,7 +341,7 @@ internal static class WidgetLayoutChecks
             Height = 80,
             ShowInTaskbar = false,
             ShowActivated = true,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen
+            Left = TestDesktop.X + 900, Top = TestDesktop.Y + 500
         };
         var persisted = new List<(double Left, double Top)>();
         var widget = new FloatingWidget { ShowActivated = false };
@@ -375,8 +375,8 @@ internal static class WidgetLayoutChecks
 
             var foreground = GetForegroundWindow();
             var focusBefore = FocusProbe("before move");
-            widget.Left = -400;
-            widget.Top = 40;
+            widget.Left = TestDesktop.X - 400;
+            widget.Top = TestDesktop.Y + 40;
             FocusProbe("after move");
             var beforeSecondary = (widget.Left, widget.Top);
             persisted.Clear();
@@ -407,8 +407,8 @@ internal static class WidgetLayoutChecks
             Check(widget.LastLayout!.Columns == 3 && widget.LastLayout.Rows == 2,
                 "A later account bind snapped the secondary widget back to five columns.");
 
-            widget.Left = 40;
-            widget.Top = 40;
+            widget.Left = TestDesktop.X + 40;
+            widget.Top = TestDesktop.Y + 40;
             var beforePrimary = (widget.Left, widget.Top);
             persisted.Clear();
             widget.Relayout();
@@ -429,7 +429,7 @@ internal static class WidgetLayoutChecks
             WidgetFixture.RenderWidget(widget, PathFor(directory, "widget-relayout-primary"));
 
             widget.Left = 9000;
-            widget.Top = 40;
+            widget.Top = TestDesktop.Y + 40;
             var beforeOffscreen = (widget.Left, widget.Top);
             persisted.Clear();
             widget.Relayout(Wide);
@@ -444,8 +444,8 @@ internal static class WidgetLayoutChecks
             CheckUnchangedAfterPump(persisted, widget, primary, "off-screen recovery");
             LogProbe(log, "after off-screen recovery", widget, primary, Wide, persisted);
 
-            widget.Left = -400;
-            widget.Top = 40;
+            widget.Left = TestDesktop.X - 400;
+            widget.Top = TestDesktop.Y + 40;
             widget.Relayout(Dual);
             Pump();
             persisted.Clear();
@@ -462,8 +462,8 @@ internal static class WidgetLayoutChecks
             foreach (var scale in new[] { 1.0, 1.5, 2.0 })
             {
                 VisualTreeHelper.SetRootDpi(widget, new DpiScale(scale, scale));
-                widget.Left = -400;
-                widget.Top = 40;
+                widget.Left = TestDesktop.X - 400;
+                widget.Top = TestDesktop.Y + 40;
                 persisted.Clear();
                 widget.Relayout(Dual);
                 Pump();
@@ -472,7 +472,7 @@ internal static class WidgetLayoutChecks
                 var scaled = DipSize(widget);
                 Check(Inside(widget.Left, widget.Top, scaled.Width, scaled.Height, secondary),
                     $"{scale:0.0}x wrapped widget left the secondary at {widget.Left},{widget.Top} {scaled.Width}x{scaled.Height}.");
-                CheckMoved(persisted, widget, secondary, mustMove: true, before: (-400, 40),
+                CheckMoved(persisted, widget, secondary, mustMove: true, before: (TestDesktop.X - 400, TestDesktop.Y + 40),
                     $"{scale:0.0}x secondary wrap");
             }
             VisualTreeHelper.SetRootDpi(widget, new DpiScale(1, 1));
@@ -512,13 +512,13 @@ internal static class WidgetLayoutChecks
             Height = 80,
             ShowInTaskbar = false,
             ShowActivated = false,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen
+            Left = TestDesktop.X + 900, Top = TestDesktop.Y + 500
         };
         var settings = new AppSettings
         {
             FloatingWidgetEnabled = true,
-            WidgetLeft = 40,
-            WidgetTop = 40,
+            WidgetLeft = TestDesktop.X + 40,
+            WidgetTop = TestDesktop.Y + 40,
             WidgetOpacity = 0.92,
             WidgetAlwaysOnTop = false
         };
@@ -1087,7 +1087,7 @@ internal static class WidgetLayoutChecks
         try
         {
             widget.BindAccounts(MixedHeights(), "mix-a", UsagePeriodPreference.Auto,
-                [new ScreenRect(0, 0, 760, 280)], Now);
+                [TestDesktop.Area(0, 0, 760, 280)], Now);
             widget.Show();
             Pump();
             Layout(widget);

@@ -23,14 +23,14 @@ internal static class WidgetRecoveryChecks
         // Own a stable active-window target. With only non-activating widget HWNDs, closing
         // one fixture can leave Windows choosing the next fixture as its active window.
         var focusWindow = new Window { Title = "CycleArc recovery test", Width = 220, Height = 80,
-            ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            ShowInTaskbar = false, ShowActivated = false, Left = TestDesktop.X + 900, Top = TestDesktop.Y + 500 };
         try
         {
             focusWindow.Show();
             CheckRefreshStateRecovery();
             foreach (var language in Enum.GetValues<UiLanguage>())
             foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
-            foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+            foreach (var screen in TestDesktop.Screens)
             {
                 FocusFixture(focusWindow);
                 UiText.SetLanguage(language);
@@ -41,12 +41,12 @@ internal static class WidgetRecoveryChecks
             }
         }
         finally { focusWindow.Close(); }
-        Console.WriteLine($"PASS: widget lifecycle recovery in both languages/dark/light on {System.Windows.Forms.Screen.AllScreens.Length} monitor(s); native activation/focus/foreground-event proof rejects transient widget activation; native hide/minimize/topmost, closed window, resume/display recreation, fractional saved coordinates through three off/on cycles with a locked settings backup, saved preferences, account availability and shutdown.");
+        Console.WriteLine($"PASS: widget lifecycle recovery in both languages/dark/light on {TestDesktop.Screens.Length} monitor(s); native activation/focus/foreground-event proof rejects transient widget activation; native hide/minimize/topmost, closed window, resume/display recreation, fractional saved coordinates through three off/on cycles with a locked settings backup, saved preferences, account availability and shutdown.");
     }
 
     private static void CheckRefreshStateRecovery()
     {
-        var settings = new AppSettings { FloatingWidgetEnabled = true, WidgetLeft = 100, WidgetTop = 100 };
+        var settings = new AppSettings { FloatingWidgetEnabled = true, WidgetLeft = TestDesktop.X + 100, WidgetTop = TestDesktop.Y + 100 };
         var now = DateTimeOffset.UtcNow;
         var snapshot = new CodexQuotaSnapshot(CodexQuotaStatus.Available, null, now, now, null, null, null,
             [new("weekly", 25, 10080, now.AddDays(7), CodexWindowKind.Weekly)], null);
@@ -82,7 +82,7 @@ internal static class WidgetRecoveryChecks
     public static void RunControlledForeground()
     {
         var focusWindow = new Window { Title = "CycleArc controlled recovery focus", Width = 220, Height = 80,
-            ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+            ShowInTaskbar = false, ShowActivated = false, Left = TestDesktop.X + 900, Top = TestDesktop.Y + 500 };
         try
         {
             focusWindow.Show();
@@ -260,7 +260,7 @@ internal static class WidgetRecoveryChecks
         var overview = UsageAccountOverview.Create([account], account.Profile.Id);
         var empty = UsageAccountOverview.Create([], "");
         var settings = new AppSettings { FloatingWidgetEnabled = true, WidgetPixelLeft = screen.WorkingArea.Left + 100,
-            WidgetPixelTop = screen.WorkingArea.Top + 100, WidgetLeft = 100, WidgetTop = 100, WidgetOpacity = .92,
+            WidgetPixelTop = screen.WorkingArea.Top + 100, WidgetLeft = TestDesktop.X + 100, WidgetTop = TestDesktop.Y + 100, WidgetOpacity = .92,
             WidgetAlwaysOnTop = true, WidgetClickThrough = false };
         var configured = 0;
         var clicks = 0;
@@ -380,7 +380,7 @@ internal static class WidgetRecoveryChecks
             // Exercise the native-order detector independently of the style bit.
             // Windows does not reliably allow forcing a stale TOPMOST bit directly.
             var ordinary = new Window { Title = "CycleArc ordinary z-order fixture", Width = 220, Height = 80,
-                ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                ShowInTaskbar = false, ShowActivated = false, Left = TestDesktop.X + 900, Top = TestDesktop.Y + 500 };
             try
             {
                 ordinary.Show();
@@ -617,7 +617,7 @@ internal static class WidgetRecoveryChecks
         var account = new CodexAccountView(new CodexAccountProfile("synthetic-focus", "", "Focus"), snapshot);
         var overview = UsageAccountOverview.Create([account], account.Profile.Id);
         var settings = new AppSettings { FloatingWidgetEnabled = true, WidgetAlwaysOnTop = true,
-            WidgetLeft = 100, WidgetTop = 100 };
+            WidgetLeft = TestDesktop.X + 100, WidgetTop = TestDesktop.Y + 100 };
         using var controller = new FloatingWidgetController(window =>
         {
             trace.Observe(window);
@@ -777,8 +777,7 @@ internal static class WidgetRecoveryChecks
         try
         {
             window.Topmost = true;
-            var work = (System.Windows.Forms.Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
-                ?? System.Windows.Forms.Screen.PrimaryScreen!).WorkingArea;
+            var work = TestDesktop.Screen.WorkingArea;
             Check(SetWindowPos(new WindowInteropHelper(window).Handle, new IntPtr(-1),
                 work.Left + 40, work.Top + 40, 0, 0, 0x0051),
                 "Cannot place owned synthetic foreground guard in native topmost band.");

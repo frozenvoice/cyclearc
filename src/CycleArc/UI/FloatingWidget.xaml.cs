@@ -151,6 +151,7 @@ public partial class FloatingWidget : Window
         }
         _workAreas = workAreas;
         _models = models;
+        WidgetMiniButton.IsEnabled = models.Count > 0;
         ShowMini();
         UpdateHeaderTools();
         if (IsMini)
@@ -323,6 +324,11 @@ public partial class FloatingWidget : Window
         System.Windows.Automation.AutomationProperties.SetName(WidgetZoomOutButton, zoomOut);
         WidgetSettingsButton.ToolTip = UiText.Settings;
         System.Windows.Automation.AutomationProperties.SetName(WidgetSettingsButton, UiText.Settings);
+        var mini = UiText.T("Switch to the mini widget", "미니 위젯으로 바꾸기");
+        WidgetMiniButton.ToolTip = mini;
+        System.Windows.Automation.AutomationProperties.SetName(WidgetMiniButton, mini);
+        // Without an account there is nothing for the pill to show.
+        WidgetMiniButton.IsEnabled = _models.Count > 0;
         var close = UiText.T("Close widget", "위젯 닫기");
         WidgetCloseButton.ToolTip = close;
         System.Windows.Automation.AutomationProperties.SetName(WidgetCloseButton, close);
@@ -458,6 +464,24 @@ public partial class FloatingWidget : Window
         var label = refreshing ? UiText.CodexRefreshing : UiText.RefreshAll;
         WidgetRefreshButton.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(WidgetRefreshButton, label);
+    }
+
+    private void OnMiniClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        MiniWidgetRequested?.Invoke();
+    }
+
+    // A single account is narrower than the title and every tool together. The logo and the
+    // buttons stay; the name goes first, then the zoom buttons, which Ctrl + wheel also covers.
+    private void FitHeader(WidgetGridLayout layout)
+    {
+        var width = layout.Width - WidgetGridLayout.ChromeWidth;
+        var title = _models.Count == 0 || width >= 270 ? Visibility.Visible : Visibility.Collapsed;
+        var zoom = _models.Count == 0 || width >= 212 ? Visibility.Visible : Visibility.Collapsed;
+        ProductTitle.Visibility = title;
+        AccountCountText.Visibility = title;
+        WidgetZoomOutButton.Visibility = WidgetZoomPercentText.Visibility = WidgetZoomInButton.Visibility = zoom;
     }
 
     private void OnSettingsClick(object sender, RoutedEventArgs e)

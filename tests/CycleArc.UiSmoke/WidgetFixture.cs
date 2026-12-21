@@ -12,7 +12,7 @@ namespace CycleArc.UiSmoke;
 /// </summary>
 internal static class WidgetFixture
 {
-    public static readonly IReadOnlyList<ScreenRect> Desktop = [new ScreenRect(0, 0, 1920, 1040)];
+    public static readonly IReadOnlyList<ScreenRect> Desktop = [TestDesktop.Area(0, 0, 1920, 1040)];
 
     public static void BindOne(FloatingWidget widget, CodexAccountView? account,
         UsagePeriodPreference preference = UsagePeriodPreference.Auto) =>

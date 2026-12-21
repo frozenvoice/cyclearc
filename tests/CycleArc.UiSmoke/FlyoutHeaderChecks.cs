@@ -37,8 +37,8 @@ internal static class FlyoutHeaderChecks
             {
                 UiText.SetLanguage(language);
                 applyTheme.Invoke(null, [theme]);
-                var flyout = new FlyoutWindow { ShowActivated = false, Left = 40, Top = 40 };
-                var widget = new FloatingWidget { ShowActivated = false, Left = 40, Top = 40 };
+                var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+                var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
                 try
                 {
                     var accounts = Accounts();
@@ -209,6 +209,8 @@ internal static class FlyoutHeaderChecks
         var refreshTip = (ToolTip)refresh.ToolTip;
         statusTip.PlacementTarget = (UIElement)flyout.FindName("StatusIndicator");
         refreshTip.PlacementTarget = refresh;
+        AtElement(statusTip, (UIElement)flyout.FindName("StatusIndicator"));
+        AtElement(refreshTip, refresh);
         statusTip.IsOpen = true; refreshTip.IsOpen = true; Pump();
         Require(statusTip.IsOpen && refreshTip.IsOpen, "Fixture did not expose the header tooltips before close.");
         close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
@@ -372,6 +374,13 @@ internal static class FlyoutHeaderChecks
         static string zoomText(int percent) => percent + "%";
     }
 
+    // By default a tooltip opens at the real pointer, which may be on another monitor.
+    private static void AtElement(ToolTip tip, UIElement element)
+    {
+        tip.PlacementTarget = element;
+        tip.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+    }
+
     private static string TooltipText(object? tooltip) => tooltip switch
     {
         ToolTip tip => TooltipText(tip.Content),
@@ -387,6 +396,7 @@ internal static class FlyoutHeaderChecks
         tip.PlacementTarget = indicator;
         try
         {
+            AtElement(tip, indicator);
             tip.IsOpen = true; Pump(); tip.UpdateLayout();
             var text = AccountUiChecks.Descendants<TextBlock>(tip).FirstOrDefault(block => block.Text.Contains(expected, StringComparison.Ordinal));
             Require(tip.ActualWidth > 0 && tip.ActualHeight > 0 && text is not null && text.TextWrapping == TextWrapping.Wrap

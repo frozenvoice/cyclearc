@@ -44,7 +44,7 @@ internal static class CursorWidgetSummaryChecks
             }
 
             count += Render(directory, $"cursor-widget-mixed-wrapped-{prefix}-100", MixedWrapped(),
-                "cursor-fixture", 100, [new ScreenRect(0, 0, 760, 1040)]);
+                "cursor-fixture", 100, [TestDesktop.Area(0, 0, 760, 1040)]);
 
             foreach (var (name, snapshot) in StatusCases())
                 count += Render(directory, $"cursor-widget-{name}-{prefix}-100", [CursorAccount(snapshot)],

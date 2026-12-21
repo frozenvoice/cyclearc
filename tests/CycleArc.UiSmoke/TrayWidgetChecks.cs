@@ -75,13 +75,13 @@ internal static class TrayWidgetChecks
                     "The widget menu unexpectedly offers Show widget.");
                 if (directory is not null && theme == AppTheme.System)
                     CaptureMenu(menu, Path.Combine(directory, $"tray-widget-menu-{language}.png"));
-                var area = Forms.Screen.PrimaryScreen!.WorkingArea;
+                var area = TestDesktop.Screen.WorkingArea;
                 var settings = new AppSettings
                 {
                     UiLanguage = language, Theme = theme, FloatingWidgetEnabled = false,
                     DisplayMode = DisplayMode.TrayOnly, UsageAlertsEnabled = false,
                     WidgetPixelLeft = area.Left + 100, WidgetPixelTop = area.Top + 100,
-                    WidgetLeft = 100.25, WidgetTop = 100.4, WidgetZoomPercent = 90,
+                    WidgetLeft = TestDesktop.X + 100.25, WidgetTop = TestDesktop.Y + 100.4, WidgetZoomPercent = 90,
                     WidgetOpacity = .73, WidgetAlwaysOnTop = true, WidgetClickThrough = false,
                     FlyoutZoomPercent = 130, FlyoutPinned = true, StartWithWindows = false
                 };
@@ -129,11 +129,11 @@ internal static class TrayWidgetChecks
                     Require(refreshButton.IsEnabled && !manager.Refresh.IsRefreshing,
                         "The widget stayed busy after its shared refresh completed.");
                 }
-                // Mini from saved settings, and the way back through its own tools.
-                settings.WidgetMini = true;
-                Call("ApplyWidget");
+                // Mini through the header button, and the way back through its own tools.
+                ((System.Windows.Controls.Button)widget.FindName("WidgetMiniButton"))
+                    .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Pump();
-                Require(widget.IsMini && ReferenceEquals(Controller()!.CurrentWindow, widget) && new WindowInteropHelper(widget).Handle == hwnd
+                Require(widget.IsMini && settings.WidgetMini && settingsStore.Load().WidgetMini && ReferenceEquals(Controller()!.CurrentWindow, widget) && new WindowInteropHelper(widget).Handle == hwnd
                     && widget.MiniView.Segments[1].Model!.IsExpanded, "Mini did not apply to the open widget.");
                 widget.MiniTray!.FullButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Pump();
@@ -285,7 +285,7 @@ internal static class TrayWidgetChecks
     private static void CheckPreferences(AppSettings loaded, AppSettings current, bool enabled) => Require(
         current.FloatingWidgetEnabled == enabled && loaded.FloatingWidgetEnabled == enabled
         && loaded.DisplayMode == (enabled ? DisplayMode.TrayAndWidget : DisplayMode.TrayOnly)
-        && loaded.WidgetLeft == 100.25 && loaded.WidgetTop == 100.4
+        && loaded.WidgetLeft == current.WidgetLeft && loaded.WidgetTop == current.WidgetTop
         && loaded.WidgetPixelLeft == current.WidgetPixelLeft && loaded.WidgetPixelTop == current.WidgetPixelTop
         && loaded.WidgetZoomPercent == 90 && loaded.WidgetOpacity == .73 && loaded.WidgetAlwaysOnTop
         && !loaded.WidgetClickThrough && loaded.FlyoutZoomPercent == 130 && loaded.FlyoutPinned
@@ -294,7 +294,7 @@ internal static class TrayWidgetChecks
     private static void CaptureMenu(Forms.ContextMenuStrip menu, string path)
     {
         // Draw only this production menu; never capture another window or the desktop.
-        var area = Forms.Screen.PrimaryScreen!.WorkingArea;
+        var area = TestDesktop.Screen.WorkingArea;
         menu.Show(area.Left + 20, area.Top + 20);
         try
         {

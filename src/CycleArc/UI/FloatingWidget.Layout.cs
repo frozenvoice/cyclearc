@@ -36,6 +36,7 @@ public partial class FloatingWidget
         // Only a grid that no longer fits the monitor scrolls; the panel itself never shrinks text.
         // A grid that fits stays unconstrained, so a sub-pixel rounding difference cannot
         // introduce a scrollbar the layout did not ask for.
+        FitHeader(layout);
         ModuleScroller.MaxHeight = layout.Scrolls ? layout.ModuleViewportHeight : double.PositiveInfinity;
         return layout;
     }

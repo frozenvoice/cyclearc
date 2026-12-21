@@ -2,6 +2,26 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Mini widget button and switch fade (2026-12-22 Asia/Seoul), development source:
+  - Change: a header button switches to the mini widget. The widget changes layout at once while a
+    click-through picture of the old one fades out over it. With one account the product name, and in
+    the compact view also the zoom buttons, make room for the other tools.
+  - `--widget-motion`: both directions change size at once and crossfade, the picture stays at the old
+    bounds, the settled widget is identical to a new one, the foreground window does not change, and
+    hiding or switching back halfway leaves no picture. One-account headers are not cut.
+    `--tray-widget` presses the button through the app and checks that the choice is saved.
+    `--widget-motion-native` and `--widget-mini-native` pass with the real pointer.
+  - UiSmoke now opens its windows on the monitor right of the main one (`TestDesktop`). By default the
+    per-monitor checks visit only that monitor, so the main and left monitors are no longer covered
+    unless `CYCLEARC_UISMOKE_ALL_MONITORS=1` is set; that mode was not run for this change.
+  - Unit suite: 1,859 passed, 0 failed.
+  - Argument-free UiSmoke, run alone: `[ui-smoke] COMPLETE`, exit 0. An earlier run stopped once at
+    `widget-mini` with "Tab was not handled"; three repeats and the later full run passed. The cause is
+    not proven; the check reads the real keyboard state, so its message now reports modifiers and focus.
+  - Watching window positions during the full run, 11 of 4,425 samples still touched the main monitor
+    (settings window, widget layout and single samples near its bottom edge).
+  - Not verified: Windows animation effects turned off, a switch on a monitor with a different scale
+    (all three here are 96 DPI), the installed app with real accounts, and the full `dev-run.ps1` gate.
 - Full widget motion and layout (2026-12-22 Asia/Seoul), development source, not installed:
   - Change: the refresh icon turns and confirms, rings and bars move to a new value, selection fades,
     a ring signals an account that became more urgent, header tools are dimmed at rest, and accounts

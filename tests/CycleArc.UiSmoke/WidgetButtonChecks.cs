@@ -23,7 +23,7 @@ namespace CycleArc.UiSmoke;
 internal static class WidgetButtonChecks
 {
     private static readonly DateTimeOffset Now = new(2035, 6, 7, 8, 9, 0, TimeSpan.Zero);
-    private static readonly string[] ButtonNames = ["WidgetZoomOutButton", "WidgetZoomInButton", "WidgetRefreshButton", "WidgetSettingsButton", "WidgetCloseButton"];
+    private static readonly string[] ButtonNames = ["WidgetZoomOutButton", "WidgetZoomInButton", "WidgetRefreshButton", "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton"];
     private static readonly MethodInfo ApplyTheme = typeof(App).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)!;
 
     public static void Run(string? directory = null, bool baseline = false)
@@ -41,7 +41,7 @@ internal static class WidgetButtonChecks
                 UiText.SetLanguage(language);
                 ApplyTheme.Invoke(null, [theme]);
                 var key = $"{language}-{theme}-{accountCount}-{zoom}".ToLowerInvariant();
-                var widget = new FloatingWidget { ShowActivated = false, Left = 60, Top = 60 };
+                var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 60, Top = TestDesktop.Y + 60 };
                 try
                 {
                     var accounts = Accounts(accountCount);
@@ -176,7 +176,7 @@ internal static class WidgetButtonChecks
 
     private static void CheckKeyboardAndStates(string? directory, string suffix)
     {
-        var widget = new FloatingWidget { ShowActivated = false, Left = 60, Top = 60 };
+        var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 60, Top = TestDesktop.Y + 60 };
         var originalActive = GetActiveWindow();
         try
         {
@@ -366,7 +366,7 @@ internal static class WidgetButtonChecks
         foreach (var key in new[] { 0x01, 0x02, 0x10, 0x11, 0x12, 0x5B, 0x5C })
             Check((GetAsyncKeyState(key) & 0x8000) == 0, "Native widget checks require released mouse/modifier keys.");
         var foreground = GetForegroundWindow();
-        var widget = new FloatingWidget { ShowActivated = false, Left = 100, Top = 100 };
+        var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 100, Top = TestDesktop.Y + 100 };
         try
         {
             var accounts = Accounts(1);

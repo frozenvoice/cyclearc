@@ -56,7 +56,7 @@ internal static class FlyoutPinChecks
 
     private static FlyoutWindow CreateFlyout()
     {
-        var flyout = new FlyoutWindow { ShowActivated = false, Left = 40, Top = 40 };
+        var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
         flyout.ApplyWindowSettings(new AppSettings { FlyoutPinned = false, FlyoutZoomPercent = 100 });
         var accounts = FlyoutHeaderChecks.Accounts();
         flyout.BindAccounts(accounts, accounts[0].Profile.Id, false);
@@ -321,7 +321,7 @@ internal static class FlyoutPinChecks
         try
         {
             var store = new SettingsStore(Path.Combine(directory, "settings.json"));
-            var settings = new AppSettings { FlyoutPinned = true, FlyoutPositionConfigured = true, FlyoutLeft = 40, FlyoutTop = 40, FlyoutZoomPercent = 120, WidgetZoomPercent = 90 };
+            var settings = new AppSettings { FlyoutPinned = true, FlyoutPositionConfigured = true, FlyoutLeft = TestDesktop.X + 40, FlyoutTop = TestDesktop.Y + 40, FlyoutZoomPercent = 120, WidgetZoomPercent = 90 };
             store.Save(settings);
             var saves = 0;
             var flyout = new FlyoutWindow();
@@ -340,7 +340,7 @@ internal static class FlyoutPinChecks
             {
                 restarted.PinChanged += _ => saves++;
                 restarted.ApplyWindowSettings(loaded); Layout(restarted); CheckState(restarted, false);
-                Require(saves == 1 && loaded.FlyoutPositionConfigured && loaded.FlyoutLeft == 40 && loaded.FlyoutTop == 40
+                Require(saves == 1 && loaded.FlyoutPositionConfigured && loaded.FlyoutLeft == TestDesktop.X + 40 && loaded.FlyoutTop == TestDesktop.Y + 40
                     && loaded.FlyoutZoomPercent == 120 && loaded.WidgetZoomPercent == 90, "Restart changed unrelated placement/zoom settings or saved again.");
             }
             finally { restarted.Close(); }
@@ -455,13 +455,13 @@ internal static class FlyoutPinChecks
         {
             foreach (var language in new[] { UiLanguage.English, UiLanguage.Korean })
             foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
-            foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+            foreach (var screen in TestDesktop.Screens)
             foreach (var zoom in new[] { 100, 150 })
             foreach (var pinned in new[] { false, true })
             {
                 ApplyTheme(language, theme);
-                var flyout = new FlyoutWindow { ShowActivated = false, Left = 40, Top = 40 };
-                var widget = new FloatingWidget { ShowActivated = false, Topmost = false, Left = 20, Top = 20 };
+                var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+                var widget = new FloatingWidget { ShowActivated = false, Topmost = false, Left = TestDesktop.X + 20, Top = TestDesktop.Y + 20 };
                 try
                 {
                     var accounts = FlyoutHeaderChecks.Accounts();

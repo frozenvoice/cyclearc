@@ -1,0 +1,83 @@
+using System.Runtime.InteropServices;
+using CycleArc.Codex;
+using Forms = System.Windows.Forms;
+
+namespace CycleArc.UiSmoke;
+
+/// <summary>
+/// Where checks put their windows: the monitor to the right of the main one, so a run does not
+/// cover the desktop somebody is working on. Without such a monitor it is the main one.
+/// CYCLEARC_UISMOKE_ALL_MONITORS=1 makes the per-monitor checks visit every monitor.
+/// </summary>
+internal static class TestDesktop
+{
+    public static readonly bool AllMonitors = Environment.GetEnvironmentVariable("CYCLEARC_UISMOKE_ALL_MONITORS") == "1";
+    public static readonly Forms.Screen Screen = Choose();
+    public static readonly Forms.Screen[] Screens = AllMonitors ? Forms.Screen.AllScreens : [Screen];
+
+    /// <summary>Origin, in DIP, that fixed test coordinates are relative to.</summary>
+    public static readonly double X;
+    public static readonly double Y;
+
+    private const int UseDefault = unchecked((int)0x80000000);
+    private static readonly HookProc Hook = OnCreate;
+
+    static TestDesktop()
+    {
+        using var graphics = System.Drawing.Graphics.FromHwnd(IntPtr.Zero);
+        var scale = graphics.DpiX / 96.0;
+        var work = Screen.WorkingArea;
+        // Some checks put a second, 760 DIP wide work area left of the first. Keep it on this
+        // monitor too when there is room for both.
+        var room = !Screen.Primary && work.Width / scale >= 800 + 1920 ? 800 : 0;
+        X = Math.Ceiling(work.Left / scale) + room;
+        Y = Math.Ceiling(work.Top / scale);
+    }
+
+    /// <summary>A synthetic work area given in coordinates relative to the origin.</summary>
+    public static ScreenRect Area(int x, int y, int width, int height) => new((int)X + x, (int)Y + y, width, height);
+
+    /// <summary>Windows created on this thread without a position open here instead of on the main monitor.</summary>
+    public static void AdoptUnplacedWindows()
+    {
+        if (!Screen.Primary) SetWindowsHookEx(5, Hook, IntPtr.Zero, GetCurrentThreadId());
+    }
+
+    private static Forms.Screen Choose()
+    {
+        var primary = Forms.Screen.PrimaryScreen!;
+        return Forms.Screen.AllScreens.Where(screen => !screen.Primary && screen.Bounds.Left >= primary.Bounds.Right)
+            .OrderBy(screen => screen.Bounds.Left).FirstOrDefault() ?? primary;
+    }
+
+    private static IntPtr OnCreate(int code, IntPtr window, IntPtr data)
+    {
+        if (code == 3) // HCBT_CREATEWND: the position may still be changed here.
+        {
+            var create = Marshal.ReadIntPtr(data);
+            var y = Marshal.OffsetOf<CreateStruct>(nameof(CreateStruct.Y)).ToInt32();
+            var x = Marshal.OffsetOf<CreateStruct>(nameof(CreateStruct.X)).ToInt32();
+            if (Marshal.ReadInt32(create, x) == UseDefault)
+            {
+                Marshal.WriteInt32(create, x, Screen.WorkingArea.Left + 100);
+                Marshal.WriteInt32(create, y, Screen.WorkingArea.Top + 100);
+            }
+        }
+        return CallNextHookEx(IntPtr.Zero, code, window, data);
+    }
+
+    private delegate IntPtr HookProc(int code, IntPtr window, IntPtr data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CreateStruct
+    {
+        public IntPtr Parameters, Instance, Menu, Parent;
+        public int Height, Width, Y, X, Style;
+        public IntPtr Name, Class;
+        public uint ExtendedStyle;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int kind, HookProc hook, IntPtr module, uint thread);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr window, IntPtr data);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+}

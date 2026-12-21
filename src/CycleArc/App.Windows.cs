@@ -365,6 +365,7 @@ public partial class App
             widget.FlyoutRequested += ShowMain;
             widget.FlyoutToggleRequested += ToggleFlyoutFromWidget;
             widget.FullWidgetRequested += () => ChangeWidgetOption(() => _settings.WidgetMini = false);
+            widget.MiniWidgetRequested += () => ChangeWidgetOption(() => _settings.WidgetMini = true);
             widget.SettingsRequested += ShowSettings;
             widget.CloseRequested += CloseWidget;
             widget.RefreshRequested += () => _ = RefreshCodexAsync();

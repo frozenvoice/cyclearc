@@ -1,7 +1,7 @@
 # Documentation previews
 
 `widget.png` was refreshed on **2026-12-22** from the development source, after the last account's
-right border was no longer cut and the header tools were dimmed at rest. Reproduce after a Release
+right border was no longer cut and the header gained a mini widget button. Reproduce after a Release
 build with `--screenshots artifacts/previews/base` (synthetic accounts, 100% host DPI).
 
 `mini-widget-en-dark.png` and `mini-widget-ko-light.png` were added on **2026-12-21** from the

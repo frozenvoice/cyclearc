@@ -658,7 +658,7 @@ internal static class CursorUiChecks
             var widget = new FloatingWidget { ShowActivated = false };
             try
             {
-                widget.Apply(new AppSettings { WidgetCompact = compact });
+                widget.Apply(new AppSettings { WidgetCompact = compact, WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40 });
                 widget.SetZoom(zoom, notify: false);
                 WidgetFixture.BindOne(widget, plain);
                 WidgetFixture.RenderWidget(widget, null);

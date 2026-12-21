@@ -33,7 +33,7 @@ internal static class FlyoutActivationChecks
         var manager = new CodexAccountManager(store, profile.HomePath, [provider]);
         var count = 0;
         var focusWindow = new Window { Width = 600, Height = 800, ShowActivated = false, ShowInTaskbar = false,
-            Title = "CycleArc synthetic foreground fixture", Left = 100, Top = 60 };
+            Title = "CycleArc synthetic foreground fixture", Left = TestDesktop.X + 100, Top = TestDesktop.Y + 60 };
         try
         {
             Set("_codex", manager); Set("_log", new AppLog(Path.Combine(root, "logs")));
@@ -46,8 +46,8 @@ internal static class FlyoutActivationChecks
                 CheckStableAccountChoices(manager.Accounts[0], provider);
                 Pump();
                 var settings = new AppSettings { FloatingWidgetEnabled = true, WidgetAlwaysOnTop = true,
-                    WidgetLeft = 20, WidgetTop = 20, FlyoutPinned = false, FlyoutPositionConfigured = true,
-                    FlyoutLeft = 100, FlyoutTop = 60 };
+                    WidgetLeft = TestDesktop.X + 20, WidgetTop = TestDesktop.Y + 20, FlyoutPinned = false, FlyoutPositionConfigured = true,
+                    FlyoutLeft = TestDesktop.X + 100, FlyoutTop = TestDesktop.Y + 60 };
                 var flyout = new FlyoutWindow { ShowActivated = false };
                 Set("_settings", settings); Set("_flyout", flyout); Set("_widgetController", null);
                 try
