@@ -2,6 +2,28 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Full widget motion and layout (2026-12-22 Asia/Seoul), development source, not installed:
+  - Change: the refresh icon turns and confirms, rings and bars move to a new value, selection fades,
+    a ring signals an account that became more urgent, header tools are dimmed at rest, and accounts
+    show the hand cursor. All movement follows the Windows animation-effects setting.
+  - Fixed: at some zoom levels the last account on a row was cut by up to 2 DIP, including its
+    selected border. The window was measured without the modules bound after the zoom.
+  - `--widget-motion`, production windows with synthetic accounts in EN/KO and Dark/Light, full and
+    compact: values seen in between, a settled widget identical to a new one pixel for pixel, no
+    window movement or resize, nothing carried over to another account in the same slot, no check
+    after a failed account, one signal per worsening, and the last account whole for 1/2/3/5
+    accounts at 80/100/150% app zoom with injected 100/125/150/175/200% DPI.
+  - `--widget-motion-native`: real pointer hover, cursor shapes, press and drag.
+  - Unit suite: 1,859 passed, 0 failed.
+  - The argument-free UiSmoke suite reached `[ui-smoke] COMPLETE` with exit 0 when run alone. An
+    earlier run of the same build, alongside the unit suite, stopped at `flyout-activation` (the mini
+    widget did not close the open popup); that check then passed four times on its own. The cause was
+    not established; it depends on whether another window covers the popup.
+  - `--widget-mini-native` failed five times while the desktop was in use, then passed the last three
+    runs. In the one failure that was inspected, another app's window lay under the test pointer.
+  - Not verified: Windows animation effects turned off, real Windows display scaling other than 100%
+    (all three monitors here are 96 DPI), the installed app with real accounts, and the full
+    `dev-run.ps1` gate.
 - Mini widget (2026-12-21 Asia/Seoul), development source, not installed:
   - Change: `WidgetMini` (off by default) shows the floating widget as one 28 DIP pill: the selected
     account with what is left and its reset, a dot for each other account, and hover tools in a

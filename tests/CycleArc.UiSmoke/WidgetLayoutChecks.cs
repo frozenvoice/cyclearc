@@ -637,7 +637,7 @@ internal static class WidgetLayoutChecks
             Pump();
             Check(window.Modules[0].StatusArea.Visibility == Visibility.Visible
                 && window.Modules[0].StatusActivityIcon.Visibility == Visibility.Visible
-                && ((RotateTransform)window.Modules[0].StatusActivityIcon.RenderTransform).HasAnimatedProperties,
+                && ((RotateTransform)window.Modules[0].StatusActivityIcon.RenderTransform).HasAnimatedProperties == SystemParameters.ClientAreaAnimation,
                 "Refresh status did not appear after Update().");
             CheckWindowMatchesLayout(window, "bind-refreshing");
             CheckAccountsFullyVisible(window, "bind-refreshing");

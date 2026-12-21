@@ -68,6 +68,15 @@ public partial class FloatingWidget
         e.Handled = true;
     }
 
+    // The window holds the mouse from the press on, so it would show its move cursor at once.
+    // Until the press has become a drag it is still a click on the account.
+    private void OnQueryCursor(object sender, QueryCursorEventArgs e)
+    {
+        if (_drag is not { IsDragging: false } || string.IsNullOrEmpty(_pressedProfileId)) return;
+        e.Cursor = System.Windows.Input.Cursors.Hand;
+        e.Handled = true;
+    }
+
     private void OnLostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e) => FinishDrag(false);
 
     private void BeginDrag(System.Windows.Point pointer)

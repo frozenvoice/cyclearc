@@ -312,7 +312,8 @@ Usage comes from the Desktop live profile/usage check when available, then the o
 | Drag the widget | Move it and save its position; a finished drag never opens the popup |
 | Click a widget account | Select that account everywhere and open the usage popup |
 | Click the widget header or empty area | Give the widget the keyboard, without opening the popup |
-| Widget header buttons | Resize the widget, refresh, open Settings, or hide it without exiting CycleArc; tooltips and accessible names identify each action |
+| Widget header buttons | Resize the widget, refresh, open Settings, or hide it without exiting CycleArc; tooltips and accessible names identify each action. They are dimmed until the pointer or the keyboard reaches the widget |
+| Movement in the widget | The refresh icon turns while accounts are checked and shows a check mark when all of them succeeded; rings and bars move to a new value; a ring spreads three times when that account's most urgent limit gets worse. Turning off Windows animation effects turns all of this off |
 | Tab in the widget | Move through the header controls, then the account modules in account order, with a visible focus indicator |
 | Enter or Space on a focused widget account module | Select that account and open its existing detail popup, just like a mouse click |
 | Right-click the widget | Open its menu, including Close widget |

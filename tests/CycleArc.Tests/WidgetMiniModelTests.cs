@@ -113,6 +113,21 @@ public class WidgetMiniModelTests
         Assert.False(Mini(90, 10, status: CodexQuotaStatus.Stale).WorsenedFrom(normal));
     }
 
+    [Fact]
+    public void TheFullWidgetAlsoReportsTheSelectedAccountGettingWorse()
+    {
+        var normal = Mini(10, 10, selected: true);
+        var near = Mini(90, 10, selected: true);
+        Assert.True(near.IsMoreUrgentThan(normal));
+        Assert.True(Mini(10, 90, selected: true).IsMoreUrgentThan(normal));
+        Assert.False(near.IsMoreUrgentThan(null));
+        Assert.False(near.IsMoreUrgentThan(near));
+        Assert.False(normal.IsMoreUrgentThan(near));
+        Assert.False(near.IsMoreUrgentThan(normal with { ProfileId = "other" }));
+        Assert.False(near.IsMoreUrgentThan(Mini(10, 10, status: CodexQuotaStatus.Stale)));
+        Assert.False(Mini(90, 10, status: CodexQuotaStatus.Stale).IsMoreUrgentThan(normal));
+    }
+
     [Theory]
     [InlineData(null, "–", "–")]
     [InlineData(-1d, "due", "대기")]

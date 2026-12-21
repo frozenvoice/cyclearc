@@ -26,7 +26,7 @@ namespace CycleArc.UiSmoke;
 internal static class WidgetMiniChecks
 {
     private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
-    private static readonly DateTimeOffset Now = new(2026, 3, 4, 9, 30, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 3, 4, 9, 30, 0, TimeSpan.Zero);
     private static readonly IReadOnlyList<ScreenRect> Desk = WidgetFixture.Desktop;
 
     public static void Run(string? directory = null)
@@ -438,7 +438,7 @@ internal static class WidgetMiniChecks
         }
     }
 
-    private static byte[] Pixels(FrameworkElement element)
+    internal static byte[] Pixels(FrameworkElement element)
     {
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth), (int)Math.Ceiling(element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(element);
@@ -524,21 +524,21 @@ internal static class WidgetMiniChecks
 
     private static bool Same(Point a, Point b) => Math.Abs(a.X - b.X) < 1 && Math.Abs(a.Y - b.Y) < 1;
 
-    private static CodexAccountView[] Three() =>
+    internal static CodexAccountView[] Three() =>
         [Codex("a", "Codex", 41), Claude("b", "Claude", 88, 20), Claude("c", "Cursor", 77, 10)];
 
-    private static CodexAccountView Codex(string id, string label, double? weekly) => WidgetFixture.Synthetic(id, label,
+    internal static CodexAccountView Codex(string id, string label, double? weekly) => WidgetFixture.Synthetic(id, label,
         new(CodexQuotaStatus.Available, "pro", Now, Now, null, null, null,
             [new("week", weekly, 10080, Now.AddDays(6).AddHours(3), CodexWindowKind.Weekly)], null) { Provider = UsageProviderId.Codex });
 
-    private static CodexAccountView Claude(string id, string label, double five, double week) => WidgetFixture.Synthetic(id, label,
+    internal static CodexAccountView Claude(string id, string label, double five, double week) => WidgetFixture.Synthetic(id, label,
         new(CodexQuotaStatus.Available, "max", Now, Now, null, null, null,
         [
             new("five", five, 300, Now.AddHours(23).AddMinutes(50), CodexWindowKind.FiveHour),
             new("week", week, 10080, Now.AddDays(4), CodexWindowKind.Weekly)
         ], null) { Provider = UsageProviderId.Claude });
 
-    private static CodexAccountView Failed(CodexAccountView account) =>
+    internal static CodexAccountView Failed(CodexAccountView account) =>
         account with { Snapshot = account.Snapshot with { Status = CodexQuotaStatus.Stale } };
 
     private static FloatingWidget Mini(CodexAccountView[] accounts, string selected, int zoom)
@@ -548,7 +548,7 @@ internal static class WidgetMiniChecks
         return widget;
     }
 
-    private static FloatingWidget Shown(AppSettings settings, CodexAccountView[] accounts, string selected, int zoom = 100)
+    internal static FloatingWidget Shown(AppSettings settings, CodexAccountView[] accounts, string selected, int zoom = 100)
     {
         var widget = new FloatingWidget { ShowActivated = false, ShowInTaskbar = false };
         widget.ApplyEdgeSnapSettings(settings);
@@ -597,9 +597,9 @@ internal static class WidgetMiniChecks
 
     private static bool Near(double actual, double expected) => Math.Abs(actual - expected) < 1.01;
 
-    private static void Pump() => Wait(0);
+    internal static void Pump() => Wait(0);
 
-    private static void Wait(double seconds)
+    internal static void Wait(double seconds)
     {
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(Math.Max(0.01, seconds)) };
@@ -608,16 +608,16 @@ internal static class WidgetMiniChecks
         Dispatcher.PushFrame(frame);
     }
 
-    private static void Check(bool condition, string message)
+    internal static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] internal struct NativePoint { public int X, Y; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
-    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, nuint extra);
+    [DllImport("user32.dll")] internal static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("user32.dll")] internal static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] internal static extern void mouse_event(uint flags, int x, int y, uint data, nuint extra);
 }

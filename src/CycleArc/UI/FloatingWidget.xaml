@@ -136,11 +136,6 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*" MinWidth="0"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Viewbox Width="15" Height="15" Stretch="Uniform" Margin="1,0,7,0">
@@ -156,38 +151,41 @@
                 <TextBlock x:Name="AccountCountText" Grid.Column="1" Margin="10,0,10,0" FontSize="10.5"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                            Foreground="{DynamicResource MutedBrush}"/>
-                <Button x:Name="WidgetZoomOutButton" Grid.Column="2" Style="{StaticResource WidgetIconButton}"
-                        Click="OnZoomOutClick">
-                    <Path x:Name="WidgetZoomOutIcon" Width="16" Height="16"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L14,14 M3.75,6 L8.25,6"/>
-                </Button>
-                <TextBlock x:Name="WidgetZoomPercentText" Grid.Column="3" Text="100%" Width="30" Height="16" Margin="0,0,2,0"
-                           FontSize="10.5" TextAlignment="Center" VerticalAlignment="Center"
-                           Foreground="{DynamicResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
-                <Button x:Name="WidgetZoomInButton" Grid.Column="4" Style="{StaticResource WidgetIconButton}"
-                        Click="OnZoomInClick">
-                    <Path x:Name="WidgetZoomInIcon" Width="16" Height="16"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
-                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                          Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L14,14 M3.75,6 L8.25,6 M6,3.75 L6,8.25"/>
-                </Button>
-                <Button x:Name="WidgetRefreshButton" Grid.Column="5" Style="{StaticResource WidgetIconButton}"
-                        Click="OnRefreshClick">
-                    <TextBlock x:Name="WidgetRefreshGlyph" Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                </Button>
-                <Button x:Name="WidgetSettingsButton" Grid.Column="6" Style="{StaticResource WidgetIconButton}"
-                        Click="OnSettingsClick">
-                    <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                </Button>
-                <Button x:Name="WidgetCloseButton" Grid.Column="7" Style="{StaticResource WidgetIconButton}"
-                        Click="OnCloseClick">
-                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                </Button>
+                <!-- One group, so the tools can step back together while nobody uses them. -->
+                <StackPanel x:Name="WidgetHeaderTools" Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="WidgetZoomOutButton" Style="{StaticResource WidgetIconButton}"
+                            Click="OnZoomOutClick">
+                        <Path x:Name="WidgetZoomOutIcon" Width="16" Height="16"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L14,14 M3.75,6 L8.25,6"/>
+                    </Button>
+                    <TextBlock x:Name="WidgetZoomPercentText" Text="100%" Width="30" Height="16" Margin="0,0,2,0"
+                               FontSize="10.5" TextAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
+                    <Button x:Name="WidgetZoomInButton" Style="{StaticResource WidgetIconButton}"
+                            Click="OnZoomInClick">
+                        <Path x:Name="WidgetZoomInIcon" Width="16" Height="16"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L14,14 M3.75,6 L8.25,6 M6,3.75 L6,8.25"/>
+                    </Button>
+                    <Button x:Name="WidgetRefreshButton" Style="{StaticResource WidgetIconButton}"
+                            Click="OnRefreshClick">
+                        <TextBlock x:Name="WidgetRefreshGlyph" Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="WidgetSettingsButton" Style="{StaticResource WidgetIconButton}"
+                            Click="OnSettingsClick">
+                        <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="WidgetCloseButton" Style="{StaticResource WidgetIconButton}"
+                            Click="OnCloseClick">
+                        <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                </StackPanel>
             </Grid>
             <!-- Modules wrap into rows; only a grid taller than the work area scrolls. -->
             <ScrollViewer x:Name="ModuleScroller" VerticalScrollBarVisibility="Auto"

@@ -23,6 +23,12 @@ public sealed class WidgetAccountModuleView : Border
     private static readonly DependencyProperty HighContrastProperty = DependencyProperty.Register(
         "IsHighContrast", typeof(bool), typeof(WidgetAccountModuleView),
         new PropertyMetadata(false, (owner, _) => ((WidgetAccountModuleView)owner).ApplySurface()));
+    // What the ring draws. A new sample moves it there, so a drop is seen and not only read.
+    private static readonly DependencyProperty RingPercentProperty = DependencyProperty.Register(
+        "RingPercent", typeof(double), typeof(WidgetAccountModuleView),
+        new PropertyMetadata(0d, (owner, _) => ((WidgetAccountModuleView)owner).DrawRing()));
+    internal static readonly TimeSpan ValueTime = TimeSpan.FromSeconds(0.4);
+    private static readonly TimeSpan SelectTime = TimeSpan.FromSeconds(0.2);
     private string? _spacePressedProfile;
     public event Action? DetailsRequested;
     // Two 30-DIP period lines and their 4-DIP gap share the ring's vertical extent.
@@ -41,6 +47,20 @@ public sealed class WidgetAccountModuleView : Border
     private readonly StackPanel _periodPanel = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _ringHost = new() { Width = RingDiameter, Height = RingDiameter, VerticalAlignment = VerticalAlignment.Top };
     private readonly RotateTransform _statusRotation = new();
+    // Drawn behind the ring and never hit: it only spreads when the account becomes more urgent.
+    private readonly Ellipse _ping = new()
+    {
+        Width = RingDiameter, Height = RingDiameter, StrokeThickness = 2, Opacity = 0, IsHitTestVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        RenderTransformOrigin = new System.Windows.Point(0.5, 0.5)
+    };
+    private readonly ScaleTransform _pingScale = new();
+    private readonly ScaleTransform _pillScale = new();
+    private WidgetMiniModel? _urgency;
+    private (bool Selected, bool Hover, bool Focused, bool HighContrast) _surface;
+    private int _fade;
+    private bool _fading;
+    internal bool IsPinging { get; private set; }
     private AnimationClock? _statusClock;
 
     // Selection is a short accent pill on a slightly lifted surface. The surface and its neutral
@@ -149,6 +169,11 @@ public sealed class WidgetAccountModuleView : Border
         CornerRadius = new CornerRadius(8);
         BorderThickness = new Thickness(SurfaceBorder);
         Focusable = true;
+        // A press shows the account's details; the window turns this into the move cursor once
+        // the press has become a drag.
+        Cursor = System.Windows.Input.Cursors.Hand;
+        _selectionPill.RenderTransform = _pillScale;
+        _selectionPill.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         KeyboardNavigation.SetIsTabStop(this, true);
         SetResourceReference(HighContrastProperty, SystemParameters.HighContrastKey);
         _selectionPill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
@@ -199,6 +224,8 @@ public sealed class WidgetAccountModuleView : Border
         var body = new Grid { Margin = new Thickness(0, 7, 0, 0) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _ping.RenderTransform = _pingScale;
+        body.Children.Add(_ping);
         body.Children.Add(_ringHost);
         _periodPanel.Margin = new Thickness(9, 0, 0, 0);
         Grid.SetColumn(_periodPanel, 1);
@@ -241,7 +268,8 @@ public sealed class WidgetAccountModuleView : Border
         _periodPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         _badge.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(_ringHost, compact ? 2 : 1);
-        _ringHost.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Grid.SetColumnSpan(_ping, compact ? 2 : 1);
+        _ping.HorizontalAlignment = _ringHost.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         if (compact) FinancialSummary.Visibility = Visibility.Collapsed;
         if (Model is { } model) ApplyRing(model);
         InvalidateMeasure();
@@ -277,9 +305,17 @@ public sealed class WidgetAccountModuleView : Border
 
     // Rest is the widget ground; hover and selected each lift it one small step. The neutral
     // border belongs to the selected surface only, and the pill never changes size on hover.
-    private void ApplySurface()
+    private void ApplySurface(bool selectionChanged = false)
     {
         var hover = IsMouseOver;
+        var highContrast = (bool)GetValue(HighContrastProperty);
+        var surface = (IsSelected, hover, IsKeyboardFocused, highContrast);
+        // A rebind of the same state must not cut a selection short.
+        if (_fading && surface == _surface) return;
+        _surface = surface;
+        _fading = false;
+        _fade++;
+        var (background, border) = (Background, BorderBrush);
         if (IsSelected || hover)
             SetResourceReference(BackgroundProperty, IsSelected
                 ? hover ? "WidgetModuleSelectedHoverBrush" : "WidgetModuleSelectedBrush"
@@ -287,10 +323,45 @@ public sealed class WidgetAccountModuleView : Border
         // Transparent, not null, so the whole module still takes clicks and drags.
         else Background = System.Windows.Media.Brushes.Transparent;
         if (IsKeyboardFocused) SetResourceReference(BorderBrushProperty,
-            (bool)GetValue(HighContrastProperty) ? SystemColors.HighlightBrushKey : "AccentBrush");
+            highContrast ? SystemColors.HighlightBrushKey : "AccentBrush");
         else if (IsSelected) SetResourceReference(BorderBrushProperty, "LineBrush");
         else BorderBrush = System.Windows.Media.Brushes.Transparent;
         _selectionPill.Visibility = IsSelected ? Visibility.Visible : Visibility.Collapsed;
+        if (!selectionChanged || highContrast || !IsVisible || !WidgetMotion.Animates) return;
+
+        // The theme brushes above are the destination. Until the change has settled, a private
+        // copy moves between the two colours; the shared brushes are never animated.
+        var fade = _fade;
+        _fading = true;
+        Fade(BackgroundProperty, background, () =>
+        {
+            if (fade != _fade) return;
+            _fading = false;
+            ApplySurface();
+        });
+        Fade(BorderBrushProperty, border, null);
+        if (!IsSelected) return;
+        _selectionPill.BeginAnimation(OpacityProperty, Settle(0));
+        _pillScale.BeginAnimation(ScaleTransform.ScaleYProperty, Settle(0.3));
+    }
+
+    private static DoubleAnimation Settle(double from) => new(from, 1, SelectTime)
+    {
+        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+    };
+
+    private void Fade(DependencyProperty property, System.Windows.Media.Brush? from, Action? settled)
+    {
+        var start = (from as SolidColorBrush)?.Color ?? Colors.Transparent;
+        var end = (GetValue(property) as SolidColorBrush)?.Color ?? Colors.Transparent;
+        // "Transparent" is clear white; fading through it would flash pale on a dark widget.
+        if (start.A == 0) start = System.Windows.Media.Color.FromArgb(0, end.R, end.G, end.B);
+        if (end.A == 0) end = System.Windows.Media.Color.FromArgb(0, start.R, start.G, start.B);
+        var brush = new SolidColorBrush(end);
+        var change = new ColorAnimation(start, end, SelectTime) { FillBehavior = FillBehavior.Stop };
+        if (settled is not null) change.Completed += (_, _) => settled();
+        SetValue(property, brush);
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, change);
     }
 
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
@@ -361,6 +432,9 @@ public sealed class WidgetAccountModuleView : Border
     public void Bind(CodexAccountView account, WidgetAccountModel model)
     {
         if (ProfileId != model.ProfileId) _spacePressedProfile = null;
+        // Another account taking this slot, a first bind and a hidden widget all land directly.
+        var previous = Model?.ProfileId == model.ProfileId ? Model : null;
+        var animate = previous is not null && IsVisible && WidgetMotion.Animates;
         Model = model;
         ProfileId = model.ProfileId;
         var avatar = AccountSummary.AvatarFor(account, 22, _avatarHost.Child);
@@ -370,8 +444,13 @@ public sealed class WidgetAccountModuleView : Border
         // The module width is fixed, so a long nickname is trimmed here and stays whole in the tooltip.
         NameText.ToolTip = model.DisplayName;
 
-        ApplyRing(model);
-        ApplyPeriods(model);
+        ApplyRing(model, animate && previous!.Ring.IsAvailable);
+        ApplyPeriods(model, animate);
+        var urgency = WidgetMiniModel.From(model);
+        _ping.SetResourceReference(Shape.StrokeProperty, urgency.DotBrushKey);
+        if (previous is null) StopPing();
+        if (animate && urgency.IsMoreUrgentThan(_urgency)) Ping();
+        _urgency = urgency;
 
         StatusText.Text = model.StatusText;
         StatusText.Visibility = model.ShowStatusRow ? Visibility.Visible : Visibility.Collapsed;
@@ -400,7 +479,7 @@ public sealed class WidgetAccountModuleView : Border
         if (!model.ShowStatusRow) StatusTooltip.IsOpen = false;
 
         IsSelected = model.IsSelected;
-        ApplySurface();
+        ApplySurface(selectionChanged: animate && previous!.IsSelected != model.IsSelected);
 
         ToolTip = model.Tooltip;
         System.Windows.Automation.AutomationProperties.SetName(this, AutomationText(model));
@@ -422,9 +501,33 @@ public sealed class WidgetAccountModuleView : Border
             InvalidateMeasureDeep(VisualTreeHelper.GetChild(element, i));
     }
 
+    // Three rings and then still, on the account that became more urgent. The colour and the
+    // numbers stay; this only says that they just changed.
+    private void Ping()
+    {
+        var length = TimeSpan.FromSeconds(1.1);
+        var repeat = new RepeatBehavior(3);
+        var fade = new DoubleAnimation(0.8, 0, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
+        fade.Completed += (_, _) => IsPinging = false;
+        IsPinging = true;
+        var grow = new DoubleAnimation(1, 1.25, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
+        _pingScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        _pingScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        _ping.BeginAnimation(OpacityProperty, fade);
+    }
+
+    // The signal belongs to the account that had it, not to the next one in this slot.
+    private void StopPing()
+    {
+        IsPinging = false;
+        _pingScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        _pingScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        _ping.BeginAnimation(OpacityProperty, null);
+    }
+
     private void UpdateStatusAnimation()
     {
-        if (IsLoaded && IsVisible && StatusActivityIcon.Visibility == Visibility.Visible)
+        if (IsLoaded && IsVisible && WidgetMotion.Animates && StatusActivityIcon.Visibility == Visibility.Visible)
         {
             if (_statusClock is null)
             {
@@ -459,7 +562,7 @@ public sealed class WidgetAccountModuleView : Border
             + (model.IsSelected ? UiText.T(" · Selected", " · 선택됨") : "");
     }
 
-    private void ApplyRing(WidgetAccountModel model)
+    private void ApplyRing(WidgetAccountModel model, bool animate = false)
     {
         var ring = model.Ring;
         // The ring fills with what is left of the represented limit, so its value is the
@@ -495,7 +598,15 @@ public sealed class WidgetAccountModuleView : Border
         _ringFull.SetResourceReference(Shape.StrokeProperty, arcBrushKey);
         _ringTrack.SetResourceReference(Shape.StrokeProperty, ring.IsAvailable ? "LineBrush" : "DisabledBrush");
 
-        var arc = RingGeometry.ComputeFillArc(ring.RemainingPercent, RingCenter, RingCenter, RingRadius);
+        WidgetMotion.Move(this, RingPercentProperty, ring.IsAvailable ? ring.RemainingPercent ?? 0 : 0, ValueTime,
+            animate && ring.IsAvailable);
+        DrawRing();
+    }
+
+    private void DrawRing()
+    {
+        var known = Model?.Ring.RemainingPercent is not null;
+        var arc = RingGeometry.ComputeFillArc(known ? (double)GetValue(RingPercentProperty) : null, RingCenter, RingCenter, RingRadius);
         _ringArc.Visibility = arc.Visible ? Visibility.Visible : Visibility.Collapsed;
         _ringFull.Visibility = arc.IsFullCircle ? Visibility.Visible : Visibility.Collapsed;
         if (!arc.Visible) return;
@@ -506,7 +617,7 @@ public sealed class WidgetAccountModuleView : Border
         _ringSegment.IsLargeArc = arc.IsLargeArc;
     }
 
-    private void ApplyPeriods(WidgetAccountModel model)
+    private void ApplyPeriods(WidgetAccountModel model, bool animate)
     {
         // Rebuild only when the period shape changes; a countdown tick just rewrites text.
         if (Periods.Count != model.Periods.Count)
@@ -528,7 +639,7 @@ public sealed class WidgetAccountModuleView : Border
             var startsGroup = isCursor && (i == 0 || line.CadenceLabel != model.Periods[i - 1].CadenceLabel
                 || line.ResetsAt != model.Periods[i - 1].ResetsAt);
             Periods[i].Margin = new Thickness(0, i == 0 ? 0 : isCursor ? startsGroup ? 4 : 0 : 4, 0, 0);
-            Periods[i].Bind(line, isCursor, startsGroup);
+            Periods[i].Bind(line, isCursor, startsGroup, animate);
         }
     }
 }
@@ -536,6 +647,10 @@ public sealed class WidgetAccountModuleView : Border
 /// <summary>One period inside a module: its name, what is left, and when it resets.</summary>
 public sealed class WidgetPeriodLineView : StackPanel
 {
+    private static readonly DependencyProperty BarPercentProperty = DependencyProperty.Register(
+        "BarPercent", typeof(double), typeof(WidgetPeriodLineView),
+        new PropertyMetadata(0d, (owner, _) => ((WidgetPeriodLineView)owner).DrawBar()));
+    private string? _barOf;
     public TextBlock CadenceText { get; } = new()
     {
         FontSize = 10.5, LineHeight = 14, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
@@ -623,7 +738,7 @@ public sealed class WidgetPeriodLineView : StackPanel
         Children.Add(_foot);
     }
 
-    public void Bind(WidgetPeriodLine line, bool isCursor = false, bool startsGroup = false)
+    public void Bind(WidgetPeriodLine line, bool isCursor = false, bool startsGroup = false, bool animate = false)
     {
         PeriodText.Text = line.PeriodLabel;
         // The ring's allowance is named in ordinary text with the ring's own colour on its marker.
@@ -669,11 +784,13 @@ public sealed class WidgetPeriodLineView : StackPanel
             ? new Thickness(12, 0, 6, 0) : new Thickness(12, 2, 6, 0);
         if (showBar)
         {
-            var left = line.RemainingPercent!.Value;
-            _bar.ColumnDefinitions[0].Width = new GridLength(left, GridUnitType.Star);
-            _bar.ColumnDefinitions[1].Width = new GridLength(100 - left, GridUnitType.Star);
+            // Only the same limit moves; a line reused for another limit starts at its value.
+            WidgetMotion.Move(this, BarPercentProperty, line.RemainingPercent!.Value, WidgetAccountModuleView.ValueTime,
+                animate && _barOf == line.PeriodLabel);
+            DrawBar();
             _barFill.SetResourceReference(Border.BackgroundProperty, line.BarBrushKey);
         }
+        _barOf = showBar ? line.PeriodLabel : null;
         // The countdown stays readable; the exact local reset time is one hover away.
         ResetText.ToolTip = line.ResetTooltip is null ? null : UiText.WidgetReset + " " + line.ResetTooltip;
         // Reserve the marker gutter so both period names start in the same column.
@@ -684,6 +801,13 @@ public sealed class WidgetPeriodLineView : StackPanel
             : isCursor ? UiText.T("Shown in the ring as the representative limit. It does not mean the model used last.",
                 "링에 표시하는 대표 한도입니다. 최근 사용한 모델을 뜻하지 않습니다.")
             : UiText.T("Shown in the ring", "링에 표시되는 기간");
+    }
+
+    private void DrawBar()
+    {
+        var left = Math.Clamp((double)GetValue(BarPercentProperty), 0, 100);
+        _bar.ColumnDefinitions[0].Width = new GridLength(left, GridUnitType.Star);
+        _bar.ColumnDefinitions[1].Width = new GridLength(100 - left, GridUnitType.Star);
     }
 
     private sealed class CadenceHeaderGrid : Grid
