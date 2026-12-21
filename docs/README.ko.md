@@ -6,7 +6,7 @@ Windows 트레이에서 **여러 Codex·Claude·Cursor 프로필의 사용률, �
 
 선택한 계정은 상세 카드와 트레이에 표시되며, 위젯은 여러 계정을 나란히 비교하면서 선택한 계정을 강조합니다.
 
-미리보기는 합성 계정으로 촬영했습니다. 개요와 계정 상세 미리보기는 **0.13.1** 기준입니다. 다른 미리보기와 과거 비교 화면의 버전은 [이미지 가이드](images/README.md)에서 확인할 수 있습니다.
+미리보기는 합성 계정으로 촬영했습니다. 개요와 계정 상세 미리보기는 **0.14.0** 기준입니다. 다른 미리보기와 과거 비교 화면의 버전은 [이미지 가이드](images/README.md)에서 확인할 수 있습니다.
 
 **Windows x64:** 지원 중인 Windows 11 또는 Windows 10 Enterprise LTSC 1809 또는 Enterprise/IoT Enterprise LTSC 21H2 에디션을 사용하세요. Windows API 최소 버전은 1809로 유지하지만 일반 Windows 10 에디션은 .NET 10 공급업체 지원 범위 밖입니다. [OS 호환성과 이전 조건](DOTNET10-MIGRATION.md#operating-systems)을 확인하세요. 0.10.0 소스 빌드에는 .NET 10 런타임이 포함됩니다.
 

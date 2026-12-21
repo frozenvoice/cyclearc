@@ -270,6 +270,8 @@ internal static class WidgetMiniChecks
                 Check(!widget.IsActive, $"{label} activated the widget.");
                 if (directory is not null) AccountUiChecks.RenderCurrent((FrameworkElement)VisualTreeHelper.GetChild(dot.Preview.Tip, 0),
                     Path.Combine(directory, $"mini-preview-{name}-{suffix}-{zoom}.png"));
+                if (directory is not null && name == "worse" && zoom == 150)
+                    RenderPlaced([(dot.Preview.Tip, tip), ((FrameworkElement)widget.Content, pill)], Path.Combine(directory, $"mini-preview-placed-{suffix}.png"));
             }
             finally { widget.Close(); }
         }
@@ -304,6 +306,27 @@ internal static class WidgetMiniChecks
             Check(!Dot().Preview.Tip.IsOpen, "The preview outlived a hidden widget.");
         }
         finally { widget.Close(); }
+    }
+
+    // The windows as they stand on screen, without what is behind them.
+    private static void RenderPlaced((FrameworkElement Content, Rect Bounds)[] parts, string path)
+    {
+        var all = parts.Select(part => part.Bounds).Aggregate(Rect.Union);
+        var bitmap = new RenderTargetBitmap((int)all.Width, (int)all.Height, 96, 96, PixelFormats.Pbgra32);
+        foreach (var (content, bounds) in parts)
+        {
+            var size = new Size(bounds.Width, bounds.Height);
+            var own = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+            own.Render(content);
+            var placed = new DrawingVisual();
+            using (var drawing = placed.RenderOpen())
+                drawing.DrawImage(own, new Rect(new Point(bounds.X - all.X, bounds.Y - all.Y), size));
+            bitmap.Render(placed);
+        }
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     private static Rect Bounds(Visual visual)
