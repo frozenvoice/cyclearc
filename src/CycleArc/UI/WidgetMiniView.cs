@@ -1,0 +1,408 @@
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using CycleArc.Codex;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using Orientation = System.Windows.Controls.Orientation;
+using Point = System.Windows.Point;
+using Size = System.Windows.Size;
+
+namespace CycleArc.UI;
+
+/// <summary>
+/// The mini widget's pill: the selected account expanded, every other account as a dot in
+/// account-management order. Segments are rebound in place, so a switch animates between two
+/// widths whose sum is constant and the window never resizes for it.
+/// </summary>
+public sealed class WidgetMiniView : Border
+{
+    private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal };
+    private readonly List<WidgetMiniSegment> _segments = [];
+    private readonly DispatcherTimer _doneTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    private bool _refreshing;
+
+    /// Keyboard or accessibility activation. Pointer clicks go through the widget's drag gesture.
+    public event Action<string>? Activated;
+
+    public IReadOnlyList<WidgetMiniSegment> Segments => _segments;
+
+    /// Client-area animation is Windows' own "Animation effects" switch.
+    internal static bool Animates => SystemParameters.ClientAreaAnimation;
+
+    public WidgetMiniView()
+    {
+        Tag = "WidgetMini";
+        Height = WidgetMiniLayout.Height;
+        // The shared backdrop draws the border; this keeps its room and takes clicks and drags.
+        Padding = new Thickness(5, 1, 5, 1);
+        Background = System.Windows.Media.Brushes.Transparent;
+        ClipToBounds = true;
+        Child = _row;
+        _doneTimer.Tick += (_, _) => ShowDone(false);
+        Unloaded += (_, _) => ShowDone(false);
+    }
+
+    public void Bind(IReadOnlyList<WidgetMiniModel> models)
+    {
+        Width = WidgetMiniLayout.Width(models.Count);
+        while (_segments.Count < models.Count)
+        {
+            var segment = new WidgetMiniSegment(_segments.Count);
+            segment.Activated += () => Activated?.Invoke(segment.ProfileId);
+            _segments.Add(segment);
+            _row.Children.Add(segment);
+        }
+        while (_segments.Count > models.Count)
+        {
+            _segments.RemoveAt(_segments.Count - 1);
+            _row.Children.RemoveAt(_row.Children.Count - 1);
+        }
+        for (var i = 0; i < models.Count; i++) _segments[i].Bind(models[i], _refreshing);
+    }
+
+    /// <summary>
+    /// Follows the shared refresh. Its end is confirmed only on an account whose own state is
+    /// healthy; a failed one keeps its last numbers and its warning instead.
+    /// </summary>
+    public void SetRefreshing(bool refreshing)
+    {
+        if (_refreshing == refreshing) return;
+        _refreshing = refreshing;
+        foreach (var segment in _segments) segment.SetRefreshing(refreshing);
+        ShowDone(!refreshing && IsVisible);
+    }
+
+    private void ShowDone(bool done)
+    {
+        _doneTimer.Stop();
+        foreach (var segment in _segments) segment.SetDone(done);
+        if (done) _doneTimer.Start();
+    }
+}
+
+/// <summary>One account in the pill, either expanded or a dot.</summary>
+public sealed class WidgetMiniSegment : Border
+{
+    private static readonly TimeSpan SwitchTime = TimeSpan.FromSeconds(0.28);
+    private static readonly TimeSpan FadeTime = TimeSpan.FromSeconds(0.18);
+    private const double InnerHeight = WidgetMiniLayout.Height - 2;
+
+    private readonly WidgetMiniMark _mark = new();
+    private readonly System.Windows.Shapes.Path _spinner = new()
+    {
+        // About a quarter turn, just outside the ring.
+        Data = Geometry.Parse("M12,1.7 A10.3,10.3 0 0 1 22.3,12"),
+        StrokeThickness = 1.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center,
+        RenderTransformOrigin = new Point(0.5, 0.5), Visibility = Visibility.Collapsed
+    };
+    private readonly RotateTransform _spin = new();
+    private readonly System.Windows.Shapes.Ellipse _ping = new()
+    {
+        Width = 10, Height = 10, StrokeThickness = 1.5, Opacity = 0, IsHitTestVisible = false,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        RenderTransformOrigin = new Point(0.5, 0.5)
+    };
+    private readonly ScaleTransform _pingScale = new();
+    private readonly System.Windows.Shapes.Path _warning = new()
+    {
+        Data = Geometry.Parse("M6.5,1 L12,11 L1,11 Z M6.5,4.6 L6.5,7.4 M6.5,8.9 L6.5,9.5"),
+        Width = 11, Height = 10, Stretch = Stretch.Uniform, StrokeThickness = 1.1, StrokeLineJoin = PenLineJoin.Round,
+        StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+        Margin = new Thickness(0, 0, 0, 2), Visibility = Visibility.Collapsed
+    };
+    private readonly MiniTextRow _text;
+    private readonly int _index;
+    private AnimationClock? _spinClock, _breatheClock;
+    private bool _refreshing, _done, _spacePressed;
+
+    public event Action? Activated;
+    public WidgetMiniModel? Model { get; private set; }
+    public string ProfileId => Model?.ProfileId ?? "";
+    public TextBlock NameText { get; } = new() { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+    public TextBlock ValueText { get; } = new() { FontSize = 12, FontWeight = FontWeights.Bold, Margin = new Thickness(5, 0, 0, 0) };
+    public TextBlock SlotText { get; } = new() { FontSize = 10, Margin = new Thickness(5, 0, 0, 0) };
+    internal WidgetMiniMark Mark => _mark;
+    internal FrameworkElement Spinner => _spinner;
+    internal FrameworkElement Warning => _warning;
+    internal FrameworkElement TextArea => _text;
+    internal bool IsPinging { get; private set; }
+
+    public WidgetMiniSegment(int index)
+    {
+        _index = index;
+        Height = InnerHeight;
+        CornerRadius = new CornerRadius(InnerHeight / 2);
+        BorderThickness = new Thickness(1);
+        BorderBrush = System.Windows.Media.Brushes.Transparent;
+        Background = System.Windows.Media.Brushes.Transparent;
+        ClipToBounds = true;
+        Focusable = true;
+        FocusVisualStyle = null;
+        Cursor = System.Windows.Input.Cursors.Hand;
+        KeyboardNavigation.SetIsTabStop(this, true);
+
+        _spinner.RenderTransform = _spin;
+        _spinner.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        _ping.RenderTransform = _pingScale;
+        _warning.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "StaleBrush");
+        _warning.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "BgBrush");
+        NameText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+
+        var cell = new Grid { Width = WidgetMiniLayout.DotWidth, Height = InnerHeight };
+        cell.Children.Add(_mark);
+        cell.Children.Add(_spinner);
+        cell.Children.Add(_ping);
+        cell.Children.Add(_warning);
+        _text = new MiniTextRow(NameText, ValueText, SlotText)
+        {
+            Width = WidgetMiniLayout.ExpandedWidth - WidgetMiniLayout.DotWidth, Height = InnerHeight
+        };
+        // A canvas keeps the text at its full width while the segment is still opening. It starts
+        // under the focus border, so focusing an account never shifts its content.
+        var body = new Canvas { Margin = new Thickness(-1) };
+        Canvas.SetLeft(_text, WidgetMiniLayout.DotWidth);
+        body.Children.Add(cell);
+        body.Children.Add(_text);
+        Child = body;
+
+        Loaded += (_, _) => UpdateActivity();
+        IsVisibleChanged += (_, _) => UpdateActivity();
+        Unloaded += (_, _) => UpdateActivity();
+    }
+
+    public void Bind(WidgetMiniModel model, bool refreshing)
+    {
+        var previous = Model;
+        Model = model;
+        if (previous?.ProfileId != model.ProfileId) _spacePressed = false;
+        // Another account taking this slot, a first bind and a hidden widget all land directly.
+        var animate = previous is not null && previous.ProfileId == model.ProfileId
+            && previous.IsExpanded != model.IsExpanded && IsVisible && WidgetMiniView.Animates;
+        _refreshing = refreshing;
+        NameText.Text = model.Name;
+        ValueText.Text = model.RemainingText;
+        ValueText.SetResourceReference(TextBlock.ForegroundProperty, model.IsExhausted ? "DangerBrush" : "TextBrush");
+        ApplySlot();
+
+        _mark.Bind(model);
+        _ping.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, model.DotBrushKey);
+        _warning.Visibility = model.IsExpanded && model.IsWarning ? Visibility.Visible : Visibility.Collapsed;
+        Move(this, WidthProperty, model.IsExpanded ? WidgetMiniLayout.ExpandedWidth : WidgetMiniLayout.DotWidth, SwitchTime, animate);
+        Move(_mark, WidgetMiniMark.OpenProperty, model.IsExpanded ? 1 : 0, SwitchTime, animate);
+        Move(_text, OpacityProperty, model.IsExpanded ? 1 : 0, FadeTime, animate);
+
+        ToolTip = model.Tooltip;
+        AutomationProperties.SetName(this, model.AccessibleName);
+        AutomationProperties.SetHelpText(this, model.IsExpanded
+            ? UiText.T("Press Enter or Space to open or close account details.", "Enter 또는 Space를 눌러 계정 상세를 열거나 닫습니다.")
+            : UiText.T("Press Enter or Space to show this account.", "Enter 또는 Space를 눌러 이 계정을 표시합니다."));
+        if (model.WorsenedFrom(previous)) Ping();
+        UpdateActivity();
+    }
+
+    public void SetRefreshing(bool refreshing)
+    {
+        _refreshing = refreshing;
+        UpdateActivity();
+    }
+
+    public void SetDone(bool done)
+    {
+        _done = done;
+        ApplySlot();
+    }
+
+    private void ApplySlot()
+    {
+        if (Model is not { } model) return;
+        var done = _done && model.IsAvailable && !model.IsWarning;
+        SlotText.Text = done ? UiText.T("Done", "완료") : model.ResetText;
+        SlotText.SetResourceReference(TextBlock.ForegroundProperty,
+            done ? "OkBrush" : model.IsExhausted ? "DangerBrush" : "MutedBrush");
+    }
+
+    // The opening and closing widths share one duration and easing, so their sum stays constant.
+    // The base value is always the destination: when the animation ends, or a rebind arrives in
+    // the middle of it, the property is already where it belongs.
+    private static void Move(FrameworkElement target, DependencyProperty property, double to, TimeSpan duration, bool animate)
+    {
+        var from = (double)target.GetValue(property);
+        target.SetValue(property, to);
+        if (!animate) return;
+        target.BeginAnimation(property, new DoubleAnimation(from, to, duration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    /// <summary>
+    /// Repeating clocks run only while a refresh is on and the pill is on screen. Without
+    /// animation the same state stays readable as a still arc and dimmed dots.
+    /// </summary>
+    private void UpdateActivity()
+    {
+        var active = Model is not null && (_refreshing || Model.IsRefreshing);
+        var expanded = Model?.IsExpanded == true;
+        var moving = active && IsLoaded && IsVisible && WidgetMiniView.Animates;
+        _spinner.Visibility = active && expanded ? Visibility.Visible : Visibility.Collapsed;
+        if (moving && expanded)
+        {
+            if (_spinClock is null)
+            {
+                _spinClock = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever }.CreateClock();
+                _spin.ApplyAnimationClock(RotateTransform.AngleProperty, _spinClock);
+            }
+        }
+        else if (_spinClock is not null)
+        {
+            FlyoutWindow.StopClock(ref _spinClock);
+            _spin.ApplyAnimationClock(RotateTransform.AngleProperty, null);
+        }
+
+        if (moving && !expanded)
+        {
+            if (_breatheClock is null)
+            {
+                _breatheClock = new DoubleAnimation(1, 0.35, TimeSpan.FromSeconds(0.9))
+                {
+                    BeginTime = TimeSpan.FromSeconds(0.2 * _index), AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever
+                }.CreateClock();
+                _mark.ApplyAnimationClock(OpacityProperty, _breatheClock);
+            }
+        }
+        else if (_breatheClock is not null)
+        {
+            FlyoutWindow.StopClock(ref _breatheClock);
+            _mark.ApplyAnimationClock(OpacityProperty, null);
+        }
+        _mark.Opacity = active && !expanded && !WidgetMiniView.Animates ? 0.6 : 1;
+    }
+
+    // An account that became more urgent asks for a look three times; it never takes the pill over.
+    private void Ping()
+    {
+        if (!IsVisible || !WidgetMiniView.Animates) return;
+        var length = TimeSpan.FromSeconds(1.1);
+        var repeat = new RepeatBehavior(3);
+        var fade = new DoubleAnimation(0.9, 0, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
+        fade.Completed += (_, _) => IsPinging = false;
+        IsPinging = true;
+        var grow = new DoubleAnimation(0.8, 2.1, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
+        _pingScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        _pingScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        _ping.BeginAnimation(OpacityProperty, fade);
+    }
+
+    protected override void OnMouseEnter(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseEnter(e);
+        ApplySurface();
+    }
+
+    protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        ApplySurface();
+    }
+
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        ApplySurface();
+    }
+
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        _spacePressed = false;
+        base.OnLostKeyboardFocus(e);
+        ApplySurface();
+    }
+
+    private void ApplySurface()
+    {
+        if (IsMouseOver) SetResourceReference(BackgroundProperty, "WidgetModuleHoverBrush");
+        else Background = System.Windows.Media.Brushes.Transparent;
+        if (IsKeyboardFocused) SetResourceReference(BorderBrushProperty,
+            SystemParameters.HighContrast ? System.Windows.SystemColors.HighlightBrushKey : "AccentBrush");
+        else BorderBrush = System.Windows.Media.Brushes.Transparent;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (Keyboard.Modifiers != ModifierKeys.None || e.Key is not (Key.Enter or Key.Space)) return;
+        e.Handled = true;
+        if (e.IsRepeat) return;
+        if (e.Key == Key.Enter) Activate();
+        else _spacePressed = true;
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e);
+        if (e.Key != Key.Space || !_spacePressed) return;
+        _spacePressed = false;
+        e.Handled = true;
+        if (Keyboard.Modifiers == ModifierKeys.None) Activate();
+    }
+
+    private void Activate()
+    {
+        if (IsEnabled && IsVisible && ProfileId.Length > 0) Activated?.Invoke();
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(WidgetMiniSegment owner) : FrameworkElementAutomationPeer(owner), IInvokeProvider
+    {
+        protected override string GetClassNameCore() => nameof(WidgetMiniSegment);
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
+        public override object? GetPattern(PatternInterface patternInterface) =>
+            patternInterface == PatternInterface.Invoke ? this : base.GetPattern(patternInterface);
+        public void Invoke()
+        {
+            if (!owner.IsEnabled) throw new ElementNotEnabledException();
+            var requested = owner.ProfileId;
+            owner.Dispatcher.BeginInvoke(new Action(() => { if (owner.ProfileId == requested) owner.Activate(); }));
+        }
+    }
+
+    /// Name, number and reset time on one line. Only the name gives way; the others are never trimmed.
+    private sealed class MiniTextRow : System.Windows.Controls.Panel
+    {
+        public MiniTextRow(params TextBlock[] parts)
+        {
+            foreach (var part in parts) Children.Add(part);
+        }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            var used = 0d;
+            for (var i = 1; i < InternalChildren.Count; i++)
+            {
+                InternalChildren[i].Measure(new Size(double.PositiveInfinity, available.Height));
+                used += InternalChildren[i].DesiredSize.Width;
+            }
+            InternalChildren[0].Measure(new Size(Math.Max(0, available.Width - used), available.Height));
+            return new Size(0, 0); // Width and Height are fixed by the segment.
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            var x = 0d;
+            foreach (UIElement child in InternalChildren)
+            {
+                var size = child.DesiredSize;
+                child.Arrange(new Rect(x, (final.Height - size.Height) / 2, size.Width, size.Height));
+                x += size.Width;
+            }
+            return final;
+        }
+    }
+}

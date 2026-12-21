@@ -45,6 +45,7 @@ public partial class FloatingWidget : Window
     public FloatingWidget()
     {
         InitializeComponent();
+        InitializeMini();
         UpdateZoomControls();
         ShowActivated = false;
         ContentRendered += (_, _) =>
@@ -142,6 +143,14 @@ public partial class FloatingWidget : Window
             _modules[i].BindFinancialSummary(accounts[i].Snapshot, _showMoney, _showResets, now ?? DateTimeOffset.UtcNow);
         }
         _workAreas = workAreas;
+        _models = models;
+        ShowMini();
+        if (IsMini)
+        {
+            LastLayout = null;
+            ApplyBoundSize();
+            return;
+        }
         var previous = LastLayout;
         LastLayout = ArrangeModules(models.Count, CurrentWorkArea(_workAreas));
         // A second measure sees DPI-rounded child heights and can move the formula by a
@@ -279,9 +288,14 @@ public partial class FloatingWidget : Window
         ZoomPercent = next;
         WidgetScale.ScaleX = WidgetScale.ScaleY = ZoomScale;
         UpdateZoomControls();
+        _tray?.SetZoom(ZoomPercent);
         // The grid is measured unscaled, so a changed scale changes how many modules fit even
         // when the account count has not: relayout rather than trusting the shape cache.
-        if (changed) Relayout();
+        if (changed)
+        {
+            Relayout();
+            _tray?.Reposition();
+        }
         if (changed && notify) ZoomChanged?.Invoke(ZoomPercent);
     }
 
@@ -326,12 +340,14 @@ public partial class FloatingWidget : Window
         };
         if (next is null) return false;
         SetZoom(next.Value);
+        if (IsMini) _tray?.ShowBriefly();
         return true;
     }
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (TryHandleZoomShortcut(e.Key, Keyboard.Modifiers)) e.Handled = true;
+        else if (TryMoveIntoTray(e.Key, Keyboard.Modifiers)) e.Handled = true;
         else if (WindowShortcuts.IsRefresh(e.Key, Keyboard.Modifiers))
         {
             e.Handled = true;
@@ -345,6 +361,7 @@ public partial class FloatingWidget : Window
         if (WindowShortcuts.WheelZoom(e.Delta, Keyboard.Modifiers, ZoomPercent) is not { } next) return;
         e.Handled = true;
         SetZoom(next);
+        if (IsMini) _tray?.ShowBriefly();
     }
 
     private void OnZoomInClick(object sender, RoutedEventArgs e)
@@ -400,6 +417,8 @@ public partial class FloatingWidget : Window
     {
         WidgetRefreshButton.IsEnabled = !refreshing;
         UpdateRefreshLabel(refreshing);
+        MiniPanel.SetRefreshing(refreshing);
+        _tray?.SetRefreshing(refreshing);
     }
 
     private void UpdateRefreshLabel(bool refreshing)
@@ -435,7 +454,11 @@ public partial class FloatingWidget : Window
     }
 
     /// Shows an opacity on the ground without saving or relayout, for the settings slider.
-    public void PreviewBackgroundOpacity(double opacity) => WidgetBackdrop.Opacity = Math.Clamp(opacity, 0.3, 1);
+    public void PreviewBackgroundOpacity(double opacity)
+    {
+        WidgetBackdrop.Opacity = Math.Clamp(opacity, 0.3, 1);
+        _tray?.SetGroundOpacity(WidgetBackdrop.Opacity);
+    }
 
     public void ApplyDisplayOptions(AppSettings settings)
     {
@@ -448,6 +471,7 @@ public partial class FloatingWidget : Window
             // The column count depends on the module width, so the grid is rebuilt.
             _shape = (-1, -1, -1);
         }
+        ApplyMini(settings.WidgetMini);
     }
 
     public void Apply(AppSettings settings)
@@ -464,7 +488,7 @@ public partial class FloatingWidget : Window
             Top = double.IsFinite(settings.WidgetTop) ? settings.WidgetTop : 40;
             // Only the ground fades; text, rings and icons keep full contrast.
             Opacity = 1;
-            WidgetBackdrop.Opacity = Math.Clamp(settings.WidgetOpacity, 0.3, 1);
+            PreviewBackgroundOpacity(settings.WidgetOpacity);
             Topmost = settings.WidgetAlwaysOnTop;
             SetClickThrough(settings.WidgetClickThrough);
             Cursor = settings.WidgetClickThrough ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.SizeAll;

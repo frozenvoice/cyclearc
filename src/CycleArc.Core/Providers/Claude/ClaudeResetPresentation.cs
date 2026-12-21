@@ -24,6 +24,14 @@ public static class ClaudeResetPresentation
         _ => CodexDeadlineFormatting.ResetCountdown(window.ResetsAt, now)
     };
 
+    /// The mini widget's one-unit form; an unconfirmed reset never reads as a new cycle.
+    public static string ShortCountdown(CodexQuotaWindow window, DateTimeOffset now) => window.ResetObservation?.State switch
+    {
+        ClaudeResetObservationState.Elapsed or ClaudeResetObservationState.Stale => UiText.T("due", "대기"),
+        ClaudeResetObservationState.NotProvided => CodexDeadlineFormatting.NoShortReset,
+        _ => CodexDeadlineFormatting.ShortReset(window.ResetsAt, now)
+    };
+
     public static string SourceLabel(ClaudeResetSource source) => source switch
     {
         ClaudeResetSource.Server => "OAuth",

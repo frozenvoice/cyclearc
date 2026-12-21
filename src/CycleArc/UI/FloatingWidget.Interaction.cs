@@ -19,7 +19,8 @@ public partial class FloatingWidget
             || IsScrollChrome(e.OriginalSource as DependencyObject)) return;
         _dragFromDevice = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice
             ?? System.Windows.Media.Matrix.Identity;
-        _pressedProfileId = ModuleAt(e.OriginalSource as DependencyObject)?.ProfileId;
+        _pressedProfileId = ModuleAt(e.OriginalSource as DependencyObject)?.ProfileId
+            ?? Ancestors(e.OriginalSource as DependencyObject).OfType<WidgetMiniSegment>().FirstOrDefault()?.ProfileId;
         var pointer = PointerOnScreen(e);
         BeginDrag(pointer);
         e.Handled = true;
@@ -89,6 +90,7 @@ public partial class FloatingWidget
                 EdgeAnchors = default;
                 _dragAnchorsCleared = true;
             }
+            _tray?.Suppress(true);
             SetPosition(position.Left, position.Top);
         }
     }
@@ -118,12 +120,20 @@ public partial class FloatingWidget
                 Relayout();
             }
             Moved?.Invoke(Left, Top);
+            _tray?.Suppress(false);
             return;
         }
         if (_sizeApplyPending) Relayout();
         if (gesture is null || !allowClick) return;
         if (!string.IsNullOrEmpty(pressed))
         {
+            if (IsMini)
+            {
+                // Keep Ctrl +/- on the widget after a switch; opening details moves on to the popup.
+                TakeKeyboardFocus();
+                ActivateMini(pressed);
+                return;
+            }
             // Selecting reuses the existing selection state; it never starts a login or a request.
             OpenAccountDetails(pressed);
             return;

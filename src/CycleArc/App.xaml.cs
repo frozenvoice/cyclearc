@@ -127,7 +127,8 @@ public partial class App : Application
                 account.DisplayName + " · " + account.Profile.Provider.Name(), account.Profile.Id == overview.SelectedId)).ToArray();
         };
         _tray.WidgetStateProvider = () => new TrayWidgetState(_settings.FloatingWidgetEnabled,
-            _settings.WidgetClickThrough, _settings.WidgetAlwaysOnTop);
+            _settings.WidgetClickThrough, _settings.WidgetAlwaysOnTop, _settings.WidgetMini);
+        _tray.WidgetMiniToggled += enabled => ChangeWidgetOption(() => _settings.WidgetMini = enabled);
         _tray.WidgetClickThroughToggled += enabled => ChangeWidgetOption(() => _settings.WidgetClickThrough = enabled);
         _tray.WidgetTopmostToggled += enabled => ChangeWidgetOption(() => _settings.WidgetAlwaysOnTop = enabled);
         var accounts = new CodexAccountStore();

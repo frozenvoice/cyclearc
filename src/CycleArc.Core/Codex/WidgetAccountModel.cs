@@ -25,6 +25,11 @@ public sealed record WidgetPeriodLine(
     public double? RemainingPercent { get; init; }
     // Usage band of the unrounded value, the same rule the rings use.
     public string BarBrushKey { get; init; } = UsageRingBands.ArcBrushKey(UsageRingBand.Normal);
+    // Urgency of this limit, or null when its usage is unknown. An approximate zero is near the
+    // limit, never exhausted, matching the ring's own label.
+    public UsageRingBand? Band { get; init; }
+    // One-unit countdown for the mini widget; ResetText and the tooltip keep the full wording.
+    public string ShortResetText { get; init; } = CodexDeadlineFormatting.NoShortReset;
 }
 
 /// <summary>
@@ -178,9 +183,17 @@ public sealed record WidgetAccountModel(
                 UsagePercentFormatting.WidgetRemaining(window, snapshot)),
             RemainingPercent = window.UsedPercent is >= 0 and <= 100 && double.IsFinite(window.UsedPercent.Value)
                 ? window.RemainingPercent : null,
-            BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent))
+            BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
+            Band = LimitBand(window, snapshot),
+            ShortResetText = window.ResetObservation is null ? CodexDeadlineFormatting.ShortReset(window.ResetsAt, at)
+                : ClaudeResetPresentation.ShortCountdown(window, at)
         }).ToArray();
     }
+
+    private static UsageRingBand? LimitBand(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
+        window.IsEnabled == false || window.IsUnlimited || !UsagePercentFormatting.IsValid(window.UsedPercent) ? null
+            : UsagePercentFormatting.IsApproximateZero(window, snapshot) ? UsageRingBand.NearLimit
+            : UsageRingBands.From(window.UsedPercent);
 
     private static WidgetPeriodLine CursorLine(CodexQuotaWindow window, CodexRingPresentation ring, DateTimeOffset at)
     {
@@ -206,7 +219,9 @@ public sealed record WidgetAccountModel(
             // unlimited and disabled allowances keep their text only.
             RemainingPercent = window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null
                 && window.UsedPercent is >= 0 and <= 100 ? window.RemainingPercent : null,
-            BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent))
+            BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
+            Band = LimitBand(window),
+            ShortResetText = CodexDeadlineFormatting.ShortReset(window.ResetsAt, at)
         };
     }
 

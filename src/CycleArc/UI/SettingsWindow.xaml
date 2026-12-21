@@ -293,6 +293,15 @@
                                         <Grid Style="{StaticResource SettingsRow}" MinHeight="72">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel VerticalAlignment="Center" Margin="0,12,16,12">
+                                                <TextBlock x:Name="WidgetMiniLabel" Style="{StaticResource SettingsLabel}"/>
+                                                <TextBlock x:Name="WidgetMiniHint" Style="{StaticResource SettingsHint}" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                            <CheckBox x:Name="WidgetMiniBox" Grid.Column="1" Style="{StaticResource SettingsSwitch}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <Border Style="{StaticResource SettingsDivider}"/>
+                                        <Grid Style="{StaticResource SettingsRow}" MinHeight="72">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,12,16,12">
                                                 <TextBlock x:Name="WidgetCompactLabel" Style="{StaticResource SettingsLabel}"/>
                                                 <TextBlock x:Name="WidgetCompactHint" Style="{StaticResource SettingsHint}" Margin="0,4,0,0"/>
                                             </StackPanel>

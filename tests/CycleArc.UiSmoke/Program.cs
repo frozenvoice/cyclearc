@@ -168,6 +168,16 @@ internal static class Program
                 AccountFeatureUiChecks.Run(args.Length == 2 ? args[1] : null);
                 return 0;
             }
+            if (args is ["--widget-mini"] or ["--widget-mini", _])
+            {
+                WidgetMiniChecks.Run(args.Length == 2 ? args[1] : null);
+                return 0;
+            }
+            if (args is ["--widget-mini-native"])
+            {
+                WidgetMiniChecks.RunNative();
+                return 0;
+            }
             if (args is ["--shortcuts"])
             {
                 ShortcutChecks.Run();
@@ -458,6 +468,8 @@ internal static class Program
             ShortcutChecks.RunEmptyState();
             Begin("account-features");
             AccountFeatureUiChecks.Run();
+            Begin("widget-mini");
+            WidgetMiniChecks.Run();
             Begin("tray-widget");
             TrayWidgetChecks.Run(app);
             Begin("environment-callbacks");

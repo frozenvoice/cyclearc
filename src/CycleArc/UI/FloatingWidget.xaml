@@ -117,6 +117,9 @@
             BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="1"
             IsHitTestVisible="False"/>
+    <!-- The mini widget: one pill in place of the header and modules, on the same ground. -->
+    <ui:WidgetMiniView x:Name="MiniPanel" Visibility="Collapsed"
+                       HorizontalAlignment="Left" VerticalAlignment="Top"/>
     <!-- Transparent, not null, so empty parts of the widget still take clicks and drags. -->
     <Border x:Name="WidgetPanel"
             Background="Transparent"

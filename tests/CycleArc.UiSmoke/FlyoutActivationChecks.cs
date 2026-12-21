@@ -117,6 +117,18 @@ internal static class FlyoutActivationChecks
                         "A header click did not leave the keyboard on the widget.");
                     Require(!flyout.IsActive, "A header click activated the popup.");
 
+                    // The mini widget's expanded account opens and closes the same popup.
+                    settings.WidgetMini = true;
+                    applyWidget.Invoke(app, null); Pump();
+                    Require(widget.IsMini && ReferenceEquals(controller.CurrentWindow, widget), "Mini did not apply to the open widget.");
+                    Click(widget); Pump();
+                    Require(!flyout.IsVisible, "The mini widget's expanded account did not close the open popup.");
+                    Click(widget); Pump();
+                    Require(flyout.IsVisible && flyout.IsActive, "The mini widget's expanded account did not open the popup.");
+                    SetActiveWindow(new WindowInteropHelper(focusWindow).Handle);
+                    Click(widget); Pump();
+                    Require(!flyout.IsVisible, "The mini widget did not close a popup in view that was no longer active.");
+
                     Require(manager.SelectedId == profile.Id && provider.RefreshCalls == 0,
                         "Popup inspection changed the account or fetched usage.");
                     count++;

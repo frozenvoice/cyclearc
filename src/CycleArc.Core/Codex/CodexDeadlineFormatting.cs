@@ -53,6 +53,23 @@ public static class CodexDeadlineFormatting
             : UiText.T("in under a minute", "1분 미만 후");
     }
 
+    /// <summary>Shown by the mini widget when no reset time was reported.</summary>
+    public const string NoShortReset = "–";
+
+    /// <summary>
+    /// The largest unit of the countdown alone ("6d" / "6일"), for the mini widget's narrow slot.
+    /// It rounds down like <see cref="ResetCountdown"/> and never counts through zero.
+    /// </summary>
+    public static string ShortReset(DateTimeOffset? deadline, DateTimeOffset now)
+    {
+        if (deadline is null) return NoShortReset;
+        var left = deadline.Value - now;
+        if (left <= TimeSpan.Zero) return UiText.T("due", "대기");
+        if (left.TotalDays >= 1) return UiText.T($"{left.Days}d", $"{left.Days}일");
+        if (left.TotalHours >= 1) return UiText.T($"{left.Hours}h", $"{left.Hours}시간");
+        return left.TotalMinutes >= 1 ? UiText.T($"{left.Minutes}m", $"{left.Minutes}분") : UiText.T("<1m", "<1분");
+    }
+
     /// The exact local reset time behind the countdown, or null when the server gave none.
     public static string? ResetStampTooltip(DateTimeOffset? deadline) => deadline is null ? null
         : DisplayFormatting.FormatStamp(deadline.Value);

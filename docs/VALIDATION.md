@@ -2,6 +2,23 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Mini widget (2026-12-21 Asia/Seoul), development source, not installed:
+  - Change: `WidgetMini` (off by default) shows the floating widget as one 28 DIP pill: the selected
+    account with what is left and its reset, a dot for each other account, and hover tools in a
+    separate popup beside it. Settings, the widget menu and the tray menu switch it.
+  - Unit suite: 1,858 passed, 0 failed.
+  - Production WPF windows with synthetic accounts (`--widget-mini`): ten states in EN/KO and
+    Dark/Light at 80/100/150% app zoom, uncut numbers and resets, constant width through a switch,
+    corner attachment through zoom, mode and account-count changes, tool side, delayed zoom, refresh
+    result, keyboard reach, live theme change, ground-only opacity and return to the full widget.
+    `--settings-window`, `--tray-widget` and `--flyout-activation` cover the switch, the menus and
+    opening and closing the popup from the pill.
+  - Real pointer input over a synthetic widget (`--widget-mini-native`): hover delays, tool presses
+    without taking the foreground, dot click, details toggle, drag, and no tools while click-through.
+  - The argument-free UiSmoke suite reached `[ui-smoke] COMPLETE` with exit 0.
+  - Not verified: Windows display scaling other than 100% (all three monitors here are 96 DPI; tool
+    placement at 150% has a unit test only), Windows animation effects turned off, the installed app
+    with real accounts, and the full `dev-run.ps1` gate.
 - Cursor session expiry (2026-12-14 Asia/Seoul):
   - Diagnosis on the working profile, read only: the stored Cursor access JWT expired at
     2026-12-14 02:21, about 25 h after Cursor last wrote its database. Cursor's session logs
