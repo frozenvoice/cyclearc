@@ -5,6 +5,9 @@ namespace CycleArc.Codex;
 
 public enum WidgetMiniDot { Normal, Caution, NearLimit, Exhausted, Unverified }
 
+/// <summary>One limit in a dot's preview.</summary>
+public sealed record WidgetMiniLimit(string Label, string RemainingText, string ResetText, string BrushKey);
+
 /// <summary>
 /// One account in the mini widget, projected from the same <see cref="WidgetAccountModel"/> the
 /// full widget shows. The expanded account follows the shared selection, so the pill, the popup
@@ -27,6 +30,11 @@ public sealed record WidgetMiniModel(
     string Tooltip,
     string AccessibleName)
 {
+    /// <summary>Every limit, not only the one the pill shows: the dot takes the most urgent one's color.</summary>
+    public IReadOnlyList<WidgetMiniLimit> Limits { get; init; } = [];
+
+    public string StatusText { get; init; } = "";
+
     /// <summary>A limit the ring does not show is in a more urgent band than the one it does.</summary>
     public bool HasWorseLimit => IsAvailable && !IsWarning && WorstBand > RingBand;
 
@@ -75,7 +83,12 @@ public sealed record WidgetMiniModel(
             model.RingRemainingValueText, ring.IsAvailable ? ring.RemainingPercent : null,
             model.Periods.FirstOrDefault(period => period.IsRepresentative)?.ShortResetText ?? CodexDeadlineFormatting.NoShortReset,
             ringBand, worst, dot, ring.IsAvailable, ring.IsAvailable && ring.IsExhausted, warning, model.IsRefreshing,
-            string.Join(Environment.NewLine, lines.Append(action)), string.Join(", ", lines));
+            string.Join(Environment.NewLine, lines.Append(action)), string.Join(", ", lines))
+        {
+            Limits = model.Periods.Select(period => new WidgetMiniLimit(period.PeriodLabel, period.DisplayRemainingText, period.ResetText,
+                warning || period.Band is not { } band ? "MutedBrush" : UsageRingBands.ArcBrushKey(band))).ToArray(),
+            StatusText = model.ShowStatusRow ? model.StatusText : ""
+        };
     }
 
     private static string PeriodText(WidgetPeriodLine period)

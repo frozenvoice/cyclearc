@@ -98,6 +98,11 @@ public partial class FloatingWidget
         else AccountSelected?.Invoke(profileId);
     }
 
+    private void ClosePreviews()
+    {
+        foreach (var segment in MiniPanel.Segments) segment.Preview.Close();
+    }
+
     // Tab continues from the pill into the tools, which live in their own popup.
     private bool TryMoveIntoTray(Key key, ModifierKeys modifiers)
     {

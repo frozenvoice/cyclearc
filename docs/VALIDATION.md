@@ -2,6 +2,18 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Mini widget dot preview (2026-12-22 Asia/Seoul), development source:
+  - Change: resting the pointer on a dot for 0.3 s shows that account's limits and reset times above the
+    pill (below it at the top of the screen). It replaces the dot's text tooltip. Every limit is listed
+    with its urgency color, because the dot takes the most urgent one. A failed check says so.
+  - `--widget-mini`: six account states in EN/KO Dark/Light at 80/100/150%, nothing cut, the pill and the
+    selection unchanged, refreshed in place, closed by a drag, a switch and hiding.
+    `--widget-mini-native`: the real pointer passing over a dot shows nothing, staying previews it clear
+    of the tools without taking the foreground, and a click switches and closes it.
+  - Unit suite: 1,860 passed, 0 failed. Argument-free UiSmoke, run alone: `[ui-smoke] COMPLETE`, exit 0;
+    4 of 5,095 window samples touched the main monitor, at its bottom edge.
+  - Not verified: real accounts, monitors with different scales, a screen reader, and the full
+    `dev-run.ps1` gate.
 - Mini widget button and switch fade (2026-12-22 Asia/Seoul), development source:
   - Change: a header button switches to the mini widget. The widget changes layout at once while a
     click-through picture of the old one fades out over it. With one account the product name, and in

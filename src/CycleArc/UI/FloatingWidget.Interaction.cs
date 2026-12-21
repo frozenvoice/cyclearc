@@ -100,6 +100,7 @@ public partial class FloatingWidget
                 _dragAnchorsCleared = true;
             }
             _tray?.Suppress(true);
+            ClosePreviews();
             SetPosition(position.Left, position.Top);
         }
     }

@@ -43,12 +43,14 @@ internal static class WidgetMiniChecks
                 applyTheme.Invoke(null, [theme]);
                 var suffix = $"{(language == UiLanguage.Korean ? "ko" : "en")}-{theme.ToString().ToLowerInvariant()}";
                 States(directory, suffix);
+                DotPreviews(directory, suffix);
             }
             UiText.SetLanguage(UiLanguage.Korean);
             applyTheme.Invoke(null, [AppTheme.Dark]);
             SizesAndEdges();
             SwitchingKeepsTheWidth();
             ClicksAndDrags();
+            DotPreviewClosesAndFlips();
             ToolsZoomAndRefresh();
             KeyboardReachesTheTools();
             BackToTheFullWidget();
@@ -105,8 +107,9 @@ internal static class WidgetMiniChecks
                     Check(open.Warning.IsVisible && open.ValueText.Text == "12%"
                         && widget.MiniView.Segments[0].Model!.Dot == WidgetMiniDot.Unverified,
                         "A failed check lost its last number or its marks.");
-                Check(widget.MiniView.Segments.All(segment => segment.ToolTip is string tip && tip.Contains(segment.Model!.Name, StringComparison.Ordinal)),
-                    "An account has no tooltip naming it.");
+                Check(widget.MiniView.Segments.All(segment => segment.Model!.IsExpanded
+                        ? segment.ToolTip is string tip && tip.Contains(segment.Model.Name, StringComparison.Ordinal)
+                        : ReferenceEquals(segment.ToolTip, segment.Preview.Tip)), "An account has no tooltip, or a dot has no preview.");
                 if (directory is not null)
                     AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"mini-widget-{name}-{suffix}-{zoom}.png"), zoom / 100d);
             }
@@ -224,6 +227,89 @@ internal static class WidgetMiniChecks
             Check(!widget.IsMouseCaptured, "The drag kept the mouse.");
         }
         finally { widget.Close(); }
+    }
+
+    // What a dot shows under the pointer, for each kind of account, without changing the pill.
+    private static void DotPreviews(string? directory, string suffix)
+    {
+        var rows = new (string Name, CodexAccountView Account)[]
+        {
+            ("one-limit", Codex("x", "Codex", 41)), ("worse", Claude("x", "Claude", 24, 88)),
+            ("exhausted", Claude("x", "Claude", 100, 20)), ("unknown", Codex("x", "Codex", null)),
+            ("failed", Failed(Claude("x", "Claude", 88, 20))),
+            ("long", Claude("x", "Busy · Codex 업무 계정 이름이 아주 길어서 한 줄에 다 들어가지 않는 경우", 41, 20))
+        };
+        foreach (var zoom in new[] { 80, 100, 150 })
+        foreach (var (name, account) in rows)
+        {
+            var widget = Mini([Codex("a", "Codex", 41), account], "a", zoom);
+            try
+            {
+                var dot = widget.MiniView.Segments[1];
+                var before = (widget.Left, widget.Top, widget.ActualWidth, dot.ActualWidth);
+                dot.Preview.Tip.IsOpen = true;
+                Pump();
+                var content = (FrameworkElement)dot.Preview.Tip.Content;
+                var texts = AccountUiChecks.Descendants<TextBlock>(content).ToArray();
+                var label = $"Preview {suffix} {name} {zoom}%";
+                Check(texts.Length > 0 && texts[0].Text == account.DisplayName, $"{label} does not name the account.");
+                Check(dot.Model!.Limits.All(limit => texts.Any(text => text.Text == limit.RemainingText)
+                    && texts.Any(text => text.Text == limit.ResetText)), $"{label} misses a limit or its reset time.");
+                Check(texts.Any(text => text.IsVisible && text.Text == dot.Model.StatusText) == dot.Model.IsWarning, $"{label} hides a problem or adds a healthy status.");
+                Check(texts.Where(text => text.IsVisible).All(text => text.TranslatePoint(new Point(text.ActualWidth, 0), content).X <= content.ActualWidth + 0.5),
+                    $"{label} is cut at its right edge.");
+                Check(name != "failed" || dot.Model.StatusText.Length > 0, $"{label}: a failed check looks healthy.");
+                Check(texts.Skip(1).Where(text => text.TextWrapping == TextWrapping.NoWrap).All(text => text.ActualWidth + 0.5 >= Natural(text)),
+                    $"{label} cuts a number.");
+                if (!dot.Model.IsWarning && dot.Model.Limits.Count > 0)
+                    Check(dot.Model.Limits.Any(limit => limit.BrushKey == dot.Model.DotBrushKey), $"{label} does not explain the dot's color.");
+                var (tip, pill) = (Bounds(dot.Preview.Tip), Bounds(widget));
+                Check(tip.Bottom <= pill.Top && pill.Top - tip.Bottom <= 12, $"{label} is not just above the pill ({tip.Bottom}/{pill.Top}).");
+                Check(widget.MiniView.Segments[0].Model!.IsExpanded
+                    && before == (widget.Left, widget.Top, widget.ActualWidth, dot.ActualWidth), $"{label} moved the pill.");
+                Check(!widget.IsActive, $"{label} activated the widget.");
+                if (directory is not null) AccountUiChecks.RenderCurrent((FrameworkElement)VisualTreeHelper.GetChild(dot.Preview.Tip, 0),
+                    Path.Combine(directory, $"mini-preview-{name}-{suffix}-{zoom}.png"));
+            }
+            finally { widget.Close(); }
+        }
+    }
+
+    private static void DotPreviewClosesAndFlips()
+    {
+        var widget = Mini(Three(), "b", 100);
+        try
+        {
+            WidgetMiniSegment Dot() => widget.MiniView.Segments[0];
+            void Open()
+            {
+                Dot().Preview.Tip.IsOpen = true;
+                Pump();
+                Check(Dot().Preview.Tip.IsOpen, "The preview did not open.");
+            }
+            Open();
+            widget.BindAccounts([Codex("a", "Codex", 63), .. Three()[1..]], "b", now: Now);
+            Check(Dot().Preview.Tip.IsOpen && AccountUiChecks.Descendants<TextBlock>((FrameworkElement)Dot().Preview.Tip.Content)
+                .Any(text => text.Text.Contains("37%", StringComparison.Ordinal)), "An open preview kept old numbers after a refresh.");
+            Gesture(widget, "a", 40);
+            Check(!Dot().Preview.Tip.IsOpen, "The preview stayed open through a drag.");
+            Open();
+            widget.BindAccounts(Three(), "a", now: Now);
+            Check(!Dot().Preview.Tip.IsOpen && Dot().ToolTip is string, "The preview stayed over the account it became.");
+            widget.BindAccounts(Three(), "b", now: Now);
+            widget.Top = TestDesktop.Screen.WorkingArea.Top;
+            Open();
+            Check(Bounds(Dot().Preview.Tip).Top >= Bounds(widget).Bottom, "At the top edge the preview did not open below the pill.");
+            widget.Hide();
+            Check(!Dot().Preview.Tip.IsOpen, "The preview outlived a hidden widget.");
+        }
+        finally { widget.Close(); }
+    }
+
+    private static Rect Bounds(Visual visual)
+    {
+        Check(GetWindowRect(((HwndSource)PresentationSource.FromVisual(visual)!).Handle, out var rect), "A window has no bounds.");
+        return new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
     private static void ToolsZoomAndRefresh()
@@ -465,7 +551,7 @@ internal static class WidgetMiniChecks
         {
             widget.AccountSelected += id => { selected.Add(id); widget.BindAccounts(accounts, id, now: Now); };
             widget.FlyoutToggleRequested += () => toggles++;
-            widget.Apply(new AppSettings { WidgetMini = true, WidgetPixelLeft = work.Left + 500, WidgetPixelTop = work.Top + 300 });
+            widget.Apply(new AppSettings { WidgetMini = true, WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40, WidgetPixelLeft = work.Left + 500, WidgetPixelTop = work.Top + 300 });
             widget.BindAccounts(accounts, "b", now: Now);
             widget.Show();
             Pump();
@@ -494,8 +580,24 @@ internal static class WidgetMiniChecks
             Wait(1);
             Check(!tray.IsOpen, "The tools did not close after the pointer left.");
 
+            // Passing over a dot shows nothing; staying on it previews it without selecting it.
+            var preview = widget.MiniView.Segments[0].Preview.Tip;
+            Hover(At(widget.MiniView.Segments[0]));
+            Wait(0.12);
+            Check(!preview.IsOpen, "Passing over a dot opened its preview.");
+            Wait(0.7);
+            Check(preview.IsOpen && tray.IsOpen && selected.Count == 0 && widget.MiniView.Segments[1].Model!.IsExpanded,
+                $"Staying on a dot did not just preview it (preview {preview.IsOpen}, tools {tray.IsOpen}).");
+            Check(!Bounds(preview).IntersectsWith(Bounds(tray.Surface)), "The preview covers the tools.");
+            Check(GetForegroundWindow() == foreground, "The preview took the foreground from the app in use.");
+            SetCursorPos(work.Left + 60, work.Top + 60);
+            Wait(0.4);
+            Check(!preview.IsOpen, "The preview stayed after the pointer left.");
+            Hover(At(widget.MiniView.Segments[0]));
+            Wait(0.6);
             EdgeSnapNativeInput.Click(widget, At(widget.MiniView.Segments[0]));
             Wait(0.4);
+            Check(!preview.IsOpen, "The preview stayed over the account that was clicked.");
             Check(selected is ["a"] && widget.MiniView.Segments[0].Model!.IsExpanded && toggles == 0, "Clicking a dot did not expand it.");
             EdgeSnapNativeInput.Click(widget, At(widget.MiniView.Segments[0]));
             Check(toggles == 1 && selected.Count == 1, "Clicking the expanded account did not toggle its details.");
@@ -508,7 +610,7 @@ internal static class WidgetMiniChecks
 
             // A click-through pill leaves the pointer to the window behind it, tools included.
             var pixels = widget.PixelPosition!.Value;
-            widget.Apply(new AppSettings { WidgetMini = true, WidgetClickThrough = true, WidgetPixelLeft = pixels.X, WidgetPixelTop = pixels.Y });
+            widget.Apply(new AppSettings { WidgetMini = true, WidgetClickThrough = true, WidgetLeft = TestDesktop.X + 40, WidgetTop = TestDesktop.Y + 40, WidgetPixelLeft = pixels.X, WidgetPixelTop = pixels.Y });
             Pump();
             Hover(At(widget.MiniView.Segments[1]));
             Wait(0.7);
