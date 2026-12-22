@@ -18,6 +18,20 @@ public sealed class UsageProviderBadge : Border
         }
     }
 
+    /// <summary>Plain muted words instead of a chip, where the name only labels what is beside it.</summary>
+    public bool Quiet
+    {
+        set
+        {
+            if (!value) return;
+            Padding = BorderThickness = new Thickness(0);
+            Background = System.Windows.Media.Brushes.Transparent;
+            _label.FontSize = 12;
+            _label.FontWeight = FontWeights.Normal;
+            _label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        }
+    }
+
     public UsageProviderBadge()
     {
         Tag = "UsageProviderBadge";

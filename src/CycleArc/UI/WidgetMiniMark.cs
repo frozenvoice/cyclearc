@@ -11,9 +11,11 @@ namespace CycleArc.UI;
 /// </summary>
 public sealed class WidgetMiniMark : FrameworkElement
 {
-    private const double RingDiameter = 18;
-    private const double Cell = WidgetMiniLayout.DotWidth;
+    private const double MiniRing = 18;
+    private readonly double _ring;
+    private readonly double _cell;
     private WidgetMiniModel? _model;
+    private string _trackKey = "LineBrush";
 
     public static readonly DependencyProperty OpenProperty = Register(nameof(Open), typeof(double), 0d);
     private static readonly DependencyProperty DotBrushProperty = Register("DotBrush", typeof(Brush), null);
@@ -28,11 +30,23 @@ public sealed class WidgetMiniMark : FrameworkElement
     /// 0 is the collapsed dot, 1 the expanded ring.
     public double Open { get => (double)GetValue(OpenProperty); set => SetValue(OpenProperty, value); }
 
-    public WidgetMiniMark()
+    public WidgetMiniMark() : this(MiniRing) { }
+
+    /// The same mark at a larger ring, for the account list.
+    public WidgetMiniMark(double ring)
     {
-        Width = Cell;
-        Height = WidgetMiniLayout.Height - 2;
+        _ring = ring;
+        _cell = WidgetMiniLayout.DotWidth + ring - MiniRing;
+        Width = _cell;
+        Height = WidgetMiniLayout.Height - 2 + ring - MiniRing;
         SetResourceReference(GroundBrushProperty, "BgBrush");
+    }
+
+    /// The surface behind the mark, for the gap around its worse-limit badge, and a track that shows on it.
+    public void SetGround(string brushKey, string trackKey)
+    {
+        SetResourceReference(GroundBrushProperty, brushKey);
+        _trackKey = trackKey;
     }
 
     public void Bind(WidgetMiniModel model)
@@ -41,7 +55,7 @@ public sealed class WidgetMiniMark : FrameworkElement
         SetResourceReference(DotBrushProperty, model.DotBrushKey);
         SetResourceReference(ArcBrushProperty, UsageRingBands.ArcBrushKey(model.RingBand));
         SetResourceReference(TrackBrushProperty,
-            model.IsExhausted ? "RingExhaustedBrush" : model.IsAvailable ? "LineBrush" : "DisabledBrush");
+            model.IsExhausted ? "RingExhaustedBrush" : model.IsAvailable ? _trackKey : "DisabledBrush");
         InvalidateVisual();
     }
 
@@ -49,8 +63,8 @@ public sealed class WidgetMiniMark : FrameworkElement
     {
         if (_model is not { } model) return;
         var open = Math.Clamp(Open, 0, 1);
-        var centre = new Point(Cell / 2, Height / 2);
-        var diameter = model.DotDiameter + (RingDiameter - model.DotDiameter) * open;
+        var centre = new Point(_cell / 2, Height / 2);
+        var diameter = model.DotDiameter + (_ring - model.DotDiameter) * open;
         if (open < 1)
         {
             drawing.PushOpacity(1 - open);
@@ -75,7 +89,8 @@ public sealed class WidgetMiniMark : FrameworkElement
 
     private void DrawRing(DrawingContext drawing, WidgetMiniModel model, Point centre, double diameter)
     {
-        var thickness = diameter * 7 / 32;
+        // A larger ring keeps a slimmer band, as the full widget does.
+        var thickness = diameter * (_ring > MiniRing ? 5 : 7) / 32;
         var radius = (diameter - thickness) / 2;
         drawing.PushOpacity(model.IsExhausted ? 0.5 : 1);
         drawing.DrawEllipse(null, new Pen(Themed(TrackBrushProperty), thickness), centre, radius, radius);
@@ -94,7 +109,7 @@ public sealed class WidgetMiniMark : FrameworkElement
 
         if (!model.HasWorseLimit) return;
         // The color this account's dot would have, with a gap so it stays apart from the ring.
-        var badge = new Point(Cell - 4.5, 5.5);
+        var badge = new Point(_cell - 4.5, 5.5);
         drawing.DrawEllipse(Themed(GroundBrushProperty), null, badge, 4.5, 4.5);
         drawing.DrawEllipse(Themed(DotBrushProperty), null, badge, 3, 3);
     }

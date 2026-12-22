@@ -38,6 +38,7 @@ internal static class FlyoutHeaderChecks
                 UiText.SetLanguage(language);
                 applyTheme.Invoke(null, [theme]);
                 var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+                flyout.ShowDetails(true);
                 var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
                 try
                 {
@@ -202,8 +203,9 @@ internal static class FlyoutHeaderChecks
         var sourceCheck = typeof(FlyoutWindow).GetMethod("HeaderSourceIsInteractive", BindingFlags.NonPublic | BindingFlags.Instance)!;
         foreach (var name in new[] { "FlyoutZoomOutButton", "FlyoutZoomInButton", "RefreshAllButton", "SettingsButton", "PinButton", "CloseButton" })
             Require((bool)sourceCheck.Invoke(flyout, [(FrameworkElement)flyout.FindName(name)])!, name + " leaks into header drag.");
-        var selector = (ComboBox)flyout.FindName("AccountSelector");
-        selector.IsDropDownOpen = true; Pump();
+        var periods = (System.Windows.Controls.Primitives.Popup)flyout.FindName("PeriodPopup");
+        ((Button)flyout.FindName("PeriodMenuButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        Require(periods.IsOpen, "The period menu did not open.");
         Require(flyout.FindName("WindowOptionsMenu") is null, "Removed options menu is still attached.");
         var statusTip = (ToolTip)((FrameworkElement)flyout.FindName("StatusIndicator")).ToolTip;
         var refreshTip = (ToolTip)refresh.ToolTip;
@@ -216,7 +218,7 @@ internal static class FlyoutHeaderChecks
         close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
         Require(!flyout.IsVisible && widget.IsVisible && flyout.Pinned && flyout.SelectedProfileId == selected
             && flyout.PixelPosition == position && flyout.EdgeAnchors == anchors && pinChanges == 0 && selectionChanges == 0 && requests == 0 && moves == 0
-            && !selector.IsDropDownOpen && !statusTip.IsOpen && !refreshTip.IsOpen,
+            && !periods.IsOpen && !statusTip.IsOpen && !refreshTip.IsOpen,
             "Direct Close changed another surface, pin, selection, position or refresh requests, or retained an open popup.");
         Require(clocks.GetValue(flyout) is null && clock!.CurrentState == ClockState.Stopped, "Direct Close left refresh animation running.");
         flyout.Show(); Pump();
@@ -236,6 +238,7 @@ internal static class FlyoutHeaderChecks
         foreach (var scale in new[] { 1.0, 1.25, 1.5, 1.75, 2.0 })
         {
             var flyout = new FlyoutWindow { ShowActivated = false };
+            flyout.ShowDetails(true);
             try
             {
                 var context = $"{language}/{theme}/zoom{zoom}/injected DPI{scale * 100:0}";

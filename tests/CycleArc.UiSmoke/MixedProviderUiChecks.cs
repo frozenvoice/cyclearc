@@ -28,6 +28,7 @@ internal static class MixedProviderUiChecks
             var accounts = Fixtures();
             CheckConnectionErrors(accounts[1].Profile, language, theme, directory);
             var flyout = new FlyoutWindow();
+            flyout.ShowDetails(true);
             var widget = new FloatingWidget();
             var manager = new AccountsWindow();
             var connection = new FakeConnection(accounts[1].Profile.Id);
@@ -44,7 +45,7 @@ internal static class MixedProviderUiChecks
                             directory is not null && selected == accounts[2] && zoom == 100
                                 ? Path.Combine(directory, $"mixed-{language}-{theme}.png") : null);
                         CheckFlyoutBadges(flyout, accounts, selected);
-                        Check(((Border)flyout.FindName("ResetCreditsCard")).Visibility ==
+                        Check(((FrameworkElement)flyout.FindName("ResetCreditsLink")).Visibility ==
                             (selected.Profile.Provider is UsageProviderId.Codex or UsageProviderId.Claude ? Visibility.Visible : Visibility.Collapsed),
                             "Reset inventory card crossed providers.");
                         Check(((Button)flyout.FindName("ClaudeUsagePageButton")).Visibility ==
@@ -94,9 +95,9 @@ internal static class MixedProviderUiChecks
                             var account = accounts.Single(a => a.Profile.Id == (string)button.Tag);
                             if (account.Profile.Provider == UsageProviderId.Claude)
                             {
-                                Check(!AccountUiChecks.Descendants<TextBlock>(button).Any(text => text.Text.Contains("Codex", StringComparison.Ordinal)),
+                                Check(!AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(button)).Any(text => text.Text.Contains("Codex", StringComparison.Ordinal)),
                                     "Claude account rows contain a Codex label.");
-                                var texts = AccountUiChecks.Descendants<TextBlock>(button).ToArray();
+                                var texts = AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(button)).ToArray();
                                 CheckStaleText(texts.Single(text => text.Text == CycleArcPresentation.StatusLabel(account.Snapshot)), account.Snapshot);
                                 Check(texts.Any(text => text.Text == ClaudeUsagePresentation.ReceiptLabel(account.Snapshot) + " "
                                         + CodexDisplayFormatting.ResetStamp(account.Snapshot.LastSuccessfulRefresh)
@@ -147,7 +148,7 @@ internal static class MixedProviderUiChecks
                     "Idle Claude receipt unnecessarily raises attention.");
                 CheckStaleText((TextBlock)flyout.FindName("CodexStatusText"), idle.Snapshot);
                 var idleCard = ((ItemsControl)flyout.FindName("AccountOverview")).Items.Cast<Button>().Last();
-                CheckStaleText(AccountUiChecks.Descendants<TextBlock>(idleCard).Single(text =>
+                CheckStaleText(AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(idleCard)).Single(text =>
                     text.Text == CycleArcPresentation.StatusLabel(idle.Snapshot)), idle.Snapshot);
                 WidgetFixture.BindOne(widget, idle);
                 WidgetFixture.RenderWidget(widget, directory is null ? null
@@ -250,7 +251,7 @@ internal static class MixedProviderUiChecks
                     && FlyoutHeaderChecks.Status(flyout) == UiText.T("Received", "수신값 포함"),
                     "Elapsed reset unnecessarily raises attention for the last received Claude sample.");
                 var elapsedCard = ((ItemsControl)flyout.FindName("AccountOverview")).Items.Cast<Button>().Last();
-                CheckStaleText(AccountUiChecks.Descendants<TextBlock>(elapsedCard).Single(text =>
+                CheckStaleText(AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(elapsedCard)).Single(text =>
                     text.Text == CycleArcPresentation.StatusLabel(elapsed.Snapshot)), elapsed.Snapshot);
                 Check(((TextBlock)flyout.FindName("CodexRingValueText")).Text == CodexRingPresentation.From(idle.Snapshot).RemainingValueText,
                     "Elapsed reset changed the last received percentage.");
@@ -479,13 +480,13 @@ internal static class MixedProviderUiChecks
         AccountUiChecks.Render(flyout, 440, null, directory is null ? null : Path.Combine(directory, $"connected-only-{language}-{theme}.png"));
         var rows = (ItemsControl)flyout.FindName("AccountOverview");
         Check(rows.Items.Count == 2 && rows.Items.Cast<Button>().All(button => (string)button.Tag != pending.Profile.Id), "Pending Claude profile is visible in the main account overview.");
-        Check(((TextBlock)flyout.FindName("AccountsHeading")).Text == UiText.T("Accounts · 2", "계정 · 2"), "Pending profile inflated the displayed account count.");
+        Check(System.Windows.Automation.AutomationProperties.GetName(rows) == UiText.T("Accounts · 2", "계정 · 2"), "Pending profile inflated the displayed account count.");
         Check(FlyoutHeaderChecks.Status(flyout) == UiText.T("All updated", "전체 최신"), "Pending profile incorrectly requires attention.");
         Check(flyout.SelectedProfileId == second.Profile.Id, "Filtering changed a valid account selection.");
         manager.Bind(all, second.Profile.Id);
         var managed = (ItemsControl)manager.FindName("AccountRows");
         Check(managed.Items.Count == 3, "Pending profile was lost from account management.");
-        Check(!((Button)((StackPanel)managed.Items[1]).Children[0]).IsEnabled, "A profile without usage can be selected from management.");
+        Check(!AccountUiChecks.RowSummary((StackPanel)managed.Items[1]).IsEnabled, "A profile without usage can be selected from management.");
 
         flyout.BindAccounts(all, pending.Profile.Id, false);
         AccountUiChecks.Render(flyout, 440, null, null);
@@ -494,9 +495,8 @@ internal static class MixedProviderUiChecks
         flyout.BindAccounts([pending], pending.Profile.Id, false);
         AccountUiChecks.Render(flyout, 440, null, directory is null ? null : Path.Combine(directory, $"no-connected-accounts-{language}-{theme}.png"));
         Check(flyout.SelectedProfileId is null && rows.Items.Count == 0, "Empty overview retained a pending selection.");
-        Check(((Border)flyout.FindName("CodexCard")).Visibility == Visibility.Collapsed
-            && ((Border)flyout.FindName("ResetCreditsCard")).Visibility == Visibility.Collapsed
-            && ((UsageProviderBadge)flyout.FindName("SelectedProviderBadge")).Visibility == Visibility.Collapsed, "Empty overview displays an unconnected provider or quota card.");
+        Check(((FrameworkElement)flyout.FindName("CodexCard")).Visibility == Visibility.Collapsed
+            && ((Border)flyout.FindName("ResetCreditsCard")).Visibility == Visibility.Collapsed, "Empty overview displays an unconnected provider or quota card.");
 
         var connected = pending with { IsConnected = true, Email = "person@example.invalid",
             Snapshot = pending.Snapshot with { TechnicalDetail = "claude-connected-waiting" } };
@@ -513,12 +513,12 @@ internal static class MixedProviderUiChecks
             "Awaiting usage omits Desktop sign-in and refresh guidance.");
 
         manager.Bind([first, connected, second], connected.Profile.Id);
-        Check(((Button)((StackPanel)managed.Items[1]).Children[0]).IsEnabled, "Connected waiting account cannot be selected.");
+        Check(AccountUiChecks.RowSummary((StackPanel)managed.Items[1]).IsEnabled, "Connected waiting account cannot be selected.");
 
         flyout.BindAccounts([first, fixtures[1], second], pending.Profile.Id, false);
         AccountUiChecks.Render(flyout, 440, null, null);
         Check(rows.Items.Count == 3 && flyout.SelectedProfileId == pending.Profile.Id
-            && ((Border)flyout.FindName("CodexCard")).Visibility == Visibility.Visible, "First valid usage did not restore the account and detail card.");
+            && ((FrameworkElement)flyout.FindName("CodexCard")).Visibility == Visibility.Visible, "First valid usage did not restore the account and detail card.");
         Check(FlyoutHeaderChecks.Status(flyout) == UiText.T("Received", "수신값 포함"),
             "A recently received Claude sample was presented as a current account query.");
     }
@@ -660,10 +660,10 @@ internal static class MixedProviderUiChecks
         foreach (var row in rows)
         {
             var account = accounts.Single(candidate => candidate.Profile.Id == (string)row.Tag);
-            CheckBadge(AccountUiChecks.Descendants<UsageProviderBadge>(row).Single(), account.Profile.Provider,
+            CheckBadge(AccountUiChecks.Descendants<UsageProviderBadge>(AccountUiChecks.AccountCard(row)).Single(), account.Profile.Provider,
                 "Account row badge is bound to another account.");
         }
-        Check(AccountUiChecks.Descendants<UsageProviderBadge>((FrameworkElement)flyout.Content).Count() == rows.Length + 1,
+        Check(AccountUiChecks.Descendants<UsageProviderBadge>((FrameworkElement)flyout.Content).Count() == 1,
             "Mixed provider badge count is incorrect.");
     }
 

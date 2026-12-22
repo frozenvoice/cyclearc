@@ -304,6 +304,7 @@ internal static class WidgetStatusRowChecks
                     "Claude " + label + " widget tooltip lost its receipt time.");
 
                 flyout = new FlyoutWindow { ShowActivated = false };
+                flyout.ShowDetails(true);
                 flyout.Bind(snapshot);
                 Arrange((FrameworkElement)flyout.Content, 440, 1000);
                 var popup = (FrameworkElement)flyout.Content;

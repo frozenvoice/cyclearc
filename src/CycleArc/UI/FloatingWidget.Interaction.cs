@@ -99,7 +99,7 @@ public partial class FloatingWidget
                 EdgeAnchors = default;
                 _dragAnchorsCleared = true;
             }
-            _tray?.Suppress(true);
+            _tray.Suppress(true);
             ClosePreviews();
             SetPosition(position.Left, position.Top);
         }
@@ -130,7 +130,7 @@ public partial class FloatingWidget
                 Relayout();
             }
             Moved?.Invoke(Left, Top);
-            _tray?.Suppress(false);
+            _tray.Suppress(false);
             return;
         }
         if (_sizeApplyPending) Relayout();

@@ -418,6 +418,10 @@ public partial class App
         app.Resources["ProviderBadgeBackgroundBrush"] = new SolidColorBrush(dark ? MediaColor(36, 53, 77) : MediaColor(229, 238, 255));
         app.Resources["ProviderBadgeBorderBrush"] = new SolidColorBrush(dark ? MediaColor(54, 84, 123) : MediaColor(172, 195, 228));
         app.Resources["ProviderBadgeTextBrush"] = new SolidColorBrush(dark ? MediaColor(217, 231, 255) : MediaColor(36, 74, 128));
+        app.Resources["SwitcherBrush"] = new SolidColorBrush(dark ? MediaColor(31, 31, 31) : MediaColor(232, 236, 242));
+        app.Resources["SwitcherSelectedBrush"] = new SolidColorBrush(dark ? MediaColor(48, 48, 48) : MediaColor(255, 255, 255));
+        app.Resources["SwitcherTrackBrush"] = new SolidColorBrush(dark ? MediaColor(82, 82, 82) : MediaColor(198, 205, 217));
+        app.Resources["NearLimitTextBrush"] = new SolidColorBrush(dark ? MediaColor(251, 146, 60) : MediaColor(154, 52, 18));
         // Widget account surfaces lift the dark ground and shade the light one, one small step
         // each from rest to hover to selected; translucent so the widget opacity still applies.
         app.Resources["WidgetModuleHoverBrush"] = new SolidColorBrush(dark ? Color.FromArgb(11, 200, 200, 200) : Color.FromArgb(8, 15, 30, 60));

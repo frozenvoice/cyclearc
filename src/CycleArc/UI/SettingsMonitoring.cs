@@ -34,11 +34,11 @@ public partial class SettingsWindow
     private void InitializeMonitoringSettings(AppSettings settings)
     {
         var options = settings.FinancialAlerts ?? new();
-        var widget = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var widget = new StackPanel();
         _widgetMoney = Toggle(widget, UiText.T("Credit / spending summary", "크레딧·지출 요약"), settings.WidgetFinancialSummaryEnabled);
         _widgetResets = Toggle(widget, UiText.T("Reset credit count", "리셋권 개수"), settings.WidgetResetSummaryEnabled);
         WidgetMonitoringSettingsHost.Children.Add(widget);
-        var content = new StackPanel { Margin = new Thickness(0, 8, 0, 12) };
+        var content = new StackPanel { Margin = new Thickness(16, 0, 0, 12) };
         _codexBalance = Toggle(content, UiText.T("Codex: low credit balance", "Codex: 크레딧 잔액 부족"), options.CodexLowBalanceEnabled);
         _balanceThreshold = Numeric(content, UiText.T("Alert at or below (credits)", "이하일 때 알림 (크레딧)"), options.CodexLowBalanceThreshold);
         _claudeSpend = Toggle(content, UiText.T("Claude: monthly spending cap", "Claude: 월 지출 상한"), options.ClaudeSpendEnabled);
@@ -53,35 +53,42 @@ public partial class SettingsWindow
             TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 8, 0, 0) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         content.Children.Add(hint);
-        var expander = new Expander { Header = UiText.T("Credit, spending & expiry alerts", "크레딧·지출·만료 알림"), Content = content, Margin = new Thickness(0, 10, 0, 0) };
+        var expander = new Expander { Header = UiText.T("Credit, spending & expiry alerts", "크레딧·지출·만료 알림"), Content = content,
+            Style = (Style)FindResource("QuietExpander") };
         FinancialSettingsHost.Children.Add(expander);
     }
 
     private CheckBox Toggle(Panel host, string label, bool value)
     {
-        var grid = new Grid { Margin = new Thickness(0, 5, 0, 5) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 16, 0), FontSize = 12 };
         var box = new CheckBox { IsChecked = value, Style = (Style)FindResource("SettingsSwitch") };
-        SetName(box, label); Grid.SetColumn(box, 1);
         box.Checked += (_, _) => UpdateApplyState(); box.Unchecked += (_, _) => UpdateApplyState();
-        grid.Children.Add(text); grid.Children.Add(box); host.Children.Add(grid); return box;
+        AddRow(host, label, box); return box;
     }
 
+    // A number belongs to the switch above it, so it has no hairline of its own.
     private TextBox Numeric(Panel host, string label, decimal value)
     {
-        var grid = new Grid { Margin = new Thickness(0, 2, 0, 8) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
-        var text = new TextBlock { Text = label, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 12, 0) };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        var box = new TextBox { Text = value.ToString(CultureInfo.InvariantCulture), MinHeight = 30, Padding = new Thickness(5) };
-        SetName(box, label); Grid.SetColumn(box, 1);
+        var box = new TextBox { Text = value.ToString(CultureInfo.InvariantCulture), Width = 90, MinHeight = 32, Padding = new Thickness(8, 5, 8, 5),
+            VerticalAlignment = VerticalAlignment.Center };
         box.TextChanged += (_, _) => { if (_expiryDays is not null) UpdateApplyState(); };
-        grid.Children.Add(text); grid.Children.Add(box); host.Children.Add(grid); return box;
+        var text = AddRow(host, label, box, hairline: false);
+        text.FontSize = 12; text.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        return box;
+    }
+
+    // The code-built counterpart of the XAML rows.
+    private TextBlock AddRow(Panel host, string label, FrameworkElement control, bool hairline = true)
+    {
+        SetName(control, label);
+        var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 20, 0) };
+        var content = new DockPanel();
+        DockPanel.SetDock(control, Dock.Right);
+        content.Children.Add(control); content.Children.Add(text);
+        var row = new Border { Style = (Style)FindResource("SettingsRow"), Child = content };
+        if (!hairline) { row.BorderThickness = new Thickness(0); row.MinHeight = 0; row.Padding = new Thickness(0, 0, 0, 10); }
+        host.Children.Add(row);
+        return text;
     }
 
     private static decimal Number(TextBox box, decimal fallback, decimal min, decimal max) =>

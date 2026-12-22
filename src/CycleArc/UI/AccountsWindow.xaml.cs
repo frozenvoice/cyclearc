@@ -9,6 +9,7 @@ using CancellationToken = System.Threading.CancellationToken;
 using CancellationTokenSource = System.Threading.CancellationTokenSource;
 using Button = System.Windows.Controls.Button;
 using TextBox = System.Windows.Controls.TextBox;
+using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
 
 namespace CycleArc.UI;
 
@@ -47,65 +48,68 @@ public partial class AccountsWindow : Window
         var stopAnnouncing = LiveRegion.Follow(OperationStatus);
         Closed += (_, _) => stopAnnouncing();
         Title = UiText.ProductName + " · " + UiText.T("Accounts", "계정");
-        Heading.Text = UiText.T("Usage accounts", "사용량 계정");
-        Introduction.Text = UiText.T("Connect accounts here to see their usage together. Choose the connection method that fits your situation.",
-            "계정을 연결하면 여러 계정의 사용량을 함께 볼 수 있습니다. 아래에서 상황에 맞는 연결 방법을 선택하세요.");
-        NewLoginHeading.Text = UiText.T("Codex · First time, or adding another account", "Codex · 처음 사용하거나 다른 계정을 추가할 때");
-        ConnectionOptions.Header = UiText.T("Add an account", "계정 추가");
-        NewLoginHint.Text = UiText.T("Choose New account sign-in, then select your ChatGPT account in the browser. Return here after login; quota is checked automatically. Your existing Codex login stays as it is.",
-            "새 계정 로그인을 누르고 브라우저에서 사용할 ChatGPT 계정을 선택하세요. 로그인 후 돌아오면 사용량을 자동으로 확인합니다. 기존 Codex 로그인은 유지됩니다.");
-        LabelCaption.Text = UiText.T("Nickname in CycleArc (optional; you can change it later)", "CycleArc에서 쓸 별명 (선택 사항 · 나중에 변경 가능)");
-        NewLabelExample.Text = UiText.T("e.g. Personal, Work", "예: 개인 계정, 업무용");
+        Heading.Text = UiText.T("Accounts", "계정");
+        AddToggleButton.Content = UiText.T("Add an account", "계정 추가");
+        var nickname = UiText.T("Nickname (optional)", "별명 (선택 사항)");
+        NewLabelExample.Text = ClaudeLabelExample.Text = CursorLabelExample.Text = nickname;
+        NewLoginHeading.Text = "Codex";
+        NewLoginHint.Text = UiText.T("Sign in with the intended ChatGPT account in your browser. The Codex login already on this PC stays as it is.",
+            "브라우저에서 사용할 ChatGPT 계정으로 로그인합니다. 이 PC의 기존 Codex 로그인은 그대로 유지됩니다.");
         AddAccountButton.Content = UiText.T("New account sign-in", "새 계정 로그인");
-        ExistingHeading.Text = UiText.T("Already signed in to Codex on this PC", "이 PC의 Codex에 이미 로그인했다면");
-        ExistingHint.Text = UiText.T("Find and link the Codex CLI account on this PC. Accounts already listed below are skipped. This does not import accounts signed in only on the ChatGPT website.",
-            "이 PC의 Codex CLI에 로그인된 계정을 찾아 연결합니다. 아래 목록에 있는 계정은 건너뜁니다. ChatGPT 웹에만 로그인한 계정은 찾을 수 없습니다.");
+        ExistingHint.Text = UiText.T("Already signed in with the Codex CLI on this PC? Connect that login. ChatGPT website logins cannot be found.",
+            "이 PC의 Codex CLI에 이미 로그인했다면 그 계정을 연결하세요. ChatGPT 웹에만 로그인한 계정은 찾을 수 없습니다.");
         DiscoverButton.Content = UiText.T("Find accounts on this PC", "이 PC의 계정 찾기");
-        AdvancedConnection.Header = UiText.T("Advanced · Connect a specific Codex folder", "고급 · Codex 폴더 직접 연결");
-        ChooseHomeHint.Text = UiText.T("Use this only if you already keep a Codex login in a custom CODEX_HOME. Choose that home folder, not codex.exe or a project folder. Usually you can use one of the two options above.",
+        AdvancedConnection.Header = UiText.T("Connect a specific Codex folder (advanced)", "Codex 폴더 직접 연결 (고급)");
+        ChooseHomeHint.Text = UiText.T("Use this only if you already keep a Codex login in a custom CODEX_HOME. Choose that home folder, not codex.exe or a project folder. Usually one of the two options above is enough.",
             "CODEX_HOME을 따로 지정해 사용하던 경우에만 필요합니다. 로그인 정보가 있는 Codex 홈 폴더를 고르세요. codex.exe나 작업 프로젝트 폴더가 아닙니다. 보통은 위의 두 방법으로 연결하면 됩니다.");
         ChooseHomeButton.Content = UiText.T("Choose Codex home folder…", "Codex 홈 폴더 선택…");
         ChooseHomeButton.ToolTip = ChooseHomeHint.Text;
-        ClaudeHeading.Text = UiText.T("Claude subscription usage", "Claude 구독 사용량");
-        ClaudeHint.Text = UiText.T("Web, Desktop and Code share this quota. CycleArc actively checks it for the connected Claude Desktop account on manual and automatic refresh. If a server check fails, the previous value is shown as previous data; sign in to the intended Desktop account and retry.",
-            "Web·Desktop·Code가 공유하는 한도입니다. CycleArc는 수동·자동 새로고침 때 연결된 Claude Desktop 계정으로 한도를 적극적으로 확인합니다. 서버 조회에 실패하면 이전 값으로 표시되므로, Desktop에서 사용할 계정으로 로그인한 뒤 다시 시도하세요.");
-        ClaudeLabelCaption.Text = UiText.T("Nickname in CycleArc (optional)", "CycleArc에서 쓸 별명 (선택 사항)");
+        ClaudeHeading.Text = "Claude";
+        ClaudeHint.Text = UiText.T("Checks the quota Web, Desktop and Code share, using the account signed in to Claude Desktop. If a check fails, the previous value stays; sign in to the intended Desktop account and retry.",
+            "Claude Desktop에 로그인한 계정으로 Web·Desktop·Code가 공유하는 한도를 확인합니다. 조회에 실패하면 이전 값이 남으니, Desktop에서 사용할 계정으로 로그인한 뒤 다시 시도하세요.");
         AddClaudeButton.Content = UiText.T("Connect Claude", "Claude 연결");
-        System.Windows.Automation.AutomationProperties.SetName(ClaudeAccountLabel, ClaudeLabelCaption.Text + " · Claude");
-        CursorHeading.Text = UiText.T("Cursor usage", "Cursor 사용량");
+        System.Windows.Automation.AutomationProperties.SetName(ClaudeAccountLabel, nickname + " · Claude");
+        CursorHeading.Text = "Cursor";
         CursorHint.Text = CursorUsagePresentation.ConnectionHint;
-        CursorLabelCaption.Text = UiText.T("Nickname in CycleArc (optional)", "CycleArc에서 쓸 별명 (선택 사항)");
         AddCursorButton.Content = UiText.T("Connect Cursor", "Cursor 연결");
         AddCursorButton.ToolTip = CursorHint.Text;
-        System.Windows.Automation.AutomationProperties.SetName(CursorAccountLabel, CursorLabelCaption.Text + " · Cursor");
-        AccountHelp.Header = UiText.T("Nicknames, icons and account actions", "별명·아이콘과 버튼 사용 안내");
-        ProfileHelp.Text = UiText.T("Set a nickname for CycleArc; leaving it empty shows the reported email or a provider/profile label. Claude account identity is checked against the connected Desktop login. Circular icons are made locally from the first two characters. Names and icons do not change your provider profile.",
-            "별명을 저장하면 CycleArc에서 그 이름을 표시합니다. 비워 두면 제공된 이메일이나 provider·프로필 이름을 표시합니다. Claude 계정은 연결된 Desktop 로그인과 대조해 확인합니다. 원형 아이콘은 이름의 앞 두 글자로 이 앱에서 만들며, 이름과 아이콘은 서비스의 프로필을 변경하지 않습니다.");
-        ActionsHelp.Text = UiText.T("Select a card: use this account for the detail card, tray and widget. Codex and Claude accounts continue to refresh on schedule.\nOrder ↑ / ↓: move the account in this list and the usage popup. The order is saved immediately; the selected account stays the same.\nSign in again: renew or change the login in a profile added here. For Claude, sign in to the intended Desktop account, then retry the CycleArc refresh. Reconnect: give a linked Codex profile its own login while keeping its nickname and position. Select the intended account in the browser.\nRemove from list: stop showing and checking this profile. Its Codex login and saved data are kept; it is not automatically added back.",
-            "카드 선택: 상세 카드·트레이·위젯에 표시할 계정을 정합니다. Codex와 Claude 계정은 일정에 따라 계속 새로고침합니다.\n순서 ↑ / ↓: 이 목록과 사용량 팝업의 계정 순서를 바꿉니다. 즉시 저장되며 선택한 계정은 유지됩니다.\n다시 로그인: 여기서 추가한 계정의 로그인을 갱신하거나 변경합니다. Claude는 Desktop에서 사용할 계정으로 로그인한 뒤 CycleArc 새로고침을 다시 시도하세요. 다시 연결: 기존 Codex에서 연결한 프로필에 독립된 로그인을 연결합니다. 별명과 순서는 유지되며 브라우저에서 사용할 계정을 선택하세요.\n목록에서 제거: 이 프로필의 표시와 조회를 중단합니다. Codex 로그인과 저장된 데이터는 남으며, 자동으로 다시 추가되지 않습니다.");
-        SelectionHint.Text = UiText.T("Select a card for the tray and widget. Save a nickname below to make accounts easier to recognize.",
-            "카드를 누르면 트레이와 위젯에 표시됩니다. 아래 별명을 저장하면 계정을 더 쉽게 구분할 수 있습니다.");
-        EmptyAccountsHint.Text = UiText.T("No accounts are connected yet. Start with New account sign-in above.",
-            "아직 연결된 계정이 없습니다. 위의 새 계정 로그인으로 시작하세요.");
+        System.Windows.Automation.AutomationProperties.SetName(CursorAccountLabel, nickname + " · Cursor");
+        AccountHelp.Header = UiText.T("Nicknames and account actions", "별명과 버튼 사용 안내");
+        ProfileHelp.Text = UiText.T("Set a nickname for CycleArc; leaving it empty shows the reported email or a provider/profile label. Claude account identity is checked against the connected Desktop login. It does not change your provider profile.",
+            "별명을 저장하면 CycleArc에서 그 이름을 표시합니다. 비워 두면 제공된 이메일이나 provider·프로필 이름을 표시합니다. Claude 계정은 연결된 Desktop 로그인과 대조해 확인합니다. 별명은 서비스의 프로필을 변경하지 않습니다.");
+        ActionsHelp.Text = UiText.T("Select an account: use this account for the detail card, tray and widget. Codex and Claude accounts continue to refresh on schedule.\n↑ / ↓: move the account in this list and the usage popup. The order is saved immediately; the selected account stays the same.\nSign in again: renew or change the login in a profile added here. For Claude, sign in to the intended Desktop account, then retry the CycleArc refresh. Reconnect: give a linked Codex profile its own login while keeping its nickname and position. Select the intended account in the browser.\nRemove from list: stop showing and checking this profile. Its Codex login and saved data are kept; it is not automatically added back.",
+            "계정 선택: 상세 카드·트레이·위젯에 표시할 계정을 정합니다. Codex와 Claude 계정은 일정에 따라 계속 새로고침합니다.\n↑ / ↓: 이 목록과 사용량 팝업의 계정 순서를 바꿉니다. 즉시 저장되며 선택한 계정은 유지됩니다.\n다시 로그인: 여기서 추가한 계정의 로그인을 갱신하거나 변경합니다. Claude는 Desktop에서 사용할 계정으로 로그인한 뒤 CycleArc 새로고침을 다시 시도하세요. 다시 연결: 기존 Codex에서 연결한 프로필에 독립된 로그인을 연결합니다. 별명과 순서는 유지되며 브라우저에서 사용할 계정을 선택하세요.\n목록에서 제거: 이 프로필의 표시와 조회를 중단합니다. Codex 로그인과 저장된 데이터는 남으며, 자동으로 다시 추가되지 않습니다.");
+        SelectionHint.Text = UiText.T("Select an account to show it in the tray and widget. Open … to rename, reorder, reconnect or remove it.",
+            "계정을 누르면 트레이와 위젯에 표시됩니다. 별명·순서·연결·제거는 … 버튼으로 엽니다.");
+        EmptyAccountsHint.Text = UiText.T("No accounts are connected yet. Connect the service you use above.",
+            "아직 연결된 계정이 없습니다. 위에서 사용하는 서비스를 연결하세요.");
         CancelOperationButton.Content = UiText.T("Cancel", "취소");
-        DoneButton.Content = UiText.Close;
         CloseWindowButton.ToolTip = UiText.Close;
         System.Windows.Automation.AutomationProperties.SetName(CloseWindowButton, UiText.Close);
         OperationStatus.Text = "";
         PrivacyHint.Text = UiText.T("Each provider manages authentication. Removing a profile only removes it from this list. Claude refresh reads quota for the connected Desktop account and Cursor refresh reads the existing Windows Cursor login without exposing credentials.",
             "인증은 각 서비스가 관리합니다. 프로필 제거는 목록에서만 제거합니다. Claude 새로고침은 연결된 Desktop 계정의 한도만 읽으며 Cursor 새로고침은 Windows의 기존 Cursor 로그인만 읽고 인증정보를 노출하지 않습니다.");
-        System.Windows.Automation.AutomationProperties.SetName(NewAccountLabel, LabelCaption.Text);
+        System.Windows.Automation.AutomationProperties.SetName(NewAccountLabel, nickname + " · Codex");
         SourceInitialized += (_, _) =>
         {
             var work = DesktopWorkAreas.ForPlacement(this);
-            MaxHeight = Math.Max(400, work.Height - 24);
-            Height = Math.Min(Height, MaxHeight);
-            MaxWidth = Math.Max(470, work.Width - 24);
+            MaxHeight = Math.Max(MinHeight, work.Height - 24);
+            MaxWidth = Math.Max(MinWidth, work.Width - 24);
             Width = Math.Min(Width, MaxWidth);
+            // The window is as tall as its content, so unfolding a part may push its end off screen.
+            SizeChanged += (_, _) => KeepOnScreen();
         };
         Closing += OnClosing;
         Closed += (_, _) => _closed = true;
     }
+
+    private void KeepOnScreen()
+    {
+        var work = DesktopWorkAreas.ForPlacement(this);
+        if (Top + ActualHeight > work.Bottom) Top = Math.Max(work.Top, work.Bottom - ActualHeight);
+    }
+
+    private void OnAddOpened(object sender, RoutedEventArgs e) => AccountsScroll?.ScrollToTop();
 
     public void Bind(IReadOnlyList<CodexAccountView> accounts, string selected)
     {
@@ -120,7 +124,6 @@ public partial class AccountsWindow : Window
         _rowsBusy = busy;
         _accounts = accounts;
         _selected = selected;
-        AccountsHeading.Text = UiText.T($"Registered profiles · {accounts.Count}", $"등록된 프로필 · {accounts.Count}");
         EmptyAccountsHint.Visibility = accounts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var present = accounts.Select(account => account.Profile.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var (id, row) in _rows.Where(pair => !present.Contains(pair.Key)).ToArray())
@@ -128,6 +131,7 @@ public partial class AccountsWindow : Window
             AccountRows.Items.Remove(row.Content);
             _rows.Remove(id);
             _labels.Remove(id);
+            if (_open == id) _open = null;
         }
         for (var index = 0; index < accounts.Count; index++)
         {
@@ -143,6 +147,8 @@ public partial class AccountsWindow : Window
             {
                 row = CreateRow(account, selected);
                 _rows.Add(id, row);
+                // Someone whose next step is connecting should not have to look for it.
+                if (_open is null && NeedsConnection(account)) _open = id;
             }
             UpdateRow(row, account, selected, index, accounts.Count, busy);
             // Only a changed order moves a row; any other update keeps the nickname editor's
@@ -155,6 +161,26 @@ public partial class AccountsWindow : Window
         }
     }
 
+    // The one account whose editing part is unfolded. Kept apart from the selection, so a
+    // profile that cannot be shown yet can still be connected or removed.
+    private string? _open;
+
+    private void Open(string? id)
+    {
+        _open = id;
+        foreach (var (key, row) in _rows) ShowEditor(row, key == id);
+    }
+
+    private static void ShowEditor(AccountRow row, bool open)
+    {
+        row.Editor.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        row.More.IsChecked = open;
+    }
+
+    private static bool NeedsConnection(CodexAccountView account) => !UsageAccountOverview.CanDisplay(account)
+        || CodexIdentityPresentation.NeedsReconnection(account.Snapshot) || account.Snapshot.Status == CodexQuotaStatus.SignedOut
+        || account.Snapshot.TechnicalDetail == "cursor-live-auth-required";
+
     private readonly Dictionary<string, AccountRow> _rows = new(StringComparer.Ordinal);
 
     private sealed class AccountRow(CodexAccountProfile profile, CodexAccountView account)
@@ -162,14 +188,13 @@ public partial class AccountsWindow : Window
         public CodexAccountView Account { get; set; } = account;
         public StackPanel Content { get; } = new();
         public Button Summary { get; set; } = null!;
-        public bool SummaryUnavailable { get; set; }
+        public Border Head { get; set; } = null!;
+        public ToggleButton More { get; set; } = null!;
+        /// Everything the More button unfolds.
+        public StackPanel Editor { get; set; } = null!;
         public TextBlock Identity { get; set; } = null!;
-        public TextBlock Caption { get; set; } = null!;
-        public StackPanel Order { get; set; } = null!;
-        public TextBlock OrderLabel { get; set; } = null!;
         public Button Up { get; set; } = null!;
         public Button Down { get; set; } = null!;
-        public DockPanel Actions { get; set; } = null!;
         public Button Remove { get; set; } = null!;
         public Button? ClaudeConnection { get; set; }
         public Button? CursorReconnect { get; set; }
@@ -187,29 +212,31 @@ public partial class AccountsWindow : Window
     {
         var id = account.Profile.Id;
         var row = new AccountRow(account.Profile, account);
-        row.Summary = AccountSummary.Create(account, selected == id, () => SelectAccount?.Invoke(id));
-        row.Content.Children.Add(row.Summary);
-        row.Identity = new TextBlock { FontSize = 11, Margin = new Thickness(4, 0, 4, 6), TextTrimming = TextTrimming.CharacterEllipsis };
+        row.Summary = AccountListRow.Create(account, selected == id, () => SelectAccount?.Invoke(id));
+        row.More = new ToggleButton { Style = (Style)FindResource("AccountMoreButton"), Tag = "AccountMore" };
+        row.More.Click += (_, _) => Open(row.More.IsChecked == true ? id : null);
+        var head = new DockPanel();
+        DockPanel.SetDock(row.More, Dock.Right);
+        head.Children.Add(row.More);
+        head.Children.Add(row.Summary);
+        row.Head = new Border { CornerRadius = new CornerRadius(12), Child = head, Margin = new Thickness(0, 0, 0, 2) };
+        row.Content.Children.Add(row.Head);
+
+        // Indented to the name, past the ring.
+        row.Editor = new StackPanel { Margin = new Thickness(58, 6, 12, 16) };
+        row.Identity = new TextBlock { FontSize = 12, Margin = new Thickness(0, 0, 0, 8), TextTrimming = TextTrimming.CharacterEllipsis };
         row.Identity.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        row.Content.Children.Add(row.Identity);
-        row.Caption = new TextBlock { FontSize = 11, Margin = new Thickness(4, 2, 4, 5) };
-        row.Caption.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        var editHeading = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-        editHeading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        editHeading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        editHeading.Children.Add(row.Caption);
-        row.Order = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-        row.OrderLabel = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-        row.OrderLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        row.Order.Children.Add(row.OrderLabel);
+        row.Editor.Children.Add(row.Identity);
+        var name = new DockPanel();
+        row.Editor.Children.Add(name);
+        var actions = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = false };
+        row.Editor.Children.Add(actions);
+        row.Content.Children.Add(row.Editor);
         row.Up = MoveButton(id, -1);
         row.Down = MoveButton(id, 1);
-        row.Order.Children.Add(row.Up);
-        row.Order.Children.Add(row.Down);
-        Grid.SetColumn(row.Order, 1);
-        editHeading.Children.Add(row.Order);
-        row.Content.Children.Add(editHeading);
-        row.Actions = new DockPanel { Margin = new Thickness(0, 0, 0, 20) };
+        row.Up.Margin = new Thickness(0);
+        actions.Children.Add(row.Up);
+        actions.Children.Add(row.Down);
         row.Remove = ActionButton("", () =>
         {
             // Removal drops the nickname and position and the profile is not added back by
@@ -219,43 +246,46 @@ public partial class AccountsWindow : Window
             if (RemoveAccount?.Invoke(id) == false)
                 OperationStatus.Text = UiText.T("Wait for this account's operation to finish.", "이 계정의 작업이 끝난 뒤 다시 시도하세요.");
         });
-        DockPanel.SetDock(row.Remove, Dock.Right); row.Actions.Children.Add(row.Remove);
+        row.Remove.Tag = "RemoveAccount";
+        row.Remove.SetResourceReference(ForegroundProperty, "DangerBrush");
+        DockPanel.SetDock(row.Remove, Dock.Right); actions.Children.Add(row.Remove);
         // Actions read the row's current account when clicked, never the account it was built from.
         if (account.Profile.Provider == UsageProviderId.Claude)
         {
             row.ClaudeConnection = ActionButton("", () => ConfigureClaude?.Invoke(id));
             row.ClaudeConnection.Tag = "ConfigureClaude";
-            DockPanel.SetDock(row.ClaudeConnection, Dock.Right); row.Actions.Children.Add(row.ClaudeConnection);
+            actions.Children.Add(row.ClaudeConnection);
         }
         else if (CursorUsagePresentation.IsCursor(account.Profile.Provider))
         {
             row.CursorReconnect = ActionButton("", () => StartCursorConnection(id, row.Account.Profile.Label));
             row.CursorReconnect.Tag = "ReconnectCursor";
-            DockPanel.SetDock(row.CursorReconnect, Dock.Right); row.Actions.Children.Add(row.CursorReconnect);
+            actions.Children.Add(row.CursorReconnect);
             row.CursorDisconnect = ActionButton("", () => StartCursorDisconnect(id));
             row.CursorDisconnect.Tag = "DisconnectCursor";
-            DockPanel.SetDock(row.CursorDisconnect, Dock.Right); row.Actions.Children.Add(row.CursorDisconnect);
+            actions.Children.Add(row.CursorDisconnect);
         }
         else
         {
             row.CodexLogin = ActionButton("", () => StartLogin(id, row.Account.Profile.Label));
             row.CodexLogin.Tag = "ReconnectCodex";
-            DockPanel.SetDock(row.CodexLogin, Dock.Right); row.Actions.Children.Add(row.CodexLogin);
+            actions.Children.Add(row.CodexLogin);
         }
         row.Rename = ActionButton("", () =>
         {
             RenameAccount?.Invoke(id, _labels.GetValueOrDefault(id, row.Account.Profile.Label));
             OperationStatus.Text = UiText.T("Nickname saved in CycleArc.", "CycleArc 별명을 저장했습니다.");
         });
-        DockPanel.SetDock(row.Rename, Dock.Right); row.Actions.Children.Add(row.Rename);
+        row.Rename.Tag = "SaveNickname";
+        DockPanel.SetDock(row.Rename, Dock.Right); name.Children.Add(row.Rename);
         row.Label = new TextBox { Text = _labels.GetValueOrDefault(id, account.Profile.Label), MaxLength = 80,
-            MinWidth = 60, Padding = new Thickness(6, 4, 6, 4), VerticalContentAlignment = VerticalAlignment.Center };
+            Tag = "AccountNickname",
+            MinWidth = 60, MinHeight = 32, Padding = new Thickness(10, 5, 10, 5), VerticalContentAlignment = VerticalAlignment.Center };
         row.Label.TextChanged += (_, _) =>
         {
             if (!row.SyncingLabel) _labels[id] = row.Label.Text;
         };
-        row.Actions.Children.Add(row.Label);
-        row.Content.Children.Add(row.Actions);
+        name.Children.Add(row.Label);
         return row;
     }
 
@@ -263,19 +293,12 @@ public partial class AccountsWindow : Window
     {
         var id = account.Profile.Id;
         row.Account = account;
-        var displayable = UsageAccountOverview.CanDisplay(account);
-        // The unavailable hint replaces the summary's own tooltip, so leaving that state
-        // renders the summary again to restore it.
-        if (row.SummaryUnavailable && displayable) AccountSummary.Invalidate(row.Summary);
-        AccountSummary.Update(row.Summary, account, selected == id);
-        row.Summary.IsEnabled = !busy && displayable;
-        if (!displayable)
-        {
-            row.Summary.ToolTip = UiText.T("Connect this profile to show it in the main view.", "이 프로필을 연결하면 메인 화면에 표시됩니다.");
-            ToolTipService.SetShowOnDisabled(row.Summary, true);
-        }
-        else if (row.SummaryUnavailable) row.Summary.ClearValue(ToolTipService.ShowOnDisabledProperty);
-        row.SummaryUnavailable = !displayable;
+        AccountListRow.Update(row.Summary, account, selected == id);
+        row.Summary.IsEnabled = !busy && UsageAccountOverview.CanDisplay(account);
+        row.Head.SetResourceReference(Border.BackgroundProperty, selected == id ? "WidgetModuleSelectedBrush" : "BgBrush");
+        row.More.ToolTip = UiText.T($"Manage {account.DisplayName}", $"{account.DisplayName} 관리");
+        System.Windows.Automation.AutomationProperties.SetName(row.More, (string)row.More.ToolTip);
+        ShowEditor(row, _open == id);
 
         var source = account.Profile.Provider == UsageProviderId.Claude ? ClaudeSource(account)
             : CursorUsagePresentation.IsCursor(account.Profile.Provider) ? CursorUsagePresentation.Title
@@ -284,12 +307,9 @@ public partial class AccountsWindow : Window
         row.Identity.Text = (account.Email is not null && account.Email != account.DisplayName ? account.Email + " · " : "") + source;
         row.Identity.ToolTip = account.Profile.Provider == UsageProviderId.Claude ? ClaudeHint.Text
             : CursorUsagePresentation.IsCursor(account.Profile.Provider) ? CursorHint.Text : account.Profile.HomePath;
-        row.Caption.Text = UiText.T("Nickname in CycleArc", "CycleArc에서 쓸 별명");
-        row.OrderLabel.Text = UiText.T("Order", "순서");
-        row.Order.IsEnabled = !busy;
         UpdateMoveButton(row.Up, account.DisplayName, -1, index > 0);
         UpdateMoveButton(row.Down, account.DisplayName, 1, index < count - 1);
-        row.Actions.IsEnabled = !busy;
+        row.Editor.IsEnabled = !busy;
         row.Remove.Content = UiText.T("Remove", "제거");
         row.Remove.ToolTip = UiText.T("Remove from this list. The provider login and saved data are kept.", "목록에서 제거합니다. 서비스 로그인과 저장된 데이터는 유지합니다.");
         if (row.ClaudeConnection is { } connection)
@@ -323,7 +343,7 @@ public partial class AccountsWindow : Window
             try { row.Label.Text = account.Profile.Label; }
             finally { row.SyncingLabel = false; }
         }
-        System.Windows.Automation.AutomationProperties.SetName(row.Label, row.Caption.Text + " · " + account.DisplayName);
+        System.Windows.Automation.AutomationProperties.SetName(row.Label, UiText.T("Nickname in CycleArc", "CycleArc에서 쓸 별명") + " · " + account.DisplayName);
         row.Label.ToolTip = row.Rename.ToolTip;
     }
 
@@ -349,9 +369,7 @@ public partial class AccountsWindow : Window
                 OperationStatus.Text = UiText.T("Account order saved. The usage popup follows the same order.", "계정 순서를 저장했습니다. 사용량 팝업에도 같은 순서로 표시됩니다.");
         });
         button.Tag = direction < 0 ? "MoveAccountUp" : "MoveAccountDown";
-        button.Padding = new Thickness(8, 3, 8, 3);
-        button.MinWidth = 30;
-        button.MinHeight = 28;
+        button.MinWidth = 32;
         return button;
     }
 
@@ -371,7 +389,7 @@ public partial class AccountsWindow : Window
     private Button ActionButton(string label, Action action)
     {
         var button = new Button { Content = label, Style = (Style)FindResource("CreditUseButton"),
-            Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(6, 0, 0, 0), FontSize = 12 };
+            Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(6, 0, 0, 0), MinHeight = 32, FontSize = 12 };
         button.Click += (_, _) =>
         {
             try { action(); }
@@ -485,7 +503,7 @@ public partial class AccountsWindow : Window
                     "다른 프로필에 이미 연결된 로그인입니다. 다시 시도해 브라우저에서 원래 계정을 선택하세요. 기존 연결은 유지했습니다."),
                 _ when result.Detail == "codex-reconnect-quota-failed" => UiText.T("Signed in, but the quota check failed. The existing connection was kept; try reconnecting again.",
                     "로그인했지만 사용량 조회에 실패했습니다. 기존 연결은 유지했으니 다시 연결해 주세요."),
-                CodexQuotaStatus.Available => UiText.T("Signed in. Each account's card shows its quota-check result.", "로그인했습니다. 사용량 조회 결과는 각 계정 카드에서 확인하세요."),
+                CodexQuotaStatus.Available => UiText.T("Signed in. Each account in the list shows its quota-check result.", "로그인했습니다. 사용량 조회 결과는 목록의 각 계정에서 확인하세요."),
                 CodexQuotaStatus.Cancelled => UiText.T("Sign-in cancelled. You can try again.", "로그인을 취소했습니다. 다시 시도할 수 있습니다."),
                 CodexQuotaStatus.TimedOut => UiText.T("Sign-in timed out. Try again.", "로그인 시간이 초과됐습니다. 다시 시도하세요."),
                 CodexQuotaStatus.CodexNotFound => UiText.T("Install Codex CLI, or select its executable in Settings → Connection.", "Codex CLI를 설치하거나 설정 → 연결에서 실행 파일을 지정하세요."),

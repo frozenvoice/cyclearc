@@ -35,6 +35,7 @@ internal static class UsageCreditUiChecks
             applyTheme.Invoke(null, [theme]);
             var settings = new AppSettings { FlyoutZoomPercent = zoom };
             var flyout = new FlyoutWindow { ShowActivated = false };
+            flyout.ShowDetails(true);
             try
             {
                 flyout.ApplyWindowSettings(settings);
@@ -89,6 +90,8 @@ internal static class UsageCreditUiChecks
                         Require(((Border)flyout.FindName("UsageCreditsCard")).BorderThickness == new Thickness(1)
                             && ((System.Windows.Shapes.Path)flyout.FindName("UsageCreditsWarning")).Visibility == Visibility.Visible,
                             "Credit failure or reconnect requirement was compacted away.");
+                    if (state is "failed" or "identity")
+                        Require(((Border)flyout.FindName("UsageCreditsCard")).ActualHeight > 0, "Credit failure is hidden behind a link.");
                     if (state == "identity")
                     {
                         Require(flyout.DetailRows.Count == 0, "Identity mismatch retained quota rows.");
@@ -114,6 +117,15 @@ internal static class UsageCreditUiChecks
                     AccountUiChecks.Render(flyout, 440 * zoom / 100d, null, path);
                     var card = (Border)flyout.FindName("UsageCreditsCard");
                     Require((string?)card.Tag == AccountId, "Card bound to wrong profile.");
+                    var link = (Button)flyout.FindName("UsageCreditsLink");
+                    if (card.Visibility == Visibility.Collapsed)
+                    {
+                        // Folded and healthy: the link carries the same title and summary.
+                        Require(Details().Visibility == Visibility.Collapsed && link.ActualWidth > 0
+                            && (string)link.Content == ((TextBlock)flyout.FindName("UsageCreditsTitle")).Text + " "
+                                + ((TextBlock)flyout.FindName("UsageCreditsSummary")).Text, "Folded credit summary disappeared: " + state);
+                        return;
+                    }
                     var title = (TextBlock)flyout.FindName("UsageCreditsTitle");
                     Require(title.TextWrapping == TextWrapping.NoWrap && title.ActualWidth > 0, "Title wraps or disappears.");
                     var summary = (TextBlock)flyout.FindName("UsageCreditsSummary");
@@ -179,6 +191,7 @@ internal static class UsageCreditUiChecks
     private static void CheckNativeExpansionSnap()
     {
         var flyout = new FlyoutWindow { ShowActivated = false };
+        flyout.ShowDetails(true);
         try
         {
             var account = Sample(UsageProviderId.Claude, "normal");

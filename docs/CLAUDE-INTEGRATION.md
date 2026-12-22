@@ -55,7 +55,7 @@ In **Manage accounts → Add an account → Connect Claude**, set an optional ni
 - **Sign in to Claude / Sign in to another account** starts the official `claude auth login --claudeai` browser flow in a new per-profile configuration folder. CycleArc waits for `claude auth status --json` to verify completion, then installs the connection. Login can be cancelled; closing the window or exiting the app cancels and reaps the child process.
 - **Open Claude Code terminal…** lets you choose a working folder and opens the terminal CLI with the connected configuration. Use it when awaiting a first statusLine sample, especially for a login created by CycleArc, so the correct account and settings are active. Claude Desktop Code can provide a sample through its local history when that file is available.
 - **Connection details → Disconnect** restores the previous status line. It disconnects usage collection, without logging out of Claude or deleting CLI-owned credentials.
-- **Open usage page**, also available on the detail card, opens `https://claude.ai/settings/usage`
+- **Open usage page**, **Usage page** on the detail card, opens `https://claude.ai/settings/usage`
   in the user's default browser. Check the intended browser account; CycleArc neither
   switches that account nor reads the page or imports its values.
 

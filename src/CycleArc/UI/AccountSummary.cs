@@ -1,6 +1,4 @@
 using System.Windows.Controls;
-using Button = System.Windows.Controls.Button;
-using Control = System.Windows.Controls.Control;
 using CycleArc.Codex;
 using CycleArc.Providers.Claude;
 using CycleArc.Providers.Cursor;
@@ -10,51 +8,23 @@ namespace CycleArc.UI;
 
 internal static class AccountSummary
 {
-    // The displayed output each row or avatar was last rendered from. An unchanged output
-    // keeps the existing elements, so a rebind does not rebuild or re-lay out the row.
-    private static readonly DependencyProperty RenderedProperty =
-        DependencyProperty.RegisterAttached("Rendered", typeof(object), typeof(AccountSummary));
-
-    /// <param name="compactNotice">One line with the full text in its tooltip, for the popup list
-    /// that already shows the selected account's notice in the detail card above it.</param>
-    public static Button Create(CodexAccountView account, bool selected, Action select, bool compactNotice = false)
+    internal sealed record QuotaRowView(string Label, string Value, bool Cursor, double? Remaining, string FillBrush, string Tooltip)
     {
-        var button = new Button { Style = (Style)Application.Current.FindResource("AccountButton"),
-            Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(10, 8, 10, 8), Tag = account.Profile.Id };
-        Update(button, account, selected, compactNotice);
-        button.Click += (_, _) => select();
-        return button;
+        /// The remainder alone, where the ring beside it already says it is what is left.
+        public required string Remainder { get; init; }
     }
 
-    /// <summary>
-    /// Rewrites a row created for the same account. Returns false, keeping every element,
-    /// when the account, selection and current texts would display exactly the same row.
-    /// </summary>
-    public static bool Update(Button button, CodexAccountView account, bool selected, bool compactNotice = false)
-    {
-        var view = Describe(account, selected, compactNotice);
-        if (Equals(button.GetValue(RenderedProperty), view)) return false;
-        Render(button, view);
-        button.SetValue(RenderedProperty, view);
-        return true;
-    }
-
-    /// <summary>Makes the next Update render the row even when its output is unchanged.</summary>
-    public static void Invalidate(Button button) => button.ClearValue(RenderedProperty);
-
-    private sealed record QuotaRowView(string Label, string Value, bool Cursor, double? Remaining, string FillBrush, string Tooltip);
-
-    private sealed record QuotaRowViews(QuotaRowView[] Items)
+    internal sealed record QuotaRowViews(QuotaRowView[] Items)
     {
         public bool Equals(QuotaRowViews? other) => other is not null && Items.AsSpan().SequenceEqual(other.Items);
         public override int GetHashCode() => Items.Length;
     }
 
-    private sealed record RowView(bool Selected, AvatarView Avatar, string DisplayName, UsageProviderId Provider,
-        string Status, bool Stale, bool ShowStatus, QuotaRowViews? Quotas, string? Notice, bool CompactNotice,
+    internal sealed record RowView(bool Selected, AvatarView Avatar, string DisplayName, UsageProviderId Provider,
+        string Status, bool Stale, bool ShowStatus, QuotaRowViews? Quotas, string? Notice,
         string? Receipt, string? ReceiptTooltip, string? Updated, bool Duplicate, string Tooltip, string AutomationName);
 
-    private static RowView Describe(CodexAccountView account, bool selected, bool compactNotice)
+    internal static RowView Describe(CodexAccountView account, bool selected)
     {
         var stale = ClaudeUsagePresentation.IsStale(account.Snapshot)
             || CursorUsagePresentation.IsStale(account.Snapshot);
@@ -95,24 +65,14 @@ internal static class AccountSummary
         var automationName = string.Join(" · ", new[] { account.DisplayName, account.ProviderName, status }.Concat(quotaNames))
             + (selected ? UiText.T(" · Selected", " · 선택됨") : "");
         return new(selected, AvatarViewFor(account, 24), account.DisplayName, provider, status, stale, needsStatus,
-            quotas, notice, compactNotice, receipt, receiptTooltip, updated,
+            quotas, notice, receipt, receiptTooltip, updated,
             account.HasMatchingIdentity && !CodexIdentityPresentation.NeedsReconnection(account.Snapshot),
             tooltip, automationName);
     }
 
-    private static void Render(Button button, RowView view)
+    /// <summary>Everything one account reports. The popup's switcher shows the same card on hover.</summary>
+    internal static StackPanel Content(RowView view)
     {
-        // The list keeps the account order; selection is shown in place, never by moving the row.
-        if (view.Selected)
-        {
-            button.SetResourceReference(Control.BorderBrushProperty, "AccentBrush");
-            button.SetResourceReference(Control.BackgroundProperty, "GhostBrush");
-        }
-        else
-        {
-            button.ClearValue(Control.BorderBrushProperty);
-            button.ClearValue(Control.BackgroundProperty);
-        }
         var content = new StackPanel();
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -146,13 +106,7 @@ internal static class AccountSummary
         else
         {
             var notice = Text(view.Notice ?? "", 11, "MutedBrush");
-            if (view.CompactNotice)
-            {
-                notice.TextWrapping = TextWrapping.NoWrap;
-                notice.TextTrimming = TextTrimming.CharacterEllipsis;
-                notice.ToolTip = notice.Text;
-            }
-            else notice.TextWrapping = TextWrapping.Wrap;
+            notice.TextWrapping = TextWrapping.Wrap;
             notice.Margin = new Thickness(0, 5, 0, 0);
             content.Children.Add(notice);
         }
@@ -176,9 +130,7 @@ internal static class AccountSummary
             duplicate.Margin = new Thickness(0, 5, 0, 0);
             content.Children.Add(duplicate);
         }
-        button.Content = content;
-        button.ToolTip = view.Tooltip;
-        System.Windows.Automation.AutomationProperties.SetName(button, view.AutomationName);
+        return content;
     }
 
     private static QuotaRowView QuotaRowFor(CodexQuotaWindow window, CodexQuotaSnapshot snapshot)
@@ -187,7 +139,11 @@ internal static class AccountSummary
         var remaining = IsValidPercent(window.UsedPercent) ? window.RemainingPercent : null;
         return new(QuotaLabel(window, provider), QuotaValue(window, snapshot), CursorUsagePresentation.IsCursor(provider),
             remaining, UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
-            QuotaLabel(window, provider) + " · " + CodexDisplayFormatting.QuotaSummaryText(window, snapshot));
+            QuotaLabel(window, provider) + " · " + CodexDisplayFormatting.QuotaSummaryText(window, snapshot))
+        {
+            Remainder = CursorUsagePresentation.IsCursor(provider) ? CursorUsagePresentation.DetailRemainingText(window)
+                : UsagePercentFormatting.DetailRemaining(window, snapshot)
+        };
     }
 
     // One limit: name, what is left at popup precision, and a bar filled with that remainder.
@@ -195,8 +151,8 @@ internal static class AccountSummary
     private static Grid QuotaRow(QuotaRowView view)
     {
         var row = new Grid { Tag = "AccountQuotaRow", Margin = new Thickness(0, 6, 0, 0) };
-        // Shared across the whole account list (the ItemsControl is the size scope), so every
-        // bar starts and ends at the same x and equal remainders draw equal lengths.
+        // Shared across the card, so every bar starts and ends at the same x and equal
+        // remainders draw equal lengths.
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 64, SharedSizeGroup = "AccountQuotaLabel" });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 40 });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "AccountQuotaValue" });
@@ -256,7 +212,7 @@ internal static class AccountSummary
 
     private static readonly string[] AvatarColors = ["#167048", "#956000", "#3864B5", "#7952A5", "#A84268", "#227575"];
 
-    private sealed record AvatarView(string Initials, string Color, double Size, string Tooltip);
+    internal sealed record AvatarView(string Initials, string Color, double Size, string Tooltip);
 
     private static AvatarView AvatarViewFor(CodexAccountView account, double size)
     {
@@ -272,19 +228,6 @@ internal static class AccountSummary
             UiText.T($"Icon made from the name in {UiText.ProductName}", $"{UiText.ProductName}에서 이름으로 만든 아이콘"));
     }
 
-    // Shared with the floating widget's account modules so both draw the same identity.
-    internal static Border Avatar(CodexAccountView account, double size) => CreateAvatar(AvatarViewFor(account, size));
-
-    /// <summary>
-    /// The avatar for one host: its current avatar when that already draws this account at this
-    /// size and language, otherwise a new one. Never an element shown by another parent.
-    /// </summary>
-    internal static Border AvatarFor(CodexAccountView account, double size, object? current)
-    {
-        var view = AvatarViewFor(account, size);
-        return current is Border existing && Equals(existing.GetValue(RenderedProperty), view) ? existing : CreateAvatar(view);
-    }
-
     private static Border CreateAvatar(AvatarView view)
     {
         var avatar = new Border
@@ -296,7 +239,6 @@ internal static class AccountSummary
                 Foreground = System.Windows.Media.Brushes.White, HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center }
         };
-        avatar.SetValue(RenderedProperty, view);
         return avatar;
     }
 

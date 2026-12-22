@@ -28,6 +28,14 @@
     <SolidColorBrush x:Key="ProviderBadgeBackgroundBrush" Color="#24354D"/>
     <SolidColorBrush x:Key="ProviderBadgeBorderBrush" Color="#36547B"/>
     <SolidColorBrush x:Key="ProviderBadgeTextBrush" Color="#D9E7FF"/>
+    <!-- Account switcher: a pill ground with the selected account one step lighter in both themes. -->
+    <SolidColorBrush x:Key="SwitcherBrush" Color="#1F1F1F"/>
+    <SolidColorBrush x:Key="SwitcherSelectedBrush" Color="#303030"/>
+    <SolidColorBrush x:Key="SwitcherTrackBrush" Color="#525252"/>
+    <!-- Near-limit words and numbers; the ring's own orange is too dark for small text. -->
+    <SolidColorBrush x:Key="NearLimitTextBrush" Color="#FB923C"/>
+    <!-- One family list for every script, so Hangul never falls back by system locale. -->
+    <FontFamily x:Key="AppFont">Segoe UI, Malgun Gothic</FontFamily>
     <!-- Widget account surfaces: translucent, so they follow the widget opacity setting. -->
     <SolidColorBrush x:Key="WidgetModuleHoverBrush" Color="#0BC8C8C8"/>
     <SolidColorBrush x:Key="WidgetModuleSelectedBrush" Color="#14C8C8C8"/>
@@ -70,7 +78,10 @@
                 <ControlTemplate TargetType="Button">
                     <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          TextBlock.Foreground="{TemplateBinding Foreground}"/>
+                                          TextBlock.Foreground="{TemplateBinding Foreground}">
+                            <!-- The app-wide TextBlock style would paint the label over the button's own text color. -->
+                            <ContentPresenter.Resources><Style TargetType="TextBlock"/></ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -105,24 +116,25 @@
         </Style.Triggers>
     </Style>
 
-    <Style x:Key="AccountButton" TargetType="Button">
-        <!-- Popup account rows sit one step above the popup's BgBrush ground. -->
-        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+    <Style x:Key="SwitcherButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Padding" Value="12,9"/>
-        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Padding" Value="5,0,7,0"/>
+        <Setter Property="Height" Value="36"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-            </Border>
+            <Grid>
+                <Border x:Name="Hover" CornerRadius="18" Background="{DynamicResource WidgetModuleHoverBrush}" Visibility="Hidden"/>
+                <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                </Border>
+            </Grid>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource GhostBrush}"/></Trigger>
-                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ControlBrush}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Visibility" Value="Visible"/></Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
             </ControlTemplate.Triggers>
@@ -804,5 +816,73 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- The account window's rows: the row selects, the three dots unfold its editing part. -->
+    <Style x:Key="AccountListButton" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+            <Border x:Name="Chrome" Background="Transparent" CornerRadius="12" Padding="8,10,6,10"><ContentPresenter VerticalAlignment="Center"/></Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource WidgetModuleHoverBrush}"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="AccountMoreButton" TargetType="ToggleButton">
+        <Setter Property="Width" Value="36"/><Setter Property="Height" Value="32"/>
+        <Setter Property="Margin" Value="0,0,6,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusVisual}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Chrome" Background="Transparent" CornerRadius="8">
+                <Path Data="M0,1.5 A1.5,1.5 0 1 1 3,1.5 A1.5,1.5 0 1 1 0,1.5 Z M6,1.5 A1.5,1.5 0 1 1 9,1.5 A1.5,1.5 0 1 1 6,1.5 Z M12,1.5 A1.5,1.5 0 1 1 15,1.5 A1.5,1.5 0 1 1 12,1.5 Z"
+                      Fill="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource WidgetModuleSelectedBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource WidgetModuleSelectedBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <!-- A disclosure that reads as a line of text, for guidance under a list of rows. -->
+    <Style x:Key="QuietExpander" TargetType="Expander">
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <ToggleButton DockPanel.Dock="Top" MinHeight="44" Cursor="Hand" Foreground="{TemplateBinding Foreground}"
+                                  FocusVisualStyle="{StaticResource ControlFocusVisual}"
+                                  IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                  Content="{TemplateBinding Header}">
+                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                            <DockPanel Background="Transparent">
+                                <Path x:Name="Arrow" DockPanel.Dock="Right" Data="M0,0 L4,4 L8,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                      VerticalAlignment="Center" Margin="12,0,3,0" RenderTransformOrigin="0.5,0.5"/>
+                                <TextBlock Text="{TemplateBinding Content}" FontSize="12" Foreground="{TemplateBinding Foreground}"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Arrow" Property="RenderTransform"><Setter.Value><RotateTransform Angle="180"/></Setter.Value></Setter>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate></ToggleButton.Template>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed"/>
+                </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsExpanded" Value="True"><Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
     </Style>
 </ResourceDictionary>

@@ -23,56 +23,24 @@ namespace CycleArc.UiSmoke;
 internal static class WidgetButtonChecks
 {
     private static readonly DateTimeOffset Now = new(2035, 6, 7, 8, 9, 0, TimeSpan.Zero);
-    private static readonly string[] ButtonNames = ["WidgetZoomOutButton", "WidgetZoomInButton", "WidgetRefreshButton", "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton"];
     private static readonly MethodInfo ApplyTheme = typeof(App).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)!;
 
-    public static void Run(string? directory = null, bool baseline = false)
+    public static void Run(string? directory = null)
     {
         if (directory is not null) Directory.CreateDirectory(directory);
-        var measurements = new SortedDictionary<string, double>(StringComparer.Ordinal);
         var previousLanguage = UiText.Language;
         try
         {
             foreach (var language in new[] { UiLanguage.English, UiLanguage.Korean })
             foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
-            foreach (var accountCount in new[] { 1, 3, 5 })
-            foreach (var zoom in new[] { 80, 100, 150 })
             {
                 UiText.SetLanguage(language);
                 ApplyTheme.Invoke(null, [theme]);
-                var key = $"{language}-{theme}-{accountCount}-{zoom}".ToLowerInvariant();
-                var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 60, Top = TestDesktop.Y + 60 };
-                try
-                {
-                    var accounts = Accounts(accountCount);
-                    widget.SetZoom(zoom, notify: false);
-                    widget.BindAccounts(accounts, accounts[0].Profile.Id, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
-                    widget.Show();
-                    Pump();
-                    Measure(widget, key, measurements);
-                    CheckTargets(widget, baseline ? 22 : 26, baseline ? 22 : 28, baseline, key, measurements);
-                    if (directory is not null)
-                        WidgetFixture.RenderWidget(widget, Path.Combine(directory, $"widget-buttons-{(baseline ? "before" : "after")}-{key}.png"));
-                }
-                finally { widget.CloseWithoutActivation(); }
-            }
-            if (directory is not null)
-            {
-                var path = Path.Combine(directory, $"widget-buttons-{(baseline ? "before" : "after")}.csv");
-                File.WriteAllText(path, "measurement,value\n" + string.Join("\n", measurements.Select(pair =>
-                    $"{pair.Key},{pair.Value.ToString("R", CultureInfo.InvariantCulture)}")) + "\n", new UTF8Encoding(false));
-                if (!baseline) CompareBaseline(directory, measurements);
-            }
-            if (!baseline)
-            {
-                foreach (var language in new[] { UiLanguage.English, UiLanguage.Korean })
-                foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
-                {
-                    UiText.SetLanguage(language);
-                    ApplyTheme.Invoke(null, [theme]);
-                    CheckKeyboardAndStates(directory, $"{language}-{theme}".ToLowerInvariant());
-                }
-                CheckInjectedDpi();
+                var suffix = $"{language}-{theme}".ToLowerInvariant();
+                foreach (var accountCount in new[] { 1, 3, 5 })
+                foreach (var zoom in new[] { 80, 100, 150 })
+                    CheckTargets(directory, accountCount, zoom, suffix);
+                CheckKeyboardAndStates(directory, suffix);
             }
         }
         finally
@@ -80,98 +48,39 @@ internal static class WidgetButtonChecks
             UiText.SetLanguage(previousLanguage);
             ApplyTheme.Invoke(null, [AppTheme.Dark]);
         }
-        Console.WriteLine($"PASS: production widget button {(baseline ? "BEFORE baseline" : "geometry, WPF keyboard traversal/Enter/Space/disabled UIA, focus and local high-contrast resource fixtures")} in EN/KO Dark/Light; 1/3/5 accounts, 80/100/150% app zoom. OS high contrast={SystemParameters.HighContrast}; host DPI recorded from shown HWNDs. Local resource overrides do not establish actual OS high-contrast rendering.");
+        Console.WriteLine($"PASS: production widget tools geometry, target edges, WPF keyboard traversal/Enter/Space, focus and local high-contrast resource fixtures in EN/KO Dark/Light; 1/3/5 accounts, 80/100/150% app zoom. OS high contrast={SystemParameters.HighContrast}. Local resource overrides do not establish actual OS high-contrast rendering.");
     }
 
-    private static void Measure(FloatingWidget widget, string key, IDictionary<string, double> values)
+    private static void CheckTargets(string? directory, int accountCount, int zoom, string suffix)
     {
-        var dpi = VisualTreeHelper.GetDpi(widget);
-        values[key + "/dpi-x"] = dpi.DpiScaleX;
-        values[key + "/dpi-y"] = dpi.DpiScaleY;
-        values[key + "/widget-width"] = widget.ActualWidth;
-        values[key + "/widget-height"] = widget.ActualHeight;
-        values[key + "/layout-width"] = widget.LastLayout!.Width;
-        values[key + "/layout-height"] = widget.LastLayout.Height;
-        Check(GetWindowRect(new WindowInteropHelper(widget).Handle, out var native), "Could not read synthetic HWND bounds.");
-        values[key + "/native-width"] = native.Right - native.Left;
-        values[key + "/native-height"] = native.Bottom - native.Top;
-        Box("header", (FrameworkElement)widget.FindName("WidgetHeader"));
-        for (var i = 0; i < widget.Modules.Count; i++) Box("module-" + i, widget.Modules[i]);
-        foreach (var name in ButtonNames) Box(name, (FrameworkElement)widget.FindName(name));
-        void Box(string name, FrameworkElement element)
+        var key = $"{suffix}-{accountCount}-{zoom}";
+        var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 60, Top = TestDesktop.Y + 160 };
+        try
         {
-            var box = element.TransformToAncestor(widget).TransformBounds(new Rect(element.RenderSize));
-            values[$"{key}/{name}/x"] = box.X;
-            values[$"{key}/{name}/y"] = box.Y;
-            values[$"{key}/{name}/width"] = box.Width;
-            values[$"{key}/{name}/height"] = box.Height;
-        }
-    }
-
-    private static void CheckTargets(FloatingWidget widget, double width, double height, bool baseline, string key, IDictionary<string, double> measurements)
-    {
-        var header = (FrameworkElement)widget.FindName("WidgetHeader");
-        Rect? previous = null;
-        foreach (var name in ButtonNames)
-        {
-            var button = (Button)widget.FindName(name);
-            // Layout rounding snaps the 26-DIP target to a device pixel. At 125% DPI that is
-            // 32px, which comes back as 25.6 DIP. One physical pixel is the whole allowance.
-            var dpi = VisualTreeHelper.GetDpi(button);
-            var pixelX = 1 / Math.Max(dpi.DpiScaleX, 0.01);
-            var pixelY = 1 / Math.Max(dpi.DpiScaleY, 0.01);
-            Check(Math.Abs(button.ActualWidth - width) <= pixelX + 0.001
-                && Math.Abs(button.ActualHeight - height) <= pixelY + 0.001,
-                $"{name} click target is {button.ActualWidth}x{button.ActualHeight}, expected {width}x{height} DIP (one pixel {pixelX:0.###}x{pixelY:0.###}).");
-            var hitWidth = button.ActualWidth;
-            var hitHeight = button.ActualHeight;
-            var box = button.TransformToAncestor(header).TransformBounds(new Rect(button.RenderSize));
-            var widgetBox = button.TransformToAncestor(widget).TransformBounds(new Rect(button.RenderSize));
-            Check(box.Left >= -0.01 && box.Right <= header.ActualWidth + 0.01
-                && widgetBox.Top >= -0.01 && widgetBox.Bottom <= widget.ActualHeight + 0.01,
-                $"{name} is clipped by the widget.");
-            var firstModule = widget.Modules[0].TransformToAncestor(widget).TransformBounds(new Rect(widget.Modules[0].RenderSize));
-            Check(widgetBox.Bottom <= firstModule.Top + 0.01, name + " overlaps account module input.");
-            if (previous is { } before) Check(before.Right <= box.Left + 0.01, "Widget click targets overlap.");
-            previous = box;
-            Check(!FloatingWidget.ShouldBeginWindowDrag(button), name + " starts widget drag.");
-            if (!baseline)
+            var accounts = Accounts(accountCount);
+            widget.SetZoom(zoom, notify: false);
+            widget.BindAccounts(accounts, accounts[0].Profile.Id, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
+            widget.Show();
+            Pump();
+            WidgetFixture.CheckTools(widget, key);
+            var surface = widget.Tray.Surface;
+            foreach (var button in WidgetFixture.OpenTools(widget))
             {
-                if (button.Content is System.Windows.Shapes.Path icon)
-                    Check(icon.Width == 16 && icon.Height == 16, name + " enlarged its visual icon.");
-                else if (button.Content is TextBlock glyph)
-                    Check(glyph.FontSize == 12, name + " enlarged its visual glyph.");
+                Check(!FloatingWidget.ShouldBeginWindowDrag(button), WidgetFixture.ToolName(button) + " starts widget drag.");
+                // Disabled controls are deliberately excluded by WPF InputHitTest (the 80% and 150% limits).
+                if (!button.IsEnabled) continue;
+                foreach (var point in new[] { new Point(0.5, button.ActualHeight / 2), new Point(button.ActualWidth - 0.5, button.ActualHeight / 2),
+                    new Point(button.ActualWidth / 2, 0.5), new Point(button.ActualWidth / 2, button.ActualHeight - 0.5) })
+                    Check(IsWithin(surface.InputHitTest(button.TranslatePoint(point, surface)) as DependencyObject, button),
+                        $"{key}/{WidgetFixture.ToolName(button)} misses its own edge at {point}.");
             }
-            // Disabled controls are deliberately excluded by WPF InputHitTest (the 80% zoom-out
-            // and 150% zoom-in limits). Their template geometry is still measured above.
-            if (!button.IsEnabled) continue;
-            var misses = 0;
-            foreach (var point in new[] { new Point(0.5, hitHeight / 2), new Point(hitWidth - 0.5, hitHeight / 2), new Point(hitWidth / 2, 0.5), new Point(hitWidth / 2, hitHeight - 0.5) })
+            if (directory is not null)
             {
-                var target = button.TranslatePoint(point, widget);
-                var hit = widget.InputHitTest(target) as DependencyObject;
-                if (!IsWithin(hit, button))
-                {
-                    misses++;
-                    var detail = $"{key}/{name} target-edge miss local={point}, widget={target}, enabled={button.IsEnabled}, hit={hit?.GetType().Name}:{(hit as FrameworkElement)?.Name}";
-                    if (baseline) Console.WriteLine("BASELINE: " + detail);
-                    else Check(false, detail);
-                }
+                WidgetFixture.RenderWidget(widget, Path.Combine(directory, $"widget-buttons-{key}.png"));
+                AccountUiChecks.RenderCurrent(surface, Path.Combine(directory, $"widget-tools-{key}.png"), zoom / 100d);
             }
-            measurements[$"{key}/{name}/edge-misses"] = misses;
         }
-    }
-
-    private static void CompareBaseline(string directory, IReadOnlyDictionary<string, double> after)
-    {
-        var path = Path.Combine(directory, "widget-buttons-before.csv");
-        if (!File.Exists(path)) { Console.WriteLine("Widget size comparison unavailable: BEFORE CSV is absent."); return; }
-        var before = File.ReadLines(path).Skip(1).Select(line => line.Split(',')).ToDictionary(parts => parts[0], parts => double.Parse(parts[1], CultureInfo.InvariantCulture));
-        foreach (var (key, value) in after.Where(pair => pair.Key.Contains("/module-") || pair.Key.Contains("/layout-")
-            || pair.Key.Contains("/widget-") || pair.Key.Contains("/native-") || pair.Key.Contains("/dpi-") || pair.Key.Contains("/header/")))
-            Check(before.TryGetValue(key, out var old) && Math.Abs(old - value) < 0.1,
-                $"Compact widget geometry changed: {key}, BEFORE={before.GetValueOrDefault(key)} AFTER={value}.");
-        Console.WriteLine("PASS: native/DIP outer, header and module bounds match recorded production BEFORE baseline.");
+        finally { widget.CloseWithoutActivation(); }
     }
 
     private static void CheckKeyboardAndStates(string? directory, string suffix)
@@ -184,7 +93,11 @@ internal static class WidgetButtonChecks
             widget.BindAccounts(accounts, accounts[0].Profile.Id, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
             widget.Show(); Pump();
             SetActiveWindow(new WindowInteropHelper(widget).Handle); Pump();
-            var buttons = ButtonNames.Select(name => (Button)widget.FindName(name)).ToArray();
+            var module = widget.Modules[0];
+            var tray = widget.Tray;
+            Check(module.Focus(), "The account refused focus."); Pump();
+            SendKey(module, Key.Tab, Keyboard.PreviewKeyDownEvent); Pump();
+            var buttons = WidgetFixture.OpenTools(widget);
             var refreshes = 0; var settings = 0; var closes = 0; var flyouts = 0;
             var selections = new List<string>();
             widget.RefreshRequested += () => refreshes++;
@@ -192,20 +105,25 @@ internal static class WidgetButtonChecks
             widget.CloseRequested += () => closes++;
             widget.FlyoutRequested += () => flyouts++;
             widget.AccountSelected += selections.Add;
-            Check(buttons[0].Focus(), "First widget button refused focus."); Pump();
-            for (var i = 1; i < buttons.Length; i++) Move(buttons[i - 1], FocusNavigationDirection.Next, buttons[i], "Tab");
-            var module = widget.Modules[0];
-            Move(buttons[^1], FocusNavigationDirection.Next, module, "Tab into account details");
-            Move(module, FocusNavigationDirection.Previous, buttons[^1], "Shift+Tab from account details");
-            for (var i = buttons.Length - 2; i >= 0; i--) Move(buttons[i + 1], FocusNavigationDirection.Previous, buttons[i], "Shift+Tab");
+            Check(tray.IsOpen && buttons[0].IsKeyboardFocused, "Tab from the last account does not reach the tools.");
+            for (var i = 1; i < buttons.Length; i++)
+            {
+                SendKey(buttons[i - 1], Key.Tab, Keyboard.PreviewKeyDownEvent); Pump();
+                Check(buttons[i].IsKeyboardFocused, "Tab does not reach " + WidgetFixture.ToolName(buttons[i]) + ".");
+            }
+            SendKey(buttons[^1], Key.Tab, Keyboard.PreviewKeyDownEvent); Pump();
+            Check(module.IsKeyboardFocused, "Tab does not come back from the tools to the accounts.");
             foreach (var button in buttons)
             {
                 // Leave both zoom steps away from a size limit: disabling a limit button
                 // intentionally removes it from keyboard traversal and is covered separately.
-                widget.SetZoom(button.Name == "WidgetZoomOutButton" ? 120 : 100, notify: false); Pump();
+                widget.SetZoom(button == buttons[0] ? 120 : 100, notify: false); Pump();
+                // Mini, Settings and Close put the tools away, so each round opens them again.
+                void Reach() { tray.TakeFocus(); button.Focus(); Pump(); }
+                Reach();
                 Check(button.ToolTip is string tip && !string.IsNullOrWhiteSpace(tip)
-                    && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button)), button.Name + " lacks accessible name or tooltip.");
-                Check(button.Focus(), button.Name + " refused keyboard focus."); Pump();
+                    && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button)), WidgetFixture.ToolName(button) + " lacks accessible name or tooltip.");
+                Check(button.Focus(), WidgetFixture.ToolName(button) + " refused keyboard focus."); Pump();
                 var clicks = 0;
                 RoutedEventHandler count = (_, _) => clicks++;
                 button.AddHandler(ButtonBase.ClickEvent, count, handledEventsToo: true);
@@ -213,40 +131,39 @@ internal static class WidgetButtonChecks
                 {
                     SendKey(button, Key.Enter, Keyboard.KeyDownEvent);
                     SendKey(button, Key.Enter, Keyboard.KeyUpEvent);
-                    Check(clicks == 1, button.Name + " Enter did not activate exactly once.");
-                    Check(button.IsKeyboardFocused, button.Name + " lost focus after activation/zoom.");
+                    Check(clicks == 1, WidgetFixture.ToolName(button) + " Enter did not activate exactly once.");
+                    Reach();
                     if (!ButtonKeyboardFixture.WaitForSpaceInput(button, Pump))
-                        throw new InvalidOperationException($"{suffix}/{button.Name} Space input did not settle: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
+                        throw new InvalidOperationException($"{suffix}/{WidgetFixture.ToolName(button)} Space input did not settle: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
                     SendKey(button, Key.Space, Keyboard.KeyDownEvent);
                     if (!button.IsPressed || clicks != 1)
-                        throw new InvalidOperationException($"{suffix}/{button.Name} Space-down expected one prior Enter click and a pressed button: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
+                        throw new InvalidOperationException($"{suffix}/{WidgetFixture.ToolName(button)} Space-down expected one prior Enter click and a pressed button: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
                     CheckChrome(button, (bool)button.Tag);
-                    if (directory is not null && button.Name == "WidgetRefreshButton")
-                        WidgetFixture.RenderWidget(widget, Path.Combine(directory, $"widget-buttons-pressed-{suffix}.png"));
+                    if (directory is not null && button == buttons[2])
+                        AccountUiChecks.RenderCurrent(tray.Surface, Path.Combine(directory, $"widget-buttons-pressed-{suffix}.png"));
                     SendKey(button, Key.Space, Keyboard.KeyUpEvent);
                     if (clicks != 2 || button.IsPressed)
-                        throw new InvalidOperationException($"{suffix}/{button.Name} Space-up expected one Enter click, one Space click and a released button: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
-                    Pump();
-                    Check(button.IsKeyboardFocused, button.Name + " lost keyboard focus after Space/zoom.");
+                        throw new InvalidOperationException($"{suffix}/{WidgetFixture.ToolName(button)} Space-up expected one Enter click, one Space click and a released button: clicks={clicks}, {ButtonKeyboardFixture.InputState(button)}.");
+                    Reach();
                     foreach (var highContrast in new[] { false, true, false })
                     {
                         button.Resources[SystemParameters.HighContrastKey] = highContrast; Pump();
-                        Check(Equals(button.Tag, highContrast), "Live high-contrast override did not resolve on " + button.Name);
+                        Check(Equals(button.Tag, highContrast), "Live high-contrast override did not resolve on " + WidgetFixture.ToolName(button));
                         CheckChrome(button, highContrast);
-                        if (directory is not null && button.Name == "WidgetRefreshButton")
-                            WidgetFixture.RenderWidget(widget, Path.Combine(directory, $"widget-buttons-focus-{suffix}-{(highContrast ? "hc-fixture" : "normal")}.png"));
+                        if (directory is not null && button == buttons[2])
+                            AccountUiChecks.RenderCurrent(tray.Surface, Path.Combine(directory, $"widget-buttons-focus-{suffix}-{(highContrast ? "hc-fixture" : "normal")}.png"));
                         button.IsEnabled = false; Pump(); CheckChrome(button, highContrast);
                         var rejected = false;
                         try { Invoke(button).Invoke(); } catch (ElementNotEnabledException) { rejected = true; }
-                        Check(rejected && clicks == 2, button.Name + " disabled UIA input was accepted.");
+                        Check(rejected && clicks == 2, WidgetFixture.ToolName(button) + " disabled UIA input was accepted.");
                         button.IsEnabled = true;
-                        Check(button.Focus(), "Focus failed after disabled restore."); Pump();
+                        Reach();
                     }
                 }
                 finally { button.RemoveHandler(ButtonBase.ClickEvent, count); button.Resources.Remove(SystemParameters.HighContrastKey); button.IsEnabled = true; }
             }
             Check(refreshes == 2 && settings == 2 && closes == 2 && flyouts == 0 && selections.Count == 0,
-                "Header keyboard activation crossed into account/detail actions.");
+                "Tool keyboard activation crossed into account/detail actions.");
             Check(module.Focus(), "Account module refused keyboard focus."); Pump();
             var position = (widget.Left, widget.Top);
             foreach (var highContrast in new[] { false, true, false })
@@ -255,6 +172,13 @@ internal static class WidgetButtonChecks
                 var expected = (Brush)module.FindResource(highContrast ? SystemColors.HighlightBrushKey : "AccentBrush");
                 Check(SameBrush(module.BorderBrush, expected), "Account keyboard focus border is absent or stale.");
             }
+            // Without the keyboard, high contrast still outlines the selected account.
+            module.Resources[SystemParameters.HighContrastKey] = true;
+            Keyboard.ClearFocus(); Pump();
+            Check(module.IsSelected && SameBrush(module.BorderBrush, (Brush)module.FindResource(SystemColors.ControlTextBrushKey)),
+                "High contrast does not mark the selected account.");
+            module.Resources[SystemParameters.HighContrastKey] = false; Pump();
+            Check(module.BorderBrush == Brushes.Transparent && module.Focus(), "The high-contrast outline stayed."); Pump();
             module.Resources.Remove(SystemParameters.HighContrastKey);
             SendKey(module, Key.Enter, Keyboard.KeyDownEvent);
             SendKey(module, Key.Enter, Keyboard.KeyUpEvent);
@@ -264,9 +188,10 @@ internal static class WidgetButtonChecks
             SendKey(module, Key.Space, Keyboard.KeyUpEvent);
             Check(flyouts == 2 && selections.Count == 2, "Account Space did not select/open exactly once.");
             SendKey(module, Key.Space, Keyboard.KeyDownEvent);
-            buttons[2].Focus();
+            Keyboard.ClearFocus();
             SendKey(module, Key.Space, Keyboard.KeyUpEvent);
             Check(flyouts == 2, "Account Space activated after focus left the account.");
+            Check(module.Focus(), "Account module refused keyboard focus."); Pump();
             var modulePeer = UIElementAutomationPeer.CreatePeerForElement(module)!;
             Check(modulePeer.GetAutomationControlType() == AutomationControlType.Button
                 && !string.IsNullOrWhiteSpace(modulePeer.GetName()), "Account details lacks a named UIA Button peer.");
@@ -290,10 +215,6 @@ internal static class WidgetButtonChecks
             Check(flyouts == 3 && selections.Count == 3, "Account Space release opened a rebound profile.");
             Check(widget.Left == position.Left && widget.Top == position.Top, "Keyboard activation moved the widget.");
             Check(FloatingWidget.ShouldBeginWindowDrag(module), "Keyboard detail access disabled account dragging.");
-            widget.SetRefreshing(true); Pump();
-            Check(!buttons[2].IsEnabled, "Refresh stayed enabled while busy.");
-            widget.SetRefreshing(false); Pump();
-            Check(buttons[2].IsEnabled, "Refresh did not recover after busy cleared.");
         }
         finally { widget.CloseWithoutActivation(); if (originalActive != IntPtr.Zero) SetActiveWindow(originalActive); }
     }
@@ -323,40 +244,6 @@ internal static class WidgetButtonChecks
                 "Pressed button foreground/background do not preserve readable theme contrast.");
     }
 
-    private static void CheckInjectedDpi()
-    {
-        foreach (var scale in new[] { 1.0, 1.25, 1.5, 1.75, 2.0 })
-        foreach (var zoom in new[] { 80, 100, 150 })
-        {
-            var widget = new FloatingWidget();
-            try
-            {
-                VisualTreeHelper.SetRootDpi(widget, new DpiScale(scale, scale));
-                var content = (FrameworkElement)widget.Content;
-                VisualTreeHelper.SetRootDpi(content, new DpiScale(scale, scale));
-                widget.SetZoom(zoom, notify: false);
-                var accounts = Accounts(1);
-                widget.BindAccounts(accounts, accounts[0].Profile.Id, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
-                content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                content.Arrange(new Rect(content.DesiredSize)); content.UpdateLayout();
-                var header = (FrameworkElement)widget.FindName("WidgetHeader");
-                var module = widget.Modules[0];
-                foreach (var name in ButtonNames)
-                {
-                    var button = (Button)widget.FindName(name);
-                    var box = button.TransformToAncestor(content).TransformBounds(new Rect(button.RenderSize));
-                    var moduleBox = module.TransformToAncestor(content).TransformBounds(new Rect(module.RenderSize));
-                    Check(button.Width == 26 && button.Height == 28 && box.Top >= 0 && box.Bottom <= moduleBox.Top + .01,
-                        $"Injected DPI {scale} zoom {zoom}: {name} clipped/overlapped module.");
-                    Check(header.ActualWidth + 0.01 >= button.TransformToAncestor(header).TransformBounds(new Rect(button.RenderSize)).Right,
-                        $"Injected DPI {scale} zoom {zoom}: header clipped {name}.");
-                }
-            }
-            finally { widget.CloseWithoutActivation(); }
-        }
-        Console.WriteLine("PASS: button clipping at injected layout DPI 100/125/150/175/200%; simulated layout evidence, not real monitor traversal.");
-    }
-
     private static IInvokeProvider Invoke(UIElement button) => (IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button)!.GetPattern(PatternInterface.Invoke)!;
 
     // Explicit interactive mode: only synthetic windows; default suite never sends native input.
@@ -374,9 +261,9 @@ internal static class WidgetButtonChecks
             widget.Show(); Pump();
             Check(SetForegroundWindow(new WindowInteropHelper(widget).Handle), "Could not foreground synthetic widget for native input.");
             Pump();
-            var refresh = (Button)widget.FindName("WidgetRefreshButton");
-            var settings = (Button)widget.FindName("WidgetSettingsButton");
-            var close = (Button)widget.FindName("WidgetCloseButton");
+            var refresh = widget.Tray.RefreshButton;
+            var settings = widget.Tray.SettingsButton;
+            var close = widget.Tray.CloseButton;
             var refreshed = 0; var configured = 0; var hidden = 0; var opened = 0;
             widget.RefreshRequested += () => refreshed++;
             widget.SettingsRequested += () => configured++;
@@ -384,31 +271,30 @@ internal static class WidgetButtonChecks
             widget.FlyoutRequested += () => opened++;
             foreach (var button in new[] { refresh, settings, close })
             {
+                // The tools have their own HWND, which a press on Settings or Close puts away again.
+                WidgetFixture.OpenTools(widget); Pump();
                 var clicked = 0;
                 RoutedEventHandler count = (_, _) => clicked++;
                 button.AddHandler(ButtonBase.ClickEvent, count, handledEventsToo: true);
                 var position = (widget.Left, widget.Top);
                 try
                 {
-                    // Former target was 22x22; these points use the newly added top/bottom area.
                     foreach (var y in new[] { 1.0, button.ActualHeight - 1.0 })
-                        NativeMouseGesture(widget, button.PointToScreen(new Point(button.ActualWidth / 2, y)));
-                    Check(clicked == 2, button.Name + " native edge clicks did not activate exactly once each.");
+                    {
+                        WidgetFixture.OpenTools(widget); Pump();
+                        EdgeSnapNativeInput.Click(widget, button.PointToScreen(new Point(button.ActualWidth / 2, y)));
+                    }
+                    Check(clicked == 2, WidgetFixture.ToolName(button) + " native edge clicks did not activate exactly once each.");
                     Check(widget.Left == position.Left && widget.Top == position.Top && opened == 0,
                         "Native button click moved widget or opened account details.");
                 }
                 finally { button.RemoveHandler(ButtonBase.ClickEvent, count); }
             }
             Check(refreshed == 2 && configured == 2 && hidden == 2, "Native button routing counts differ.");
-            Check(refresh.Focus(), "Native refresh keyboard focus failed."); Pump();
-            NativeKey(widget, 0x09); Check(settings.IsKeyboardFocused, "Native Tab did not reach Settings.");
-            NativeKey(widget, 0x09, shift: true); Check(refresh.IsKeyboardFocused, "Native Shift+Tab did not return to Refresh.");
+            Check(widget.Tray.TakeFocus() && refresh.Focus(), "Native refresh keyboard focus failed."); Pump();
             NativeKey(widget, 0x0D); NativeKey(widget, 0x20);
             Check(refreshed == 4, "Native Enter/Space did not refresh exactly once each.");
-            widget.SetRefreshing(true); Pump();
-            NativeMouseGesture(widget, refresh.PointToScreen(new Point(13, 14)));
-            Check(refreshed == 4, "Disabled native refresh button accepted click.");
-            widget.SetRefreshing(false); Pump();
+            widget.Tray.HideNow();
             var module = widget.Modules[0];
             Check(module.Focus(), "Native account focus failed."); Pump();
             NativeKey(widget, 0x0D); NativeKey(widget, 0x20);
@@ -418,13 +304,8 @@ internal static class WidgetButtonChecks
             NativeMouseGesture(widget, modulePoint, modulePoint + new Vector(70, 45));
             Check(Math.Abs(widget.Left - before.Left) > 10 && opened == 2,
                 "Native account drag did not move the widget or accidentally opened details.");
-            var header = (FrameworkElement)widget.FindName("ProductTitle");
-            var headerPoint = header.PointToScreen(new Point(4, header.ActualHeight / 2));
-            before = (widget.Left, widget.Top);
-            NativeMouseGesture(widget, headerPoint, headerPoint + new Vector(65, 40));
-            Check(Math.Abs(widget.Left - before.Left) > 10 && opened == 2, "Native header drag failed or opened details.");
             WidgetFixture.RenderWidget(widget, Path.Combine(directory, "widget-buttons-native.png"));
-            Console.WriteLine($"PASS: native SendInput mouse edge clicks, disabled click, Tab/ShiftTab/Enter/Space and account/header drag on synthetic production widget. Host DPI={VisualTreeHelper.GetDpi(widget).DpiScaleX * 100:0}%.");
+            Console.WriteLine($"PASS: native SendInput mouse edge clicks, Enter/Space and account drag on synthetic production widget. Host DPI={VisualTreeHelper.GetDpi(widget).DpiScaleX * 100:0}%.");
         }
         finally
         {

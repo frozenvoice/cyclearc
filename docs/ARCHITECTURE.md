@@ -135,7 +135,7 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   rows in that priority order, grouping their monthly/weekly cadence. Its tooltip retains all
   reported budgets, disabled allowances, exact resets and the successful observation time.
   The small ring uses the shared selection/calculation only among those visible allowances
-  and names its target below it, so an omitted budget cannot become a fourth visible limit. This is a
+  and names its target inside it, so an omitted budget cannot become a fourth visible limit. This is a
   display projection only; the snapshot and other surfaces keep their complete windows.
   Monthly refresh failures retain the last successful observation, and identity mismatch
   hides it while retaining the last attempt for the automatic-refresh gate. A mismatch marker
@@ -188,8 +188,8 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   including queued eligible accounts within the existing two-request bound. Widget activity
   ends per account on completion/cancellation/failure; a retry uses a warning-colored arc
   while preserving its prior warning and observation time in tooltips and the button peer.
-  Rings and bars retain their usage bands; amounts and remaining values retain the normal
-  text color. These surfaces
+  Rings and bars retain their usage bands; in the widget and popup a remaining value takes the
+  near-limit or used-up color of its own limit, and status never changes it. These surfaces
   retain the original success/receipt date/time. A separate bounded tray formatter places freshness,
   receipt and shared scope ahead of a potentially long nickname; full tooltips also retain
   the Code delivery context. Presentation changes never refresh provider metadata.
@@ -262,8 +262,8 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   entries only when their command points to this installation; existing opt-in still gates it.
 - A shared `UsageProviderBadge` identifies Codex or Claude on account cards, selected quota details and
   the widget. Its explicit text/background/border colors follow Dark, Light and System themes.
-  Account usage rows and tray tooltips also identify the selected provider. The widget shows
-  the CycleArc title. Provider selection follows the selected account, never a login switch.
+  Account usage rows and tray tooltips also identify the selected provider. The widget names
+  the provider in plain muted text. Provider selection follows the selected account, never a login switch.
 
 - Account ordering swaps profile references atomically in the existing registry; service/cache
   identity and selected account remain keyed by local ID. Reordering raises a presentation change
@@ -316,8 +316,9 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   reported identities are indicated without merging profiles or claiming distinct workspaces.
   Reset actions capture the selected local profile before confirmation and re-check reported identity
   inside the consuming App Server process. Credit IDs remain memory-only.
-- Flyout overview cards show all accounts; the selected account reuses the established ring/credit
-  detail layout and drives tray/widget output. The widget always identifies the selected account,
+- The flyout's account switcher shows every account as the mini widget's ring, a name and what is
+  left; its hover card carries everything else the account reports. The selected account fills the
+  detail below and drives tray/widget output. The widget always identifies the selected account,
   including a single profile: its nickname, otherwise email or the existing provider/profile fallback.
   Tray account labels identify the selection when multiple profiles exist.
   `AccountsWindow` shares the existing Korean/English strings and themed controls.
@@ -405,10 +406,19 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
   are deduplicated by ID. IDs for explicit redemption live only in memory; the cache contains nullable expiry timestamps only.
   The additive cache field preserves older snapshots; missing/partial expiries stay explicit.
   The separate reset-credit card shows each credit in a bounded scrolling list, with local expiry date and HH:mm always visible.
-- Flyout keeps the large usage ring and separated quota rows, followed by the selected
-  account's optional usage card and, for Codex, the separate reset-credit list. Its 440 DIP
-  width and scrollable body fit the current work area.
+- Flyout keeps the large usage ring with its period, reset and pace beside it, then one compact
+  line and bar per remaining limit (`FlyoutLimitPresentation`). Links open what is folded by
+  default: trends, the usage card, reset credits and the exact used/left and reset rows. A credit
+  failure or reconnect requirement shows its card without being opened. Its 440 DIP width and
+  scrollable body fit the current work area.
   Fresh/refreshing/stale/identity-failure states stay distinct; credit unknown is never zero.
+- The full widget has no header. `WidgetTray` holds its size, refresh, mini, settings and close
+  buttons in a popup outside the window, shared with the mini widget: above the full widget, or below
+  it at the top of the monitor (`WidgetMiniLayout.FullTraySide`), and left or right of the pill. It
+  opens on hover, on keyboard focus and by Tab from the last account, never changes the widget's size
+  and never covers an account. Each limit is one row: name, countdown, bare remaining value; a long
+  localized reset state takes a second row. Module gaps are 4 DIP, a whole number of pixels at
+  100-200% DPI.
 - The widget context menu includes Close widget, which saves its disabled preference and hides
   only the widget. Settings can re-enable it; the tray and app remain running.
 - Widget drag uses captured screen-coordinate deltas, independent of the moving window.
@@ -421,15 +431,16 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
   hiding the detail window closes it. Automatic hover opening is disabled for this button.
 - Flyout refresh uses only the header status and fixed-size spinning button; no sliding progress
   bar or duplicate in-card refreshing message changes the card height.
-- Flyout header groups zoom, refresh/settings and direct pin/close actions; no options Popup
-  or duplicate menu Close remains. Pin is a two-state ToggleButton with a real UIA toggle
+- The flyout's bottom bar groups status, zoom, refresh/settings and direct pin/close actions; no
+  options Popup or duplicate menu Close remains. Zoom appears while the bar is pointed at or holds
+  keyboard focus; its shortcuts always work. Pin is a two-state ToggleButton with a real UIA toggle
   pattern, localized action/help and distinct filled/upright versus outlined/angled geometry.
   Checked/unchecked changes update the existing Pinned/Topmost/PinChanged save path once;
   settings restoration assigns Pinned first and emits no redundant save. Tab/Space/Enter
-  work without a menu, and Close/Escape hide without changing pin state. A keyboard-accessible account dropdown above the quota card
+  work without a menu, and Close/Escape hide without changing pin state. The keyboard-accessible account switcher at the top
   raises the existing display-selection event without starting login or quota requests; binding
   suppresses duplicate selection events and credit redemption guards account changes.
-  The bottom account summaries retain attention and connection-recovery states. Settings is owned by the visible
+  Its segments and hover cards retain attention and connection-recovery states. Settings is owned by the visible
   flyout so it stays above a pinned card. Ring captions omit the product prefix; the old
   accuracy badge is removed. Widget-only options are disabled when the widget is off.
 - Cleanup audit: retired WPF views, WebView2, taskbar overlays, ChatGPT/companion source,

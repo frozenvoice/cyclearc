@@ -1,7 +1,8 @@
-﻿using System.IO;
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -28,7 +29,7 @@ internal static class AccountUiChecks
             applyTheme.Invoke(null, [theme]);
             CheckCodexIdentityRecovery(directory, language, theme);
             widgetIdentityCount += CheckWidgetAccountIdentity(directory, language, theme);
-            foreach (var size in new[] { 0, 1, 3, 8 })
+            foreach (var size in new[] { 0, 1, 3, 5, 8 })
             {
                 var accounts = Fixtures(size);
                 var visibleAccounts = accounts.Where(UsageAccountOverview.CanDisplay).ToArray();
@@ -63,17 +64,23 @@ internal static class AccountUiChecks
                     {
                         flyout.ApplyWindowSettings(new AppSettings { FlyoutZoomPercent = zoom });
                         flyout.BindAccounts(accounts, id, false);
-                        Render(flyout, 440 * zoom / 100d, null, directory is not null && size == 3 && zoom == 100
-                            ? Path.Combine(directory, $"accounts-{language}-{theme}.png") : null);
+                        Render(flyout, 440 * zoom / 100d, null, directory is not null && (size is 3 or 5 or 8) && zoom == 100
+                            ? Path.Combine(directory!, $"accounts-{(size == 3 ? "" : size + "-")}{language}-{theme}.png") : null);
+                        if (visibleCount == 0)
+                        {
+                            var add = (Button)flyout.FindName("ManageAccountsButton");
+                            if (!ReferenceEquals(Descendants<TextBlock>(add).Single().Foreground, Application.Current.FindResource("OnAccentBrush")))
+                                throw new InvalidOperationException("The first-account button lost its readable label color.");
+                        }
                         CheckSummaryRows(flyout);
-                        CheckProviderLabels(flyout, visibleCount == 0 ? 0 : (visibleCount > 1 ? visibleCount : 0) + 1);
+                        CheckProviderLabels(flyout, visibleCount == 0 ? 0 : 1);
                         flyout.BindAccounts(accounts, id, true);
                         if (((Button)flyout.FindName("RefreshAllButton")).IsEnabled)
                             throw new InvalidOperationException("Batch refresh enabled early.");
                         count++;
                     }
                     window.Bind(accounts, id);
-                    Render(window, 700, 800, directory is not null && size == 3
+                    Render(window, window.Width, null, directory is not null && size == 3
                         ? Path.Combine(directory, $"manage-{language}-{theme}.png") : null);
                     if (((ItemsControl)window.FindName("AccountRows")).Items.Count != size)
                         throw new InvalidOperationException("Account management list lost accounts.");
@@ -83,8 +90,6 @@ internal static class AccountUiChecks
                     widget.BindAccounts(visibleAccounts, id, UsagePeriodPreference.Auto, WidgetFixture.Desktop);
                     WidgetFixture.RenderWidget(widget, null);
                     CheckProviderLabels(widget, visibleCount);
-                    if (((TextBlock)widget.FindName("ProductTitle")).Text != "CycleArc")
-                        throw new InvalidOperationException("Widget product title is incorrect.");
                     if (widget.Modules.Count != visibleCount
                         || !widget.Modules.Select(m => m.ProfileId).SequenceEqual(visibleAccounts.Select(a => a.Profile.Id)))
                         throw new InvalidOperationException("Widget does not show every displayable account in order.");
@@ -99,11 +104,13 @@ internal static class AccountUiChecks
                 }
                 finally { flyout.Close(); window.Close(); widget.Close(); }
             }
-            CheckLongNames();
+            CheckLongNames(directory);
         }
         CheckLoginCancellation();
         CheckCreditAccountCapture();
         CheckLocalIcons();
+        CheckUnfoldedAccount();
+        CheckGrowsOnScreen();
         Console.WriteLine($"PASS: {widgetIdentityCount} widget account identity renders; single account, nickname/email fallback, Codex/Claude, quota states, long email and removal.");
         Console.WriteLine($"PASS: {count} multi-account WPF renders; CycleArc branding, Codex badges/contrast/long names, guidance/compact scrolling, local icons, ordering, rename continuity, refresh, login cancellation and credit-account routing.");
     }
@@ -180,7 +187,7 @@ internal static class AccountUiChecks
             throw new InvalidOperationException("Window title does not identify CycleArc.");
         if (Descendants<TextBlock>((FrameworkElement)window.Content).Any(text => text.Text.Contains("Codex Codex", StringComparison.Ordinal)))
             throw new InvalidOperationException("Provider name is repeated within a usage label.");
-        var badges = Descendants<UsageProviderBadge>((FrameworkElement)window.Content).Where(badge => badge.Visibility == Visibility.Visible).ToArray();
+        var badges = Descendants<UsageProviderBadge>((FrameworkElement)window.Content).Where(badge => badge.IsMeasureValid && badge.ActualWidth > 0).ToArray();
         if (badges.Length != expected) throw new InvalidOperationException("Usage provider is missing from an account surface.");
         foreach (var badge in badges)
         {
@@ -197,7 +204,8 @@ internal static class AccountUiChecks
                 return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
             }
             var foreground = Luminance(((SolidColorBrush)label.Foreground).Color);
-            var background = Luminance(((SolidColorBrush)badge.Background).Color);
+            var ground = ((SolidColorBrush)badge.Background).Color;
+            var background = Luminance(ground.A == 0 ? ((SolidColorBrush)Application.Current.FindResource("BgBrush")).Color : ground);
             if ((Math.Max(foreground, background) + 0.05) / (Math.Min(foreground, background) + 0.05) < 4.5)
                 throw new InvalidOperationException("Provider label lacks contrast in the current theme.");
         }
@@ -213,7 +221,30 @@ internal static class AccountUiChecks
         }
     }
 
-    private static void CheckLongNames()
+    /// <summary>Lays out the popup as it opens, details folded, and checks every compact limit line.</summary>
+    internal static int CheckFoldedLines(FlyoutWindow flyout, double width, string label, string? path = null)
+    {
+        flyout.ShowDetails(false);
+        Render(flyout, width, null, path);
+        var lines = ((ItemsControl)flyout.FindName("LimitRows")).Items.Cast<Border>().ToArray();
+        foreach (var line in lines)
+        {
+            var grid = (Grid)line.Child;
+            var previous = 0d;
+            foreach (var part in grid.Children.Cast<FrameworkElement>().Take(3))
+            {
+                var left = part.TranslatePoint(new Point(), grid).X;
+                var right = part.TranslatePoint(new Point(part.ActualWidth, 0), grid).X;
+                if (part.ActualWidth <= 0 || part.ActualHeight <= 0 || left < previous - 1 || right > grid.ActualWidth + 1)
+                    throw new InvalidOperationException("A compact limit line overlaps, overflows or hides a part: " + label);
+                previous = right;
+            }
+        }
+        flyout.ShowDetails(true);
+        return lines.Length;
+    }
+
+    private static void CheckLongNames(string? directory)
     {
         var accounts = Fixtures(3);
         accounts[0] = accounts[0] with { Profile = accounts[0].Profile with
@@ -226,15 +257,10 @@ internal static class AccountUiChecks
             {
                 accounts[0] = accounts[0] with { Snapshot = accounts[0].Snapshot with { Status = status } };
                 flyout.BindAccounts(accounts, accounts[0].Profile.Id, status == CodexQuotaStatus.Refreshing);
-                Render(flyout, 440, null, null);
+                Render(flyout, 440, null, directory is not null && status is CodexQuotaStatus.Stale
+                    ? Path.Combine(directory, "accounts-long-name.png") : null);
                 CheckSummaryRows(flyout);
-                CheckProviderLabels(flyout, UsageAccountOverview.Create(accounts, accounts[0].Profile.Id).Accounts.Count + 1);
-                var header = (Grid)flyout.FindName("SelectedAccountHeader");
-                var name = (TextBlock)flyout.FindName("SelectedAccountText");
-                var badge = (UsageProviderBadge)flyout.FindName("SelectedProviderBadge");
-                if (name.TranslatePoint(new Point(name.ActualWidth, 0), header).X
-                    > badge.TranslatePoint(new Point(), header).X + 1)
-                    throw new InvalidOperationException("Long selected-account name overlaps its provider.");
+                CheckProviderLabels(flyout, 1);
                 WidgetFixture.BindOne(widget, accounts[0]);
                 WidgetFixture.RenderWidget(widget, null);
                 CheckProviderLabels(widget, 1);
@@ -256,10 +282,36 @@ internal static class AccountUiChecks
                 [now.AddDays(28), now.AddDays(54)]), $"account{i}@example.invalid")).ToArray();
     }
 
+    /// <summary>Everything the account reports: the card its popup segment shows on hover, laid out.</summary>
+    internal static StackPanel AccountCard(Button segment)
+    {
+        var card = (StackPanel)((System.Windows.Controls.ToolTip)segment.ToolTip).Content;
+        card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        card.Arrange(new Rect(card.DesiredSize));
+        card.UpdateLayout();
+        return card;
+    }
+
     private static void CheckSummaryRows(FlyoutWindow window)
     {
+        var bar = (FrameworkElement)window.FindName("AccountSwitcher");
         foreach (Button button in ((ItemsControl)window.FindName("AccountOverview")).Items)
-        foreach (var row in ((StackPanel)button.Content).Children.OfType<Grid>())
+        {
+            var segment = (Grid)button.Content;
+            var parts = segment.Children.Cast<FrameworkElement>().ToArray();
+            for (var index = 0; index < parts.Length; index++)
+            {
+                var start = parts[index].TranslatePoint(new Point(), bar).X;
+                var end = parts[index].TranslatePoint(new Point(parts[index].ActualWidth, 0), bar).X;
+                if (parts[index].ActualWidth <= 0 || start < -1 || end > bar.ActualWidth + 1
+                    || index > 0 && start < parts[index - 1].TranslatePoint(new Point(parts[index - 1].ActualWidth, 0), bar).X - 1)
+                    throw new InvalidOperationException("An account segment hides or overlaps its ring, name or value.");
+            }
+            if (((TextBlock)parts[1]).TextTrimming != TextTrimming.CharacterEllipsis)
+                throw new InvalidOperationException("A long account name is not trimmed inside its segment.");
+        }
+        foreach (Button button in ((ItemsControl)window.FindName("AccountOverview")).Items)
+        foreach (var row in AccountCard(button).Children.OfType<Grid>())
         {
             var first = (FrameworkElement)row.Children[0];
             var second = (FrameworkElement)row.Children[1];
@@ -286,9 +338,8 @@ internal static class AccountUiChecks
         window.MoveAccount = (id, direction) => { movedId = id; movedDirection = direction; return true; };
         for (var i = 0; i < rows.Items.Count; i++)
         {
-            var order = ((StackPanel)rows.Items[i]).Children.OfType<Grid>().Single().Children.OfType<StackPanel>().Single();
-            var up = order.Children.OfType<Button>().Single(b => b.Tag as string == "MoveAccountUp");
-            var down = order.Children.OfType<Button>().Single(b => b.Tag as string == "MoveAccountDown");
+            var up = RowPart<Button>((StackPanel)rows.Items[i], "MoveAccountUp");
+            var down = RowPart<Button>((StackPanel)rows.Items[i], "MoveAccountDown");
             if (up.IsEnabled != (i > 0) || down.IsEnabled != (i < accounts.Length - 1))
                 throw new InvalidOperationException("Account order boundary buttons are incorrect.");
             if (i == 1)
@@ -305,56 +356,123 @@ internal static class AccountUiChecks
             throw new InvalidOperationException("First-use connection guide has the wrong initial state.");
         if (advanced.IsExpanded || help.IsExpanded) throw new InvalidOperationException("Detailed guidance should start collapsed.");
         connection.IsExpanded = advanced.IsExpanded = help.IsExpanded = true;
-        Render(window, 470, 400, null);
+        Render(window, window.MinWidth, 400, null);
         var scroll = (ScrollViewer)window.FindName("AccountsScroll");
         if (scroll.ViewportHeight <= 30 || scroll.ScrollableHeight <= 0)
             throw new InvalidOperationException("Guidance expansion hid the compact window's scrolling content.");
-        scroll.ScrollToBottom();
-        ((FrameworkElement)window.Content).UpdateLayout();
         var target = accounts.Length > 0 ? (FrameworkElement)rows.Items[^1] : (FrameworkElement)window.FindName("EmptyAccountsHint");
+        // The guidance is below the list now, so go to the account itself.
+        target.BringIntoView();
+        ((FrameworkElement)window.Content).UpdateLayout();
         var bottom = target.TransformToAncestor(scroll).Transform(new Point(0, target.ActualHeight)).Y;
         if (bottom > scroll.ViewportHeight + 2 || bottom < 0)
             throw new InvalidOperationException("Last account cannot be reached after opening guidance.");
         scroll.ScrollToTop();
-        Render(window, 700, 800, null);
+        Render(window, window.Width, null, null);
         if (directory is not null && accounts.Length == 3)
-            Render(window, 700, 800, Path.Combine(directory, $"guide-{language}-{theme}.png"));
+            Render(window, window.Width, null, Path.Combine(directory, $"guide-{language}-{theme}.png"));
     }
 
     private static void CheckLocalIcons()
     {
-        var accounts = Fixtures(2);
-        var window = new AccountsWindow();
-        Border Icon()
+        var account = Fixtures(1)[0];
+        Color? color = null;
+        foreach (var (label, initials) in new[] { ("frozenvoice", "FR"), ("D", "D"), ("개인 계정", "개인"), ("👩‍💻work", "👩‍💻W") })
         {
-            var row = (StackPanel)((ItemsControl)window.FindName("AccountRows")).Items[0];
-            var content = (StackPanel)row.Children.OfType<Button>().Single().Content;
-            return ((DockPanel)content.Children.OfType<Grid>().First().Children[0]).Children.OfType<Border>().Single();
+            var card = AccountSummary.Content(AccountSummary.Describe(account with { Profile = account.Profile with { Label = label } }, false));
+            var icon = Descendants<Border>(card).Single(border => Equals(border.Tag, "AccountAvatar"));
+            if (((TextBlock)icon.Child).Text != initials)
+                throw new InvalidOperationException("Local avatar initials are incorrect.");
+            var background = ((SolidColorBrush)icon.Background).Color;
+            if (color is not null && color != background)
+                throw new InvalidOperationException("Renaming changed the account's identifying color.");
+            color = background;
+            static double Linear(byte value) { var c = value / 255d; return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+            var luminance = 0.2126 * Linear(background.R) + 0.7152 * Linear(background.G) + 0.0722 * Linear(background.B);
+            if (1.05 / (luminance + 0.05) < 4.5) throw new InvalidOperationException("Account icon text lacks contrast.");
         }
+    }
+
+    // The account window folds its editing parts: none is open while every account works, the
+    // three dots open one at a time, and neither selecting nor a refresh opens or closes one.
+    private static void CheckUnfoldedAccount()
+    {
+        var accounts = Fixtures(3);
+        var window = new AccountsWindow();
+        var selections = new List<string>();
+        window.SelectAccount = selections.Add;
         try
         {
-            Color? color = null;
-            foreach (var pair in new[] { ("frozenvoice", "FR"), ("D", "D"), ("개인 계정", "개인"), ("👩‍💻work", "👩‍💻W") })
+            window.Bind(accounts, accounts[0].Profile.Id);
+            Render(window, window.Width, null, null);
+            var rows = ((ItemsControl)window.FindName("AccountRows")).Items.Cast<StackPanel>().ToArray();
+            string Unfolded()
             {
-                accounts[0] = accounts[0] with { Profile = accounts[0].Profile with { Label = pair.Item1 } };
-                window.Bind(accounts, accounts[0].Profile.Id);
-                var icon = Icon();
-                if (((TextBlock)icon.Child).Text != pair.Item2)
-                    throw new InvalidOperationException("Local avatar initials are incorrect.");
-                var background = ((SolidColorBrush)icon.Background).Color;
-                if (color is not null && color != background)
-                    throw new InvalidOperationException("Renaming changed the account's identifying color.");
-                color = background;
-                static double Linear(byte value) { var c = value / 255d; return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
-                var luminance = 0.2126 * Linear(background.R) + 0.7152 * Linear(background.G) + 0.0722 * Linear(background.B);
-                if (1.05 / (luminance + 0.05) < 4.5) throw new InvalidOperationException("Account icon text lacks contrast.");
-                // Supply a new collection, as the manager does, before the next changed profile.
-                accounts = accounts.ToArray();
+                Render(window, window.Width, null, null);
+                return string.Concat(rows.Select(row =>
+                {
+                    var open = row.Children[1].Visibility == Visibility.Visible;
+                    if (RowPart<ToggleButton>(row, "AccountMore").IsChecked != open)
+                        throw new InvalidOperationException("The three dots disagree with what is unfolded.");
+                    return open ? "1" : "0";
+                }));
             }
+            void Dots(int index)
+            {
+                var more = RowPart<ToggleButton>(rows[index], "AccountMore");
+                more.IsChecked = more.IsChecked != true;
+                more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            }
+            if (Unfolded() != "000") throw new InvalidOperationException("Working accounts must open folded.");
+            Dots(1);
+            if (Unfolded() != "010" || selections.Count != 0) throw new InvalidOperationException("The three dots did not unfold only their account.");
+            RowSummary(rows[2]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.Bind(Fixtures(3), accounts[2].Profile.Id);
+            if (Unfolded() != "010" || !selections.SequenceEqual([accounts[2].Profile.Id]))
+                throw new InvalidOperationException("Selecting an account changed which one is unfolded.");
+            Dots(0);
+            if (Unfolded() != "100") throw new InvalidOperationException("Two accounts are unfolded at once.");
+            Dots(0);
+            if (Unfolded() != "000") throw new InvalidOperationException("The three dots did not fold their account again.");
         }
         finally { window.Close(); }
     }
 
+    // The window is as tall as its content. Opening the add part near the bottom of the screen
+    // must move it up, or scroll, rather than leave its end below the desktop.
+    private static void CheckGrowsOnScreen()
+    {
+        var accounts = Fixtures(3);
+        var window = new AccountsWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+        try
+        {
+            window.Bind(accounts, accounts[0].Profile.Id);
+            window.Show();
+            Pump();
+            var work = DesktopWorkAreas.ForPlacement(window);
+            var folded = window.ActualHeight;
+            window.Top = work.Bottom - folded - 10;
+            Pump();
+            ((ToggleButton)window.FindName("AddToggleButton")).IsChecked = true;
+            Pump();
+            if (!((Expander)window.FindName("ConnectionOptions")).IsExpanded || window.ActualHeight < folded + 100)
+                throw new InvalidOperationException("The add button did not open the connection forms.");
+            if (window.Top < work.Top - 1 || window.Top + window.ActualHeight > work.Bottom + 1)
+                throw new InvalidOperationException($"The account window grew off the screen: {window.Top}+{window.ActualHeight} in {work}.");
+            ((ToggleButton)window.FindName("AddToggleButton")).IsChecked = false;
+            Pump();
+            if (Math.Abs(window.ActualHeight - folded) > 1) throw new InvalidOperationException("Closing the forms did not give the height back.");
+        }
+        finally { window.Close(); }
+        static void Pump() => System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>The part of an account window row with this tag, folded or not.</summary>
+    internal static T RowPart<T>(StackPanel row, string tag) where T : FrameworkElement =>
+        Descendants<T>(row).Single(part => Equals(part.Tag, tag));
+
+    /// <summary>The clickable summary of an account window row.</summary>
+    internal static Button RowSummary(StackPanel row) => ((DockPanel)((Border)row.Children[0]).Child).Children.OfType<Button>().Single();
 
     private static void CheckCodexIdentityRecovery(string? directory, UiLanguage language, AppTheme theme)
     {
@@ -384,7 +502,7 @@ internal static class AccountUiChecks
                 WidgetFixture.BindOne(widget, account);
                 var stem = detail == "codex-identity-conflict" && directory is not null
                     ? Path.Combine(directory, $"codex-reconnect-{language}-{theme}") : null;
-                Render(window, 700, 800, stem is null ? null : stem + "-manage.png");
+                Render(window, window.Width, null, stem is null ? null : stem + "-manage.png");
                 Render(flyout, 440, null, stem is null ? null : stem + "-flyout.png");
                 WidgetFixture.RenderWidget(widget, null);
                 if (WidgetFixture.Module(widget).Periods.Count != 0)
@@ -395,8 +513,9 @@ internal static class AccountUiChecks
                     || CodexDisplayFormatting.Rows(account.Snapshot).Count != 0)
                     throw new InvalidOperationException("An unverified Codex identity must show reconnection guidance without quota.");
                 var row = (StackPanel)((ItemsControl)window.FindName("AccountRows")).Items[0];
-                var reconnect = row.Children.OfType<DockPanel>().Single().Children.OfType<Button>()
-                    .Single(b => b.Tag as string == "ReconnectCodex");
+                var reconnect = RowPart<Button>(row, "ReconnectCodex");
+                if (reconnect.ActualWidth <= 0)
+                    throw new InvalidOperationException("An account whose next step is reconnecting must open unfolded.");
                 reconnect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 reconnect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (calls != 1 || requestedId != account.Profile.Id
@@ -446,7 +565,7 @@ internal static class AccountUiChecks
         TextBox Editor()
         {
             var row = (StackPanel)((ItemsControl)window.FindName("AccountRows")).Items[0];
-            return row.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+            return RowPart<TextBox>(row, "AccountNickname");
         }
         var editor = Editor();
         editor.Text = "In-progress name";

@@ -61,12 +61,10 @@ internal static class SettingsWindowChecks
                     var assembly = typeof(SettingsWindow).Assembly;
                     var buildVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                         ?? assembly.GetName().Version?.ToString() ?? "?";
-                    var versionCaption = (TextBlock)window.FindName("VersionCaption");
                     var versionText = (TextBlock)window.FindName("VersionText");
-                    Check(versionCaption.Text == UiText.T("Current version", "현재 실행 버전")
-                        && versionText.Text == "v" + buildVersion.Split('+')[0]
+                    Check(versionText.Text == "v" + buildVersion.Split('+')[0]
                         && Equals(versionText.ToolTip, buildVersion)
-                        && AutomationProperties.GetName(versionText) == versionCaption.Text + " " + buildVersion,
+                        && AutomationProperties.GetName(versionText) == UiText.T("Current version", "현재 실행 버전") + " " + buildVersion,
                         "The settings version must match the running assembly and expose its full build version.");
                     checks++;
 
@@ -91,6 +89,21 @@ internal static class SettingsWindowChecks
                             var suffix = $"{(language == UiLanguage.English ? "en" : "ko")}-{theme.ToString().ToLowerInvariant()}";
                             DocumentationScreenshots.Save(window,
                                 Path.Combine(directory, $"{DefaultPreviewName(name)}-{suffix}.png"), width, height);
+                        }
+
+                        // The rest of a long tab, with everything it can unfold.
+                        if (directory is not null && name != "GeneralTab")
+                        {
+                            var folded = Descendants<Expander>(scroller).ToArray();
+                            foreach (var expander in folded) expander.IsExpanded = true;
+                            content.Measure(new Size(width, 1700));
+                            content.Arrange(new Rect(0, 0, width, 1700));
+                            content.UpdateLayout();
+                            CheckTextNotClipped(scroller, where + " unfolded");
+                            DocumentationScreenshots.Save(window, Path.Combine(directory,
+                                $"{DefaultPreviewName(name)}-full-{(language == UiLanguage.English ? "en" : "ko")}-{theme.ToString().ToLowerInvariant()}.png"), width, 1700);
+                            foreach (var expander in folded) expander.IsExpanded = false;
+                            ArrangeTab(content, tabs, tab, new Size(width, height));
                         }
 
                         if (name == "GeneralTab")
@@ -151,6 +164,8 @@ internal static class SettingsWindowChecks
             checks++;
             CheckAlertAndShortcutOptions();
             checks++;
+            CheckCaptionTabsTakeClicks();
+            checks++;
         }
         finally
         {
@@ -168,6 +183,29 @@ internal static class SettingsWindowChecks
         Console.WriteLine($"PASS: {checks} settings window checks; General fits its declared size in both "
             + $"languages and themes (worst tab overflow {worst:n0} DIP), every tab scrolls, and the "
             + "default/compact EN/KO and Dark/Light previews were rendered.");
+    }
+
+    // The tabs sit in the window caption. Without the chrome flag a click on one would drag the
+    // window instead of switching pages, which an offscreen render cannot show.
+    private static void CheckCaptionTabsTakeClicks()
+    {
+        var window = new SettingsWindow(new AppSettings()) { ShowActivated = false, Left = -20000, Top = -20000 };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var caption = System.Windows.Shell.WindowChrome.GetWindowChrome(window).CaptionHeight;
+            foreach (var name in new[] { "GeneralTab", "WidgetTab", "ConnectionTab", "CloseSettingsButton" })
+            {
+                var target = (FrameworkElement)window.FindName(name);
+                var centre = target.TranslatePoint(new Point(target.ActualWidth / 2, target.ActualHeight / 2), window);
+                var hit = window.InputHitTest(centre);
+                Check(centre.Y < caption && hit is DependencyObject && target.IsAncestorOf((DependencyObject)hit)
+                    && System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(hit),
+                    $"A click on {name} moves the window instead of reaching it.");
+            }
+        }
+        finally { window.Close(); }
     }
 
     private static ScrollViewer ArrangeTab(FrameworkElement content, TabControl tabs, TabItem tab, Size size)

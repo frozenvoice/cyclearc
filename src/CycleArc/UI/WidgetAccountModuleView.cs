@@ -31,20 +31,23 @@ public sealed class WidgetAccountModuleView : Border
     private static readonly TimeSpan SelectTime = TimeSpan.FromSeconds(0.2);
     private string? _spacePressedProfile;
     public event Action? DetailsRequested;
-    // Two 30-DIP period lines and their 4-DIP gap share the ring's vertical extent.
+    // The name and two period lines share the ring's vertical extent.
     internal const double RingDiameter = 64;
     private const double RingStroke = 6;
     private const double RingRadius = (RingDiameter - RingStroke) / 2;
     private const double RingCenter = RingDiameter / 2;
 
-    private readonly Border _avatarHost = new() { Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly UsageProviderBadge _badge = new();
+    private readonly UsageProviderBadge _badge = new() { Quiet = true };
+    private readonly DockPanel _identity = new() { LastChildFill = true };
     private readonly Ellipse _ringTrack = new() { Width = RingDiameter, Height = RingDiameter, StrokeThickness = RingStroke };
     private readonly Ellipse _ringFull = new() { Width = RingDiameter, Height = RingDiameter, StrokeThickness = RingStroke, Visibility = Visibility.Collapsed };
     private readonly Path _ringArc = new() { StrokeThickness = RingStroke, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Visibility = Visibility.Collapsed };
     private readonly PathFigure _ringFigure = new() { IsClosed = false };
     private readonly ArcSegment _ringSegment = new() { SweepDirection = SweepDirection.Clockwise };
-    private readonly StackPanel _periodPanel = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _periodPanel = new() { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) };
+    // Name and limits: together as tall as the ring with two limits, and starting level without.
+    private readonly StackPanel _text = new() { Margin = new Thickness(TextGap, 3, 0, 0) };
+    private readonly Grid _content = new() { VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid _ringHost = new() { Width = RingDiameter, Height = RingDiameter, VerticalAlignment = VerticalAlignment.Top };
     private readonly RotateTransform _statusRotation = new();
     // Drawn behind the ring and never hit: it only spreads when the account becomes more urgent.
@@ -55,7 +58,6 @@ public sealed class WidgetAccountModuleView : Border
         RenderTransformOrigin = new System.Windows.Point(0.5, 0.5)
     };
     private readonly ScaleTransform _pingScale = new();
-    private readonly ScaleTransform _pillScale = new();
     private WidgetMiniModel? _urgency;
     private (bool Selected, bool Hover, bool Focused, bool HighContrast) _surface;
     private int _fade;
@@ -63,24 +65,14 @@ public sealed class WidgetAccountModuleView : Border
     internal bool IsPinging { get; private set; }
     private AnimationClock? _statusClock;
 
-    // Selection is a short accent pill on a slightly lifted surface. The surface and its neutral
-    // border mark the area; the accent stays this small so it never reads as a divider or as
-    // one of the blue usage bars. It sits in the left padding, 1 DIP inside the border.
-    internal const double SelectionPillWidth = 3;
-    internal const double SelectionPillHeight = 22;
-    private const double SurfaceBorder = 1;
-    private static readonly Thickness SurfacePadding = new(10, 7, 9, 7);
-    private readonly Border _selectionPill = new()
-    {
-        Width = SelectionPillWidth, Height = SelectionPillHeight, CornerRadius = new CornerRadius(1.5),
-        HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(-SurfacePadding.Left + SurfaceBorder, 0, 0, 0),
-        IsHitTestVisible = false, Visibility = Visibility.Collapsed
-    };
+    // Selection is one quietly lifted surface, like the popup's account switcher.
+    private const double TextGap = 10;
+    private static readonly Thickness SurfacePadding = new(10, 9, 11, 9);
 
     public TextBlock NameText { get; } = new()
     {
-        FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+        FontSize = 13, LineHeight = 18, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+        FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
         TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center
     };
 
@@ -163,20 +155,16 @@ public sealed class WidgetAccountModuleView : Border
     {
         Tag = "WidgetAccountModule";
         Width = WidgetGridLayout.ModuleWidth;
-        // Border plus padding keeps the earlier 11/10 horizontal and 8 vertical insets, so
-        // selecting an account never moves its content or changes the module size.
+        // The border is always there and usually clear, so focus never moves the content.
         Padding = SurfacePadding;
-        CornerRadius = new CornerRadius(8);
-        BorderThickness = new Thickness(SurfaceBorder);
+        CornerRadius = new CornerRadius(14);
+        BorderThickness = new Thickness(1);
         Focusable = true;
         // A press shows the account's details; the window turns this into the move cursor once
         // the press has become a drag.
         Cursor = System.Windows.Input.Cursors.Hand;
-        _selectionPill.RenderTransform = _pillScale;
-        _selectionPill.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
         KeyboardNavigation.SetIsTabStop(this, true);
         SetResourceReference(HighContrastProperty, SystemParameters.HighContrastKey);
-        _selectionPill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
         ApplySurface();
 
         NameText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
@@ -198,7 +186,7 @@ public sealed class WidgetAccountModuleView : Border
             UpdateStatusAnimation();
             StatusTooltip.IsOpen = false;
         };
-        _ringTrack.SetResourceReference(Shape.StrokeProperty, "LineBrush");
+        _ringTrack.SetResourceReference(Shape.StrokeProperty, "SwitcherTrackBrush");
 
         _ringArc.Data = new PathGeometry { Figures = { _ringFigure } };
         _ringFigure.Segments.Add(_ringSegment);
@@ -211,29 +199,30 @@ public sealed class WidgetAccountModuleView : Border
         _ringHost.Children.Add(_ringFull);
         _ringHost.Children.Add(ringCentre);
 
-        var identity = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(_avatarHost, Dock.Left);
         DockPanel.SetDock(_badge, Dock.Right);
         DockPanel.SetDock(StatusArea, Dock.Right);
         _badge.Margin = new Thickness(6, 0, 0, 0);
-        identity.Children.Add(_avatarHost);
-        identity.Children.Add(_badge);
-        identity.Children.Add(StatusArea);
-        identity.Children.Add(NameText);
+        _identity.Children.Add(_badge);
+        _identity.Children.Add(StatusArea);
+        _identity.Children.Add(NameText);
 
-        var body = new Grid { Margin = new Thickness(0, 7, 0, 0) };
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // The ring beside the name and its limits; compact puts the name above the ring instead.
+        var content = _content;
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var row = 0; row < 3; row++) content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _ping.RenderTransform = _pingScale;
-        body.Children.Add(_ping);
-        body.Children.Add(_ringHost);
-        _periodPanel.Margin = new Thickness(9, 0, 0, 0);
-        Grid.SetColumn(_periodPanel, 1);
-        body.Children.Add(_periodPanel);
+        foreach (var part in new UIElement[] { _ping, _ringHost, _text }) content.Children.Add(part);
+        _text.Children.Add(_periodPanel);
+        Grid.SetRow(_text, 1);
+        Grid.SetColumn(_text, 1);
+        Grid.SetRow(_ringHost, 1);
+        Grid.SetRow(_ping, 1);
+        Grid.SetColumnSpan(_identity, 2);
+        Grid.SetRow(FinancialSummary, 2);
+        Grid.SetColumnSpan(FinancialSummary, 2);
+        Place(compact: false);
 
-        var content = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
-        content.Children.Add(identity);
-        content.Children.Add(body);
         FinancialSummary.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         content.Children.Add(FinancialSummary);
         StatusArea.Children.Add(StatusWarningIcon);
@@ -246,10 +235,20 @@ public sealed class WidgetAccountModuleView : Border
         StatusTooltip.Content = statusDetails;
         StatusArea.ToolTip = StatusTooltip;
         ToolTipService.SetInitialShowDelay(StatusArea, 150);
-        var surface = new Grid();
-        surface.Children.Add(content);
-        surface.Children.Add(_selectionPill);
-        Child = surface;
+        Child = content;
+    }
+
+    private void Place(bool compact)
+    {
+        (_identity.Parent as System.Windows.Controls.Panel)?.Children.Remove(_identity);
+        if (compact) _content.Children.Add(_identity);
+        else _text.Children.Insert(0, _identity);
+        _identity.Margin = new Thickness(0, 0, 0, compact ? 7 : 0);
+        foreach (var part in new FrameworkElement[] { _ringHost, _ping })
+        {
+            Grid.SetColumnSpan(part, compact ? 2 : 1);
+            part.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        }
     }
 
     public bool IsSelected { get; private set; }
@@ -267,9 +266,7 @@ public sealed class WidgetAccountModuleView : Border
         Width = compact ? WidgetGridLayout.CompactModuleWidth : WidgetGridLayout.ModuleWidth;
         _periodPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         _badge.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetColumnSpan(_ringHost, compact ? 2 : 1);
-        Grid.SetColumnSpan(_ping, compact ? 2 : 1);
-        _ping.HorizontalAlignment = _ringHost.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Place(compact);
         if (compact) FinancialSummary.Visibility = Visibility.Collapsed;
         if (Model is { } model) ApplyRing(model);
         InvalidateMeasure();
@@ -289,7 +286,6 @@ public sealed class WidgetAccountModuleView : Border
         System.Windows.Automation.AutomationProperties.SetName(FinancialSummary, summary.Text);
         InvalidateMeasure();
     }
-    internal FrameworkElement SelectionPill => _selectionPill;
 
     protected override void OnMouseEnter(System.Windows.Input.MouseEventArgs e)
     {
@@ -303,8 +299,8 @@ public sealed class WidgetAccountModuleView : Border
         ApplySurface();
     }
 
-    // Rest is the widget ground; hover and selected each lift it one small step. The neutral
-    // border belongs to the selected surface only, and the pill never changes size on hover.
+    // Rest is the widget ground; hover and selected each lift it one small step. The border is
+    // for the keyboard, and for the selection in high contrast, where a faint lift is not enough.
     private void ApplySurface(bool selectionChanged = false)
     {
         var hover = IsMouseOver;
@@ -324,9 +320,8 @@ public sealed class WidgetAccountModuleView : Border
         else Background = System.Windows.Media.Brushes.Transparent;
         if (IsKeyboardFocused) SetResourceReference(BorderBrushProperty,
             highContrast ? SystemColors.HighlightBrushKey : "AccentBrush");
-        else if (IsSelected) SetResourceReference(BorderBrushProperty, "LineBrush");
+        else if (IsSelected && highContrast) SetResourceReference(BorderBrushProperty, SystemColors.ControlTextBrushKey);
         else BorderBrush = System.Windows.Media.Brushes.Transparent;
-        _selectionPill.Visibility = IsSelected ? Visibility.Visible : Visibility.Collapsed;
         if (!selectionChanged || highContrast || !IsVisible || !WidgetMotion.Animates) return;
 
         // The theme brushes above are the destination. Until the change has settled, a private
@@ -340,15 +335,7 @@ public sealed class WidgetAccountModuleView : Border
             ApplySurface();
         });
         Fade(BorderBrushProperty, border, null);
-        if (!IsSelected) return;
-        _selectionPill.BeginAnimation(OpacityProperty, Settle(0));
-        _pillScale.BeginAnimation(ScaleTransform.ScaleYProperty, Settle(0.3));
     }
-
-    private static DoubleAnimation Settle(double from) => new(from, 1, SelectTime)
-    {
-        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
-    };
 
     private void Fade(DependencyProperty property, System.Windows.Media.Brush? from, Action? settled)
     {
@@ -437,15 +424,13 @@ public sealed class WidgetAccountModuleView : Border
         var animate = previous is not null && IsVisible && WidgetMotion.Animates;
         Model = model;
         ProfileId = model.ProfileId;
-        var avatar = AccountSummary.AvatarFor(account, 22, _avatarHost.Child);
-        if (!ReferenceEquals(_avatarHost.Child, avatar)) _avatarHost.Child = avatar;
         _badge.Provider = model.Provider;
         NameText.Text = model.DisplayName;
         // The module width is fixed, so a long nickname is trimmed here and stays whole in the tooltip.
         NameText.ToolTip = model.DisplayName;
 
         ApplyRing(model, animate && previous!.Ring.IsAvailable);
-        ApplyPeriods(model, animate);
+        ApplyPeriods(model);
         var urgency = WidgetMiniModel.From(model);
         _ping.SetResourceReference(Shape.StrokeProperty, urgency.DotBrushKey);
         if (previous is null) StopPing();
@@ -596,7 +581,7 @@ public sealed class WidgetAccountModuleView : Border
         var arcBrushKey = UsageRingBands.ArcBrushKey(ring.Band);
         _ringArc.SetResourceReference(Shape.StrokeProperty, arcBrushKey);
         _ringFull.SetResourceReference(Shape.StrokeProperty, arcBrushKey);
-        _ringTrack.SetResourceReference(Shape.StrokeProperty, ring.IsAvailable ? "LineBrush" : "DisabledBrush");
+        _ringTrack.SetResourceReference(Shape.StrokeProperty, ring.IsAvailable ? "SwitcherTrackBrush" : "DisabledBrush");
 
         WidgetMotion.Move(this, RingPercentProperty, ring.IsAvailable ? ring.RemainingPercent ?? 0 : 0, ValueTime,
             animate && ring.IsAvailable);
@@ -617,7 +602,7 @@ public sealed class WidgetAccountModuleView : Border
         _ringSegment.IsLargeArc = arc.IsLargeArc;
     }
 
-    private void ApplyPeriods(WidgetAccountModel model, bool animate)
+    private void ApplyPeriods(WidgetAccountModel model)
     {
         // Rebuild only when the period shape changes; a countdown tick just rewrites text.
         if (Periods.Count != model.Periods.Count)
@@ -626,7 +611,7 @@ public sealed class WidgetAccountModuleView : Border
             var rebuilt = new List<WidgetPeriodLineView>(model.Periods.Count);
             foreach (var _ in model.Periods)
             {
-                var line = new WidgetPeriodLineView { Margin = new Thickness(0, rebuilt.Count == 0 ? 0 : 4, 0, 0) };
+                var line = new WidgetPeriodLineView();
                 _periodPanel.Children.Add(line);
                 rebuilt.Add(line);
             }
@@ -638,193 +623,127 @@ public sealed class WidgetAccountModuleView : Border
             var line = model.Periods[i];
             var startsGroup = isCursor && (i == 0 || line.CadenceLabel != model.Periods[i - 1].CadenceLabel
                 || line.ResetsAt != model.Periods[i - 1].ResetsAt);
-            Periods[i].Margin = new Thickness(0, i == 0 ? 0 : isCursor ? startsGroup ? 4 : 0 : 4, 0, 0);
-            Periods[i].Bind(line, isCursor, startsGroup, animate);
+            Periods[i].Margin = new Thickness(0, i == 0 || isCursor && !startsGroup ? 0 : 3, 0, 0);
+            Periods[i].Bind(line, isCursor, startsGroup);
         }
     }
 }
 
-/// <summary>One period inside a module: its name, what is left, and when it resets.</summary>
+/// <summary>
+/// One period inside a module: its name, when it resets and what is left. Cursor's limits share
+/// one heading per cadence, which then carries the reset for all of them.
+/// </summary>
 public sealed class WidgetPeriodLineView : StackPanel
 {
-    private static readonly DependencyProperty BarPercentProperty = DependencyProperty.Register(
-        "BarPercent", typeof(double), typeof(WidgetPeriodLineView),
-        new PropertyMetadata(0d, (owner, _) => ((WidgetPeriodLineView)owner).DrawBar()));
-    private string? _barOf;
     public TextBlock CadenceText { get; } = new()
     {
-        FontSize = 10.5, LineHeight = 14, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-        Margin = new Thickness(8, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
-        Visibility = Visibility.Collapsed
+        FontSize = 10.5, LineHeight = 14, LineStackingStrategy = LineStackingStrategy.BlockLineHeight
     };
     public TextBlock PeriodText { get; } = new()
     {
-        FontSize = 12, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-        TextTrimming = TextTrimming.CharacterEllipsis
+        FontSize = 12, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight
     };
     public TextBlock RemainingText { get; } = new()
     {
         FontSize = 12, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-        FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Right,
-        HorizontalAlignment = HorizontalAlignment.Right
+        FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Right
     };
     public TextBlock ResetText { get; } = new()
     {
         FontSize = 10.5, LineHeight = 14, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-        TextAlignment = TextAlignment.Right, HorizontalAlignment = HorizontalAlignment.Right
+        TextAlignment = TextAlignment.Right, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center
     };
-    private readonly Ellipse _representative = new()
-    {
-        Width = 4, Height = 4, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
-        Visibility = Visibility.Hidden
-    };
-    private readonly Grid _head = new();
-    private readonly CadenceHeaderGrid _cadenceHead = new() { Visibility = Visibility.Collapsed };
-    private readonly DockPanel _label = new() { LastChildFill = true };
-    // A limit that is not in the ring gets a small remaining bar in the otherwise empty
-    // space left of its reset countdown, so the line keeps its height.
-    private readonly Grid _foot = new();
-    // One length everywhere, so a bar beside a countdown and a bar on its own row read as the
-    // same mark; the fill inside it is the remainder. Its column gives way to a long countdown
-    // instead of clipping the bar, so the fill always stays proportional.
-    internal const double PeriodBarWidth = 56;
-    private readonly Grid _bar = new() { Height = 4, VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(12, 0, 6, 0), Tag = "WidgetPeriodBar", Visibility = Visibility.Collapsed };
-    private readonly Border _barFill = new() { CornerRadius = new CornerRadius(2) };
+    // Wide enough for 100%, so the countdowns of neighbouring lines end in the same column.
+    private const double ValueWidth = 31;
+    private readonly WrapLine _head = new() { Visibility = Visibility.Collapsed };
+    private readonly WrapLine _line = new();
 
     public WidgetPeriodLineView()
     {
         Tag = "WidgetPeriodLine";
-        PeriodText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         CadenceText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         ResetText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        _representative.SetResourceReference(Shape.FillProperty, "AccentBrush");
-
-        _head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        _head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        DockPanel.SetDock(_representative, Dock.Left);
-        _label.Children.Add(_representative);
-        _label.Children.Add(PeriodText);
-        _head.Children.Add(_label);
-        Grid.SetColumn(RemainingText, 1);
-        _head.Children.Add(RemainingText);
-        var track = new Border { CornerRadius = new CornerRadius(2) };
-        track.SetResourceReference(Border.BackgroundProperty, "LineBrush");
-        Grid.SetColumnSpan(track, 2);
-        _bar.ColumnDefinitions.Add(new ColumnDefinition());
-        _bar.ColumnDefinitions.Add(new ColumnDefinition());
-        _bar.Children.Add(track);
-        _bar.Children.Add(_barFill);
-        // [bar, at most its fixed length] [spare space] [countdown, right-aligned as before]
-        // The heavy weight lets the bar column fill up to its cap before the spare column gets any.
-        _foot.ColumnDefinitions.Add(new ColumnDefinition
-        {
-            Width = new GridLength(1000, GridUnitType.Star), MaxWidth = PeriodBarWidth + 18
-        });
-        _foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        _foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _foot.Children.Add(_bar);
-        Grid.SetColumn(ResetText, 2);
-        _foot.Children.Add(ResetText);
-        _cadenceHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        _cadenceHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _cadenceHead.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _cadenceHead.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        _cadenceHead.Children.Add(CadenceText);
-        Children.Add(_cadenceHead);
+        _head.Children.Add(CadenceText);
+        _line.Children.Add(PeriodText);
+        _line.Children.Add(RemainingText);
+        _line.Children.Add(ResetText);
+        Grid.SetColumn(RemainingText, 2);
         Children.Add(_head);
-        Children.Add(_foot);
+        Children.Add(_line);
     }
 
-    public void Bind(WidgetPeriodLine line, bool isCursor = false, bool startsGroup = false, bool animate = false)
+    public void Bind(WidgetPeriodLine line, bool isCursor = false, bool startsGroup = false)
     {
         PeriodText.Text = line.PeriodLabel;
-        // The ring's allowance is named in ordinary text with the ring's own colour on its marker.
-        // An accent-coloured name read as "the model used last", which the summary cannot know.
-        // Other providers retain their existing period typography.
-        PeriodText.FontWeight = isCursor && line.IsRepresentative ? FontWeights.SemiBold : FontWeights.Normal;
-        PeriodText.SetResourceReference(TextBlock.ForegroundProperty,
-            isCursor && line.IsRepresentative ? "TextBrush" : "MutedBrush");
+        // The limit in the ring is named in stronger text. An accent colour read as "the model
+        // used last", which the summary cannot know.
+        PeriodText.FontWeight = line.IsRepresentative ? FontWeights.SemiBold : FontWeights.Normal;
+        PeriodText.SetResourceReference(TextBlock.ForegroundProperty, line.IsRepresentative ? "TextBrush" : "MutedBrush");
+        // Cursor's names stay whole beside a long monetary value.
         PeriodText.TextWrapping = isCursor ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        PeriodText.TextTrimming = isCursor ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-        // Cursor's cadence is shared once above each group. Keep the actual allowance
-        // names and values on one row, allowing a long monetary value to wrap the name.
-        _head.ColumnDefinitions[0].Width = isCursor ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        _head.ColumnDefinitions[1].Width = isCursor ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
-        _label.Margin = new Thickness(0, 0, isCursor ? 4 : 0, 0);
         CadenceText.Text = startsGroup ? line.CadenceLabel : "";
-        CadenceText.Visibility = startsGroup ? Visibility.Visible : Visibility.Collapsed;
-        _cadenceHead.Visibility = startsGroup ? Visibility.Visible : Visibility.Collapsed;
-        // Reuse the countdown's shared style, moving it to the existing cadence heading
-        // for Cursor. Rebinding a tick does not rebuild controls or add a footer row.
-        Grid resetParent = isCursor ? _cadenceHead : _foot;
+        CadenceText.Visibility = _head.Visibility = startsGroup ? Visibility.Visible : Visibility.Collapsed;
+        var resetParent = isCursor ? _head : _line;
         if (!ReferenceEquals(ResetText.Parent, resetParent))
         {
-            ((Grid)ResetText.Parent).Children.Remove(ResetText);
+            ((WrapLine)ResetText.Parent).Children.Remove(ResetText);
             resetParent.Children.Add(ResetText);
-            Grid.SetColumn(ResetText, isCursor ? 1 : 2);
-            Grid.SetRow(ResetText, 0);
-            Grid.SetColumnSpan(ResetText, 1);
         }
-        ResetText.Margin = isCursor ? new Thickness(4, 0, 0, 0) : new Thickness(0);
-        ToolTip = line.Tooltip;
-        RemainingText.Text = line.DisplayRemainingText;
-        RemainingText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        RemainingText.Text = line.ValueText;
+        RemainingText.MinWidth = isCursor ? 0 : ValueWidth;
+        RemainingText.Margin = new Thickness(4, 0, 0, 0);
+        RemainingText.SetResourceReference(TextBlock.ForegroundProperty, line.Band switch
+        {
+            UsageRingBand.Exhausted => "DangerBrush",
+            UsageRingBand.NearLimit => "NearLimitTextBrush",
+            _ => "TextBrush"
+        });
         ResetText.Text = line.ResetText;
         ResetText.Visibility = string.IsNullOrEmpty(line.ResetText) || (isCursor && !startsGroup)
             ? Visibility.Collapsed : Visibility.Visible;
-        // Every limit that is not in the ring gets the same bar when its remainder is known.
-        // A missing reset time only removes the countdown text; the bar row then stands alone.
-        var showBar = !line.IsRepresentative && line.RemainingPercent is not null;
-        _bar.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
-        // Beside a countdown the bar shares its row; alone it takes a thin row under the value.
-        _bar.Margin = !isCursor && ResetText.Visibility == Visibility.Visible
-            ? new Thickness(12, 0, 6, 0) : new Thickness(12, 2, 6, 0);
-        if (showBar)
-        {
-            // Only the same limit moves; a line reused for another limit starts at its value.
-            WidgetMotion.Move(this, BarPercentProperty, line.RemainingPercent!.Value, WidgetAccountModuleView.ValueTime,
-                animate && _barOf == line.PeriodLabel);
-            DrawBar();
-            _barFill.SetResourceReference(Border.BackgroundProperty, line.BarBrushKey);
-        }
-        _barOf = showBar ? line.PeriodLabel : null;
         // The countdown stays readable; the exact local reset time is one hover away.
         ResetText.ToolTip = line.ResetTooltip is null ? null : UiText.WidgetReset + " " + line.ResetTooltip;
-        // Reserve the marker gutter so both period names start in the same column.
-        _representative.Visibility = line.IsRepresentative ? Visibility.Visible : Visibility.Hidden;
-        if (line.IsRepresentative)
-            _representative.SetResourceReference(Shape.FillProperty, isCursor ? line.BarBrushKey : "AccentBrush");
-        _representative.ToolTip = !line.IsRepresentative ? null
-            : isCursor ? UiText.T("Shown in the ring as the representative limit. It does not mean the model used last.",
+        ToolTip = line.Tooltip;
+        PeriodText.ToolTip = !line.IsRepresentative ? null
+            : (isCursor ? UiText.T("Shown in the ring as the representative limit. It does not mean the model used last.",
                 "링에 표시하는 대표 한도입니다. 최근 사용한 모델을 뜻하지 않습니다.")
-            : UiText.T("Shown in the ring", "링에 표시되는 기간");
+            : UiText.T("Shown in the ring", "링에 표시되는 기간"))
+                + (line.Tooltip is null ? "" : Environment.NewLine + line.Tooltip);
     }
 
-    private void DrawBar()
+    /// <summary>
+    /// A name, a countdown and a value on one row. A long localized unknown or elapsed state
+    /// moves to its own row, keeping its full text and size.
+    /// </summary>
+    private sealed class WrapLine : Grid
     {
-        var left = Math.Clamp((double)GetValue(BarPercentProperty), 0, 100);
-        _bar.ColumnDefinitions[0].Width = new GridLength(left, GridUnitType.Star);
-        _bar.ColumnDefinitions[1].Width = new GridLength(100 - left, GridUnitType.Star);
-    }
+        private const double Gap = 6;
 
-    private sealed class CadenceHeaderGrid : Grid
-    {
+        public WrapLine()
+        {
+            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
         protected override System.Windows.Size MeasureOverride(System.Windows.Size constraint)
         {
-            if (Children.Count == 2)
+            if (Children[^1] is TextBlock { Visibility: Visibility.Visible, TextAlignment: TextAlignment.Right } reset && GetColumn(reset) != 2)
             {
-                // Most countdowns fit beside the cadence. Long localized unknown/elapsed
-                // states may use a second heading line, preserving full text and font size.
+                // Judged with the gap of one row whatever the last pass left, so the answer never flips.
+                var width = Gap - reset.Margin.Left;
                 foreach (UIElement child in Children)
+                {
                     child.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-                var stacked = Children[0].DesiredSize.Width + Children[1].DesiredSize.Width > constraint.Width;
-                SetColumnSpan(Children[0], stacked ? 2 : 1);
-                SetRow(Children[1], stacked ? 1 : 0);
-                SetColumn(Children[1], stacked ? 0 : 1);
-                SetColumnSpan(Children[1], stacked ? 2 : 1);
+                    width += child.DesiredSize.Width;
+                }
+                var stacked = width > constraint.Width;
+                SetRow(reset, stacked ? 1 : 0);
+                SetColumn(reset, stacked ? 0 : 1);
+                SetColumnSpan(reset, stacked ? 3 : 1);
+                reset.Margin = new Thickness(stacked ? 0 : Gap, 0, 0, 0);
             }
             return base.MeasureOverride(constraint);
         }

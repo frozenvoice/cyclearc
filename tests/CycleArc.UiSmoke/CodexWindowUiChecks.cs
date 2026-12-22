@@ -36,6 +36,7 @@ internal static class CodexWindowUiChecks
             UiText.SetLanguage(language);
             applyTheme.Invoke(null, [theme]);
             var flyout = new FlyoutWindow();
+            flyout.ShowDetails(true);
             var widget = new FloatingWidget();
             try
             {
@@ -102,11 +103,11 @@ internal static class CodexWindowUiChecks
         var expectedValue = scenario.CompactFiveHour ? "58%" : "69%";
         var expectedCaption = scenario.CompactFiveHour ? UiText.T("5-hour used", "5시간 사용")
             : UiText.T("Weekly used", "주간 사용");
-        var expectedLeftCaption = scenario.CompactFiveHour ? UiText.T("5-hour left", "5시간 남음")
-            : UiText.T("Weekly left", "주간 남음");
+        var expectedPeriod = scenario.CompactFiveHour ? UiText.T("5-hour", "5시간") : UiText.T("Weekly", "주간");
         var module = WidgetFixture.Module(widget);
         if (((TextBlock)flyout.FindName("CodexRingValueText")).Text != expectedValue
-            || ((TextBlock)flyout.FindName("CodexRingSubLabel")).Text != expectedLeftCaption
+            || ((TextBlock)flyout.FindName("CodexRingSubLabel")).Text != UiText.CodexLegendRemaining
+            || ((TextBlock)flyout.FindName("RingPeriodText")).Text != expectedPeriod
             || module.RingValueText.Text != expectedValue
             || module.Model!.Ring.CenterSubLabel != expectedCaption)
             throw new InvalidOperationException($"Codex compact window is incorrect: {scenario.Name}.");
@@ -117,7 +118,21 @@ internal static class CodexWindowUiChecks
             throw new InvalidOperationException($"Widget dropped or invented a period: {scenario.Name}.");
 
         var inputs = new[] { scenario.Primary, scenario.Secondary }.OfType<WindowData>().ToArray();
-        var summary = (StackPanel)((Button)((ItemsControl)flyout.FindName("AccountOverview")).Items[0]).Content;
+        // The compact lines name exactly the windows the ring does not, and unknown usage draws no bar.
+        var compact = ((ItemsControl)flyout.FindName("LimitRows")).Items.Cast<Border>().ToArray();
+        var others = inputs.Where(input => (input.Minutes == 300) != scenario.CompactFiveHour).ToArray();
+        if (compact.Length != others.Length || AccountUiChecks.CheckFoldedLines(flyout, 440, scenario.Name) != others.Length)
+            throw new InvalidOperationException($"The compact limit lines dropped or repeated a window: {scenario.Name}.");
+        for (var i = 0; i < compact.Length; i++)
+        {
+            var texts = AccountUiChecks.Descendants<TextBlock>(compact[i]).Select(text => text.Text).ToArray();
+            var bars = AccountUiChecks.Descendants<Grid>(compact[i]).Count(grid => Equals(grid.Tag, "LimitBar"));
+            if (!texts.Contains(others[i].Minutes == 300 ? UiText.T("5-hour", "5시간") : UiText.T("Weekly", "주간"))
+                || !texts.Contains(others[i].Used is { } amount ? $"{100 - amount:0}%" : "?")
+                || bars != (others[i].Used is null ? 0 : 1))
+                throw new InvalidOperationException($"A compact limit line shows the wrong period, value or bar: {scenario.Name}.");
+        }
+        var summary = AccountUiChecks.AccountCard((Button)((ItemsControl)flyout.FindName("AccountOverview")).Items[0]);
         var summaryRows = summary.Children.OfType<Grid>().Skip(1).ToArray();
         var details = flyout.DetailRows.Select(b => (Grid)b.Child).ToArray();
         if (summaryRows.Length != inputs.Length || details.Length != inputs.Length * 2 + 1)

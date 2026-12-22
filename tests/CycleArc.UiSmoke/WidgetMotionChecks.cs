@@ -37,11 +37,11 @@ internal static class WidgetMotionChecks
                 var suffix = $"{(language == UiLanguage.Korean ? "ko" : "en")}-{theme.ToString().ToLowerInvariant()}";
                 foreach (var compact in new[] { false, true }) ValuesAndSelection(directory, suffix, compact);
                 RefreshButton(directory, suffix);
+                Tools(directory, suffix);
             }
             Urgency();
             SwitchFades(directory);
-            HeaderFitsOneAccount(directory);
-            HeaderToolsAndCursor();
+            KeyboardAndCursor();
             SelectedLastModuleIsWhole();
         }
         finally
@@ -50,7 +50,7 @@ internal static class WidgetMotionChecks
             applyTheme.Invoke(null, [AppTheme.Dark]);
         }
         Console.WriteLine($"PASS: full widget motion in EN/KO Dark/Light, full and compact (Windows animation effects {(WidgetMotion.Animates ? "on" : "off")}): "
-            + "ring and bar values, selection, refresh and its result, urgency, resting tools, cursor, the fade between full and mini, one-account header and the last selected module at 100-200% layout DPI.");
+            + "ring values, selection, refresh and its result, urgency, tools, cursor, the fade between full and mini and the last selected module at 100-200% layout DPI.");
     }
 
     private static void ValuesAndSelection(string? directory, string suffix, bool compact)
@@ -66,21 +66,20 @@ internal static class WidgetMotionChecks
             widget.Moved += (_, _) => moved++;
             widget.BindAccounts(after, "c", workAreas: WidgetFixture.Desktop, now: Now);
             Check(widget.Modules[2].IsSelected && widget.Modules[0].RingValueText.Text == "35%", "The new state was not applied at once.");
-            var sawRing = false; var sawBar = false; var sawSurface = false;
+            var sawRing = false; var sawSurface = false;
             var watch = Stopwatch.StartNew();
             while (watch.Elapsed < TimeSpan.FromSeconds(0.6))
             {
                 Wait(0.02);
                 sawRing |= Value(widget.Modules[0], "RingPercentProperty") is > 36 and < 79;
-                sawBar |= Value(widget.Modules[1].Periods[1], "BarPercentProperty") is > 36 and < 59;
                 sawSurface |= widget.Modules[2].Background is SolidColorBrush { HasAnimatedProperties: true };
                 Check((widget.Left, widget.Top, widget.ActualWidth, widget.ActualHeight) == place && moved == 0,
-                    "A value or selection change moved or resized the widget.");
+                    $"A value or selection change moved or resized the widget ({widget.ActualWidth}x{widget.ActualHeight}; {string.Join(" | ", widget.Modules.SelectMany(m => m.Periods).Select(l => $"{l.PeriodText.Text}/{l.ResetText.Text}/{l.RemainingText.Text} row {Grid.GetRow(l.ResetText)} {l.PeriodText.DesiredSize.Width}+{l.ResetText.DesiredSize.Width}+{l.RemainingText.DesiredSize.Width} in {l.ActualWidth}"))}).");
                 if (directory is not null && !compact && sawRing && watch.Elapsed < TimeSpan.FromSeconds(0.1))
                     AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-motion-middle-{suffix}.png"));
             }
             if (WidgetMotion.Animates)
-                Check(sawRing && sawBar && sawSurface, $"{suffix}: a change jumped (ring {sawRing}, bar {sawBar}, surface {sawSurface}).");
+                Check(sawRing && sawSurface, $"{suffix}: a change jumped (ring {sawRing}, surface {sawSurface}).");
             Check(widget.Modules[2].Background == widget.FindResource("WidgetModuleSelectedBrush")
                 && widget.Modules[0].Background == Brushes.Transparent, "The selection did not settle on the shared theme colours: "
                 + string.Join(", ", widget.Modules.Select(module => $"{module.Background} (pointer {module.IsMouseOver}, selected {module.IsSelected})")) + ".");
@@ -120,32 +119,31 @@ internal static class WidgetMotionChecks
         var widget = Full(accounts, "a", compact: false);
         try
         {
-            var button = (Button)widget.FindName("WidgetRefreshButton");
-            var glyph = (TextBlock)widget.FindName("WidgetRefreshGlyph");
-            var idle = Pixels(button);
-            widget.SetRefreshing(true);
+            var tray = widget.Tray;
+            tray.ShowBriefly();
             Wait(0.3);
-            Check(!button.IsEnabled && Turning(glyph) == WidgetMotion.Animates, "The refresh icon does not turn with the refresh.");
-            if (WidgetMotion.Animates) Check(button.Opacity == 1, "The turning icon is faded.");
+            var icon = (System.Windows.Shapes.Path)tray.RefreshButton.Content;
+            var resting = icon.Data;
+            widget.SetRefreshing(true);
+            Check(tray.IsSpinning == WidgetMotion.Animates, "The refresh icon does not turn with the refresh.");
             widget.Hide();
-            Check(!Turning(glyph), "The icon keeps turning on a hidden widget.");
+            Check(!tray.IsSpinning, "The icon keeps turning on a hidden widget.");
             widget.Show();
-            Wait(0.1);
-            Check(Turning(glyph) == WidgetMotion.Animates, "The icon did not resume with the widget.");
+            tray.ShowBriefly();
+            Check(tray.IsSpinning == WidgetMotion.Animates, "The icon did not resume with the tools.");
             widget.SetRefreshing(false);
-            // Checked at once: the sign lasts 1.5 s, and on a busy desktop a short wait can outlast it.
-            Check(button.IsEnabled && !Turning(glyph) && glyph.Text == "\uE73E" && Same(glyph.Foreground, "OkBrush"),
-                $"A finished refresh is not confirmed (enabled {button.IsEnabled}, turning {Turning(glyph)}, glyph U+{(int)glyph.Text[0]:X4}).");
-            Wait(0.2);
+            Check(tray.IsDone && !tray.IsSpinning && icon.Data != resting && Same(icon.Stroke, "OkBrush"), "A finished refresh is not confirmed.");
             if (directory is not null)
-                AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-motion-done-{suffix}.png"));
+                AccountUiChecks.RenderCurrent(tray.Surface, Path.Combine(directory, $"widget-motion-done-{suffix}.png"));
+            tray.ShowBriefly();
             Wait(1.7);
-            Check(glyph.Text == "\uE72C" && Pixels(button).SequenceEqual(idle), "The refresh icon did not come back as it was.");
+            Check(!tray.IsDone && icon.Data == resting && !Same(icon.Stroke, "OkBrush"), "The refresh icon did not come back as it was.");
 
             widget.SetRefreshing(true);
             widget.BindAccounts([accounts[0], Failed(accounts[1])], "a", workAreas: WidgetFixture.Desktop, now: Now);
+            tray.ShowBriefly();
             widget.SetRefreshing(false);
-            Check(glyph.Text == "\uE72C", "A refresh with a failed account was confirmed as done.");
+            Check(!tray.IsDone, "A refresh with a failed account was confirmed as done.");
         }
         finally { widget.Close(); }
     }
@@ -185,7 +183,7 @@ internal static class WidgetMotionChecks
         {
             Check(fade.Picture is null, "Opening the widget started a switch.");
             widget.MiniWidgetRequested += () => { settings.WidgetMini = true; widget.Apply(settings); };
-            var button = (Button)widget.FindName("WidgetMiniButton");
+            var button = widget.Tray.SwitchButton;
             foreach (var mini in new[] { true, false })
             {
                 var old = (widget.Left, widget.Top, widget.ActualWidth, widget.ActualHeight);
@@ -231,43 +229,54 @@ internal static class WidgetMotionChecks
         static bool Same(double actual, double expected) => Math.Abs(actual - expected) < 0.001;
     }
 
-    private static void HeaderFitsOneAccount(string? directory)
+    // Above the widget, or below at the top of the screen; never over an account, at any size.
+    private static void Tools(string? directory, string suffix)
     {
+        foreach (var count in new[] { 0, 1, 3 })
         foreach (var compact in new[] { false, true })
+        foreach (var zoom in new[] { 80, 100, 150 })
         {
-            var widget = Full([Claude("b", "Claude", 60, 20)], "b", compact);
+            var widget = Full(Three().Take(count).ToArray(), "b", compact);
             try
             {
-                var header = (FrameworkElement)widget.FindName("WidgetHeader");
-                // Borders and padding are drawn in whole pixels, so at 125% the header can gain part of one.
-                var pixel = 1 / VisualTreeHelper.GetDpi(widget).DpiScaleX;
-                foreach (var name in new[] { "WidgetZoomOutButton", "WidgetRefreshButton", "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton" })
+                widget.SetZoom(zoom, notify: false);
+                foreach (var top in new[] { TestDesktop.Y + 300, TestDesktop.Y + 2 })
                 {
-                    var button = (Button)widget.FindName(name);
-                    if (compact && name == "WidgetZoomOutButton") { Check(!button.IsVisible, "One compact account keeps the zoom buttons."); continue; }
-                    var box = button.TransformToAncestor(header).TransformBounds(new Rect(button.RenderSize));
-                    Check(button.IsVisible && box.Left >= 23 && box.Right <= header.ActualWidth + 0.1 && header.ActualWidth <= widget.ActualWidth - 22 + pixel,
-                        $"compact={compact}: {name} is cut with one account ({box.Left:0.#}-{box.Right:0.#} of {header.ActualWidth:0.#}, window {widget.ActualWidth:0.#}).");
+                    widget.Tray.HideNow();
+                    widget.Top = top;
+                    var size = (widget.Left, widget.Top, widget.ActualWidth, widget.ActualHeight);
+                    var context = $"{suffix}, {count} accounts, compact={compact}, zoom {zoom}, top {top}";
+                    WidgetFixture.CheckTools(widget, context);
+                    Check(widget.Tray.Side == (top > TestDesktop.Y + 100 ? WidgetTraySide.Above : WidgetTraySide.Below), "The tools opened off the screen: " + context);
+                    Check((widget.Left, widget.Top, widget.ActualWidth, widget.ActualHeight) == size, "Opening the tools moved or resized the widget: " + context);
+                    Check(widget.Tray.SwitchButton.IsEnabled == count > 0, "The mini widget is offered without an account, or not offered: " + context);
                 }
-                if (directory is not null)
-                    AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-one-account{(compact ? "-compact" : "")}.png"));
+                if (count == 0)
+                {
+                    var message = (FrameworkElement)widget.FindName("EmptyStateText");
+                    var bottom = message.TranslatePoint(new Point(0, message.ActualHeight), (UIElement)widget.Content).Y;
+                    Check(message.IsVisible && message.ActualHeight > 10 && bottom <= ((FrameworkElement)widget.Content).ActualHeight - 5,
+                        $"The connect message is cut ({bottom} in {((FrameworkElement)widget.Content).ActualHeight}): {suffix}, compact={compact}, zoom {zoom}");
+                }
+                if (directory is not null && zoom == 100 && !compact)
+                {
+                    Wait(0.3); // the tools fade in
+                    AccountUiChecks.RenderCurrent(widget.Tray.Surface, Path.Combine(directory, $"widget-tools-{suffix}.png"));
+                    AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-{count}-accounts-{suffix}.png"));
+                }
             }
             finally { widget.Close(); }
         }
     }
 
-    private static void HeaderToolsAndCursor()
+    private static void KeyboardAndCursor()
     {
         var widget = Full(Three(), "b", compact: false);
         try
         {
-            var tools = (FrameworkElement)widget.FindName("WidgetHeaderTools");
-            Check(tools.Opacity == (SystemParameters.HighContrast ? 1 : FloatingWidget.RestingToolOpacity), "Unused tools do not step back.");
-            Check(((Button)widget.FindName("WidgetSettingsButton")).Focus(), "The settings button refused focus.");
-            Wait(0.3);
-            Check(tools.Opacity == 1, "Tools stay faded under the keyboard.");
             Check(widget.Cursor == Cursors.SizeAll && widget.Modules.All(module => module.Cursor == Cursors.Hand),
                 "Accounts and the rest of the widget share one cursor.");
+            Check(!widget.Tray.IsOpen, "The tools are open while nobody uses the widget.");
         }
         finally { widget.Close(); }
     }
@@ -318,17 +327,14 @@ internal static class WidgetMotionChecks
             widget.BindAccounts(Three(), "b", now: Now);
             widget.Show();
             SetCursorPos(work.Left + 60, work.Top + 60);
-            Wait(0.4);
-            var tools = (FrameworkElement)widget.FindName("WidgetHeaderTools");
+            Wait(0.8);
+            Check(!widget.Tray.IsOpen, "The tools are open without the pointer.");
             var module = widget.Modules[0];
-            Check(tools.Opacity == FloatingWidget.RestingToolOpacity, "Tools are not at rest without the pointer.");
             var at = module.PointToScreen(new Point(module.ActualWidth / 2, module.ActualHeight / 2));
             Hover(at);
-            Check(tools.Opacity == 1, "Hovering the widget did not bring the tools forward.");
+            Wait(0.5);
+            Check(widget.Tray.IsOpen, "Hovering the widget did not open the tools.");
             Check(Shape() == Hand, "An account does not show the hand.");
-            var title = (FrameworkElement)widget.FindName("ProductTitle");
-            Hover(title.PointToScreen(new Point(4, 6)));
-            Check(Shape() == Move, "The header does not show the move cursor.");
             Hover(at);
             mouse_event(2, 0, 0, 0, 0);
             Hover(new Point(at.X + 1, at.Y));
@@ -346,7 +352,7 @@ internal static class WidgetMotionChecks
             SetCursorPos(original.X, original.Y);
             widget.Close();
         }
-        Console.WriteLine("PASS: real pointer over the full widget: tools under a hover, hand on accounts, move cursor on the header and during a drag.");
+        Console.WriteLine("PASS: real pointer over the full widget: tools under a hover, hand on accounts, move cursor during a drag.");
 
         void Hover(Point point) { SetCursorPos((int)point.X, (int)point.Y); Wait(0.35); }
     }
@@ -365,8 +371,6 @@ internal static class WidgetMotionChecks
 
     private static double Value(DependencyObject target, string property) => (double)target.GetValue(
         (DependencyProperty)target.GetType().GetField(property, BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!);
-
-    private static bool Turning(TextBlock glyph) => ((RotateTransform)glyph.RenderTransform).HasAnimatedProperties;
 
     private static bool Same(Brush brush, string key) =>
         ((SolidColorBrush)brush).Color == ((SolidColorBrush)Application.Current.FindResource(key)).Color;

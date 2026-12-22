@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:CycleArc.UI"
         xmlns:text="clr-namespace:CycleArc.Services;assembly=CycleArc.Core"
-        Title="{x:Static text:UiText.ProductName}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
+        Title="{x:Static text:UiText.ProductName}" FontFamily="{DynamicResource AppFont}" FontSize="14" UseLayoutRounding="True"
         Width="440"
         SizeToContent="Height"
         WindowStyle="None"
@@ -176,23 +176,24 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="MinWidth" Value="128"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="PeriodChrome" Padding="12,5" Background="Transparent" BorderThickness="0,0,0,2" BorderBrush="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="PeriodChrome" Padding="10,5" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="PeriodChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                <Setter TargetName="PeriodChrome" Property="Background" Value="{DynamicResource WidgetModuleHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter Property="FontWeight" Value="SemiBold"/>
-                                <Setter TargetName="PeriodChrome" Property="BorderBrush" Value="{DynamicResource TextBrush}"/>
+                                <Setter TargetName="PeriodChrome" Property="Background" Value="{DynamicResource GhostBrush}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="PeriodChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                <Setter TargetName="PeriodChrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -204,7 +205,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="RingChrome" Padding="5" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="8">
+                        <Border x:Name="RingChrome" Padding="5" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="80">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -245,21 +246,59 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The ring's limit, naming itself and opening the period choice. -->
+        <Style x:Key="PeriodMenuButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="MenuChrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                CornerRadius="8" Padding="7,2" Margin="-8,0,0,0">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="MenuChrome" Property="Background" Value="{DynamicResource GhostBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="MenuChrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FlyoutSectionLink" TargetType="Button" BasedOn="{StaticResource FlyoutLinkButton}">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="Margin" Value="0,2,14,2"/>
+        </Style>
+        <!-- Size controls stay out of sight until the bar is pointed at or reached by keyboard. -->
+        <Style x:Key="ZoomPart" TargetType="FrameworkElement">
+            <Setter Property="Opacity" Value="0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=FlyoutHeaderGrid}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=FlyoutHeaderGrid}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
-    <!-- Darkest ground for the popup; the detail card and account rows sit one step lighter. -->
+    <!-- One ground for the whole popup; hairlines, not boxes, separate its parts. -->
     <Border x:Name="FlyoutSurface" Width="440" Background="{DynamicResource BgBrush}"
             BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="1"
-            CornerRadius="14"
-            Padding="0"
+            CornerRadius="18"
+            Padding="0" MaxHeight="760"
             ClipToBounds="True">
         <Border.LayoutTransform>
             <ScaleTransform x:Name="FlyoutScale" ScaleX="1" ScaleY="1"/>
         </Border.LayoutTransform>
         <DockPanel>
             <Grid x:Name="FlyoutHeaderGrid"
-                  DockPanel.Dock="Top"
-                  Margin="14,14,14,8"
+                  DockPanel.Dock="Bottom"
+                  Margin="16,4,12,12" Background="Transparent"
                   MouseLeftButtonDown="OnHeaderMouseLeftButtonDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -273,17 +312,18 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <Border Background="{DynamicResource GhostBrush}" CornerRadius="9" Width="28" Height="28" Margin="0,0,10,0">
+                    <Border Width="20" Height="20" Margin="0,0,8,0">
                         <Viewbox Width="20" Height="20" Stretch="Uniform">
                             <Canvas Width="24" Height="24">
-                                <Path x:Name="HeaderLogoPath" Stroke="{DynamicResource TextBrush}" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M17,18 A8,8 0 1 1 12,4"/>
+                                <Path x:Name="HeaderLogoPath" Stroke="{DynamicResource MutedBrush}" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M17,18 A8,8 0 1 1 12,4"/>
                                 <Ellipse Canvas.Left="16" Canvas.Top="0" Width="6" Height="6" Fill="{DynamicResource AccentBrush}"/>
                             </Canvas>
                         </Viewbox>
                     </Border>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" Text="{x:Static text:UiText.ProductName}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock x:Name="VersionText" FontSize="9" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock x:Name="TitleText" Text="{x:Static text:UiText.ProductName}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock x:Name="CheckedText" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                        <TextBlock x:Name="VersionText" Visibility="Collapsed"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -305,19 +345,19 @@
                 <Button x:Name="FlyoutZoomOutButton" Grid.Column="2"
                         Style="{StaticResource FlyoutHeaderIconButton}"
                         Click="OnZoomOutClick" Margin="0,0,4,0">
-                    <Path x:Name="FlyoutZoomOutIcon" Width="16" Height="16"
-                          Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"
+                    <Path x:Name="FlyoutZoomOutIcon" Style="{StaticResource ZoomPart}" Width="16" Height="16"
+                          Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L14,14 M3.75,6 L8.25,6"/>
                 </Button>
-                <TextBlock x:Name="FlyoutZoomPercentText" Grid.Column="3" Text="100%" Width="34" Height="16" Margin="0,0,4,0"
+                <TextBlock x:Name="FlyoutZoomPercentText" Style="{StaticResource ZoomPart}" Grid.Column="3" Text="100%" Width="34" Height="16" Margin="0,0,4,0"
                            FontSize="10.5" TextAlignment="Center" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedBrush}" Typography.NumeralAlignment="Tabular"/>
                 <Button x:Name="FlyoutZoomInButton" Grid.Column="4"
                         Style="{StaticResource FlyoutHeaderIconButton}"
                         Click="OnZoomInClick" Margin="0,0,12,0">
-                    <Path x:Name="FlyoutZoomInIcon" Width="16" Height="16"
-                          Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"
+                    <Path x:Name="FlyoutZoomInIcon" Style="{StaticResource ZoomPart}" Width="16" Height="16"
+                          Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L14,14 M3.75,6 L8.25,6 M6,3.75 L6,8.25"/>
                 </Button>
@@ -331,7 +371,7 @@
                         Margin="0,0,4,0">
                     <Grid Width="18" Height="18">
                         <Path x:Name="RefreshAllIcon" Width="18" Height="18" Stretch="Uniform"
-                              Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               Data="M17,7 A7,7 0 0 0 4,4 M17,2 L17,7 L12,7 M3,13 A7,7 0 0 0 16,16 M3,18 L3,13 L8,13"/>
                         <Viewbox x:Name="RefreshSpinner"
                                  Width="16"
@@ -368,7 +408,7 @@
                 <Button x:Name="SettingsButton" Grid.Column="6"
                         Style="{StaticResource FlyoutHeaderIconButton}" Click="OnSettingsClick" Margin="0,0,8,0">
                     <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14"
-                               Foreground="{DynamicResource TextBrush}"/>
+                               Foreground="{DynamicResource MutedBrush}"/>
                 </Button>
                 <ToggleButton x:Name="PinButton" Grid.Column="7"
                               Style="{StaticResource FlyoutPinButton}" IsThreeState="False"
@@ -395,120 +435,129 @@
                 <Button x:Name="CloseButton" Grid.Column="8"
                         Style="{StaticResource FlyoutHeaderIconButton}" Click="OnCloseClick">
                     <Path x:Name="CloseIcon" Width="14" Height="14"
-                          Stroke="{DynamicResource TextBrush}" StrokeThickness="1.4"
+                          Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           Data="M3,3 L11,11 M11,3 L3,11"/>
                 </Button>
             </Grid>
-            <ScrollViewer x:Name="FlyoutContentScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="14,4,14,14" MaxHeight="640">
-                <StackPanel>
-                    <DockPanel Margin="0,0,0,10">
-                        <ContentControl x:Name="SelectedAvatarHost" DockPanel.Dock="Left" Margin="0,0,9,0"
-                                        VerticalAlignment="Center" Focusable="False" IsTabStop="False"/>
-                        <Grid x:Name="SelectedAccountHeader" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <!-- The whole ground drags the window; only its controls keep their own clicks. -->
+            <DockPanel x:Name="AccountBar" DockPanel.Dock="Top" Margin="14,14,12,0" Background="Transparent"
+                       MouseLeftButtonDown="OnHeaderMouseLeftButtonDown">
+                <Button x:Name="AccountsButton" DockPanel.Dock="Right" Style="{StaticResource FlyoutHeaderIconButton}"
+                        Click="OnAccountsClick" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.4"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Data="M9,5 A3,3 0 1 1 3,5 A3,3 0 1 1 9,5 M0.8,14 A5.4,5.4 0 0 1 11.2,14 M13,5.5 L13,10.5 M10.5,8 L15.5,8"/>
+                </Button>
+                <Grid>
+                    <TextBlock x:Name="SelectedAccountText" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               VerticalAlignment="Center" Margin="4,4,8,4" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}"/>
+                    <Border x:Name="AccountSwitcher" Background="{DynamicResource SwitcherBrush}" CornerRadius="22" Padding="4" Visibility="Collapsed">
+                        <ItemsControl x:Name="AccountOverview" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ui:SwitcherPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </Border>
+                </Grid>
+            </DockPanel>
+            <ScrollViewer x:Name="FlyoutContentScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" Margin="0,0,4,0">
+                <StackPanel Margin="18,0,14,6" Background="Transparent" MouseLeftButtonDown="OnHeaderMouseLeftButtonDown">
+                    <!-- Within one service only: the account with clearly more room than the one shown. -->
+                    <Button x:Name="RecommendationButton" Style="{StaticResource FlyoutLinkButton}" HorizontalAlignment="Left"
+                            Margin="0,8,0,0" Visibility="Collapsed" Click="OnRecommendationClick"/>
+                    <StackPanel x:Name="CodexCard" Margin="0,14,0,0">
+                        <TextBlock x:Name="CodexStatusText" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
+                        <!-- The ring and, beside it, the one limit it shows. -->
+                        <Grid x:Name="CodexBodyGrid" Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="SelectedAccountText" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"
-                                       VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed" Foreground="{DynamicResource TextBrush}"/>
-                            <ComboBox x:Name="AccountSelector" Margin="0,0,8,0" MinHeight="32" FontSize="13"
-                                      MaxDropDownHeight="240" Visibility="Collapsed" SelectedValuePath="Id"
-                                      SelectionChanged="OnAccountSelectorChanged">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <ui:UsageProviderBadge x:Name="SelectedProviderBadge" Grid.Column="1"/>
+                            <Button x:Name="CyclePeriodButton" Style="{StaticResource UsageRingButton}" Click="OnCyclePeriodClick"
+                                    VerticalAlignment="Center" Margin="-6,0,0,0">
+                                <Grid x:Name="CodexRingHost" Width="148" Height="148">
+                                    <Ellipse x:Name="CodexRingTrack" Width="148" Height="148" StrokeThickness="11" Stroke="{DynamicResource LineBrush}"/>
+                                    <Path x:Name="CodexRingArcPath" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource AccentBrush}" Fill="Transparent" Visibility="Collapsed">
+                                        <Path.Data><PathGeometry><PathFigure x:Name="CodexRingFigure" IsClosed="False"><ArcSegment x:Name="CodexRingArcSegment" SweepDirection="Clockwise"/></PathFigure></PathGeometry></Path.Data>
+                                    </Path>
+                                    <Ellipse x:Name="CodexRingFullCircle" Width="148" Height="148" StrokeThickness="11" Stroke="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+                                    <!-- Where an even pace through the window would leave the ring now. -->
+                                    <Line x:Name="CodexRingPaceTick" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                          Stroke="{DynamicResource TextBrush}" StrokeThickness="2"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          IsHitTestVisible="False" Visibility="Collapsed"/>
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <!-- Leaves side room inside the ring for two-decimal values such as 23.09%. -->
+                                        <Viewbox MaxWidth="112" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                                            <TextBlock x:Name="CodexRingValueText" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                        </Viewbox>
+                                        <TextBlock x:Name="CodexRingSubLabel" FontSize="12" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="112" Foreground="{DynamicResource MutedBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                            <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                                <Button x:Name="PeriodMenuButton" Style="{StaticResource PeriodMenuButton}" HorizontalAlignment="Left" Click="OnPeriodMenuClick">
+                                    <DockPanel>
+                                        <Path x:Name="PeriodChevron" DockPanel.Dock="Right" Width="10" Height="6" Margin="8,3,0,0" VerticalAlignment="Center"
+                                              Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.6"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,1 L7,7 L13,1"/>
+                                        <TextBlock x:Name="RingPeriodText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                    </DockPanel>
+                                </Button>
+                                <Popup x:Name="PeriodPopup" PlacementTarget="{Binding ElementName=PeriodMenuButton}" Placement="Bottom" VerticalOffset="4"
+                                       StaysOpen="False" AllowsTransparency="True" Closed="OnPeriodPopupClosed">
+                                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                            CornerRadius="10" Padding="5" MaxWidth="240">
+                                        <StackPanel>
+                                            <StackPanel KeyboardNavigation.DirectionalNavigation="Cycle">
+                                                <RadioButton x:Name="AutoPeriodButton" GroupName="UsagePeriod" Style="{StaticResource UsagePeriodChoice}" Checked="OnUsagePeriodChecked" Click="OnPeriodChoiceClick"/>
+                                                <RadioButton x:Name="FiveHourPeriodButton" GroupName="UsagePeriod" Style="{StaticResource UsagePeriodChoice}" Checked="OnUsagePeriodChecked" Click="OnPeriodChoiceClick"/>
+                                                <RadioButton x:Name="WeeklyPeriodButton" GroupName="UsagePeriod" Style="{StaticResource UsagePeriodChoice}" Checked="OnUsagePeriodChecked" Click="OnPeriodChoiceClick"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="UsagePeriodHint" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="10,5,10,5"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                                <!-- The service in words; the switcher above already names the account. -->
+                                <ui:UsageProviderBadge x:Name="SelectedProviderBadge" HorizontalAlignment="Left" Quiet="True"/>
+                                <TextBlock x:Name="RingResetText" FontSize="14" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock x:Name="RingCountdownText" FontSize="12" TextWrapping="Wrap" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                                <!-- The shown limit's pace: only for a healthy server sample with a known reset. -->
+                                <Border x:Name="PaceNotice" Margin="0,10,0,0" Background="Transparent" Visibility="Collapsed">
+                                    <TextBlock x:Name="PaceText" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                </Border>
+                                <TextBlock x:Name="UsagePeriodFallback" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
                         </Grid>
-                    </DockPanel>
-                    <Border x:Name="CodexCard" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="12">
+                        <ItemsControl x:Name="LimitRows" Focusable="False"/>
+                        <!-- Each opens its own section below. -->
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,3">
+                            <WrapPanel x:Name="FlyoutLinks">
+                                <Button x:Name="HistoryLink" Style="{StaticResource FlyoutSectionLink}" Click="OnHistoryLinkClick"/>
+                                <Button x:Name="UsageCreditsLink" Style="{StaticResource FlyoutSectionLink}" Click="OnUsageCardExpandClick"/>
+                                <Button x:Name="ResetCreditsLink" Style="{StaticResource FlyoutSectionLink}" Click="OnCreditExpandClick"/>
+                                <Button x:Name="DetailsLink" Style="{StaticResource FlyoutSectionLink}" Click="OnDetailsLinkClick"/>
+                                <Button x:Name="ClaudeUsagePageButton" Style="{StaticResource FlyoutSectionLink}" Click="OnClaudeUsagePage"/>
+                            </WrapPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border x:Name="DetailsPanel" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                            CornerRadius="12" Padding="12,8" Margin="0,10,0,0" Visibility="Collapsed">
                         <StackPanel>
-                            <!-- One line: the shared scope, and the official usage page as a link. The title
-                                 stays as the header's accessible name; the provider badge already names Claude. -->
-                            <DockPanel x:Name="ClaudeUsageHeader" Visibility="Collapsed" Margin="0,0,0,8" LastChildFill="True">
+                            <DockPanel x:Name="ClaudeUsageHeader" Visibility="Collapsed" Margin="0,0,0,4" LastChildFill="True">
                                 <TextBlock x:Name="ClaudeUsageTitle" Visibility="Collapsed"/>
-                                <Button x:Name="ClaudeUsagePageButton" DockPanel.Dock="Right" Style="{StaticResource FlyoutLinkButton}"
-                                        Click="OnClaudeUsagePage" Margin="12,0,0,0" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="ClaudeUsageScope" Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                             </DockPanel>
-                            <TextBlock x:Name="CodexStatusText" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-                            <StackPanel Margin="0,0,0,12">
-                                <DockPanel LastChildFill="False">
-                                    <TextBlock x:Name="UsagePeriodLabel" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextBrush}" Margin="0,0,12,0"/>
-                                    <StackPanel Orientation="Horizontal">
-                                        <RadioButton x:Name="AutoPeriodButton" GroupName="UsagePeriod" Style="{StaticResource UsagePeriodChoice}" Checked="OnUsagePeriodChecked"/>
-                                        <RadioButton x:Name="FiveHourPeriodButton" GroupName="UsagePeriod" Style="{StaticResource UsagePeriodChoice}" Checked="OnUsagePeriodChecked"/>
-                                        <RadioButton x:Name="WeeklyPeriodButton" GroupName="UsagePeriod" Style="{StaticResource UsagePeriodChoice}" Checked="OnUsagePeriodChecked"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <TextBlock x:Name="UsagePeriodHint" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                                <TextBlock x:Name="UsagePeriodFallback" FontSize="11" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
-                            </StackPanel>
-                            <!-- The ring and the limit it shows share the top row; every other limit and
-                                 the check time run full width below, so the ring never floats in a tall column. -->
-                            <Grid x:Name="CodexBodyGrid">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="140"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-                                <StackPanel VerticalAlignment="Center">
-                                    <Button x:Name="CyclePeriodButton" Style="{StaticResource UsageRingButton}" Click="OnCyclePeriodClick" HorizontalAlignment="Center">
-                                        <Grid x:Name="CodexRingHost" Width="112" Height="112">
-                                            <Ellipse x:Name="CodexRingTrack" Width="112" Height="112" StrokeThickness="10" Stroke="{DynamicResource LineBrush}"/>
-                                            <Path x:Name="CodexRingArcPath" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource AccentBrush}" Fill="Transparent" Visibility="Collapsed">
-                                                <Path.Data><PathGeometry><PathFigure x:Name="CodexRingFigure" IsClosed="False"><ArcSegment x:Name="CodexRingArcSegment" SweepDirection="Clockwise"/></PathFigure></PathGeometry></Path.Data>
-                                            </Path>
-                                            <Ellipse x:Name="CodexRingFullCircle" Width="112" Height="112" StrokeThickness="10" Stroke="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
-                                            <!-- Where an even pace through the window would leave the ring now. -->
-                                            <Line x:Name="CodexRingPaceTick" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                  Stroke="{DynamicResource TextBrush}" StrokeThickness="2"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  IsHitTestVisible="False" Visibility="Collapsed"/>
-                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <!-- Leaves side room inside the ring for two-decimal values such as 23.09%. -->
-                                                <Viewbox MaxWidth="84" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                                                    <TextBlock x:Name="CodexRingValueText" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                                                </Viewbox>
-                                                <TextBlock x:Name="CodexRingSubLabel" FontSize="11" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="96" Margin="0,4,0,0" Foreground="{DynamicResource MutedBrush}"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
-                                <Border Grid.Column="1" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0" Margin="4,0,0,0">
-                                    <Grid>
-                                        <ItemsControl x:Name="CodexRows" VerticalAlignment="Center"/>
-                                        <!-- Without a known limit the ring's side still says why it is empty. -->
-                                        <TextBlock x:Name="CodexRowsEmptyText" VerticalAlignment="Center" TextWrapping="Wrap"
-                                                   FontSize="12" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed"/>
-                                    </Grid>
-                                </Border>
-                                <!-- The shown limit's pace: only for a healthy server sample with a known reset. -->
-                                <Border x:Name="PaceNotice" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" Padding="10,7"
-                                        CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
-                                        Background="Transparent" Visibility="Collapsed">
-                                    <DockPanel>
-                                        <Path x:Name="PaceIcon" DockPanel.Dock="Left" Width="14" Height="14" Margin="0,1,8,0"
-                                              VerticalAlignment="Top" Stretch="Uniform" StrokeThickness="1.6"
-                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                              Stroke="{DynamicResource MutedBrush}"
-                                              Data="M1,11 L5,7 L8,10 L13,4 M9,4 L13,4 L13,8"/>
-                                        <TextBlock x:Name="PaceText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-                                    </DockPanel>
-                                </Border>
-                                <Border x:Name="CodexSecondaryRowsHost" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0"
-                                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed">
-                                    <ItemsControl x:Name="CodexSecondaryRows"/>
-                                </Border>
-                            </Grid>
+                            <ItemsControl x:Name="CodexRows" Focusable="False"/>
+                            <TextBlock x:Name="CodexRowsEmptyText" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed"/>
+                            <Border x:Name="CodexSecondaryRowsHost" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed">
+                                <ItemsControl x:Name="CodexSecondaryRows" Focusable="False"/>
+                            </Border>
                         </StackPanel>
                     </Border>
                     <Border x:Name="UsageCreditsCard" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8" Margin="0,10,0,0" Visibility="Collapsed">
@@ -556,19 +605,10 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <!-- Selected account first; the account list below keeps its order and compares all. -->
-                    <StackPanel x:Name="AccountSection" Visibility="Collapsed" Margin="0,16,0,0">
-                        <DockPanel Margin="0,0,0,8">
-                            <Button x:Name="ManageAccountsButton" DockPanel.Dock="Right" Style="{StaticResource CreditUseButton}"
-                                    Padding="10,5" Click="OnAccountsClick"/>
-                            <TextBlock x:Name="AccountsHeading" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </DockPanel>
-                        <!-- Within one service only: the account with clearly more room than the one shown. -->
-                        <Button x:Name="RecommendationButton" Style="{StaticResource FlyoutLinkButton}" HorizontalAlignment="Left"
-                                Margin="0,0,0,8" Visibility="Collapsed" Click="OnRecommendationClick"/>
-                        <ItemsControl x:Name="AccountOverview" Grid.IsSharedSizeScope="True"/>
-                        <TextBlock x:Name="AccountSelectionHint" FontSize="11" Foreground="{DynamicResource MutedBrush}"
-                                   TextWrapping="Wrap" Margin="0,2,0,8"/>
+                    <!-- No account yet: say what to do first. -->
+                    <StackPanel x:Name="AccountSection" Visibility="Collapsed" Margin="0,8,0,8">
+                        <TextBlock x:Name="AccountSelectionHint" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                        <Button x:Name="ManageAccountsButton" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="OnAccountsClick"/>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

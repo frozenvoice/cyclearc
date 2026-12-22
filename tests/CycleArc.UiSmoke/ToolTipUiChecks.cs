@@ -51,19 +51,39 @@ internal static class ToolTipUiChecks
                 var cards = CreateCards(codex, claude);
                 var codexCard = cards[0];
                 var claudeCard = cards[1];
-                var avatar = AccountUiChecks.Descendants<Border>(codexCard).Single(x => Equals(x.Tag, "AccountAvatar"));
+                var avatar = AccountUiChecks.Descendants<Border>(AccountUiChecks.AccountCard(codexCard)).Single(x => Equals(x.Tag, "AccountAvatar"));
                 var longEmail = new string('a', 64) + "@" + string.Join(".", Enumerable.Repeat(new string('b', 40), 4)) + ".invalid";
                 var rich = new TextBlock { Text = UiText.T("Existing formatted tooltip", "기존 서식 툴팁"), TextWrapping = TextWrapping.Wrap };
                 (string Name, object Content, string Expected)[] cases =
                 [
-                    ("codex", codexCard.ToolTip, (string)codexCard.ToolTip),
-                    ("claude", claudeCard.ToolTip, (string)claudeCard.ToolTip),
+                    ("codex", Identity(codexCard), Identity(codexCard)),
+                    ("claude", Identity(claudeCard), Identity(claudeCard)),
                     ("avatar", avatar.ToolTip, (string)avatar.ToolTip),
                     ("long-email", longEmail, longEmail),
-                    ("long-message", string.Join("\n", Enumerable.Repeat((string)claudeCard.ToolTip, 10)),
-                        string.Join("\n", Enumerable.Repeat((string)claudeCard.ToolTip, 10))),
+                    ("long-message", string.Join("\n", Enumerable.Repeat(Identity(claudeCard), 10)),
+                        string.Join("\n", Enumerable.Repeat(Identity(claudeCard), 10))),
                     ("rich-content", rich, rich.Text)
                 ];
+                // The account card itself, opened the way hovering a segment does.
+                foreach (var (segment, name) in new[] { (codexCard, "codex-card"), (claudeCard, "claude-card") })
+                {
+                    var card = (ToolTip)segment.ToolTip;
+                    card.PlacementTarget = (UIElement)host.Content;
+                    card.Placement = PlacementMode.Absolute;
+                    card.HorizontalOffset = TestDesktop.X + 50;
+                    card.VerticalOffset = TestDesktop.Y + 50;
+                    try
+                    {
+                        card.IsOpen = true;
+                        Layout(card);
+                        Require(card.ActualWidth is > 200 and <= 360.5 && card.ActualHeight <= 300.5,
+                            $"The account card is empty or oversized: {name}, {card.ActualWidth} x {card.ActualHeight}.");
+                        Require(AccountUiChecks.Descendants<UsageProviderBadge>(card).Single().ActualWidth > 0, "The account card lost its service.");
+                        if (directory is not null) Render(card, Path.Combine(directory, $"tooltip-{name}-{language}-{theme}.png"));
+                        count++;
+                    }
+                    finally { card.IsOpen = false; }
+                }
                 foreach (var item in cases)
                 {
                     var tip = new ToolTip
@@ -94,6 +114,10 @@ internal static class ToolTipUiChecks
         finally { host.Close(); }
         Console.WriteLine($"PASS: {count} open WPF tooltip renders; Codex/Claude account and avatar text, wrapping, bounded size, contrast, rich content and live theme changes.");
     }
+
+    // The hover card ends with the account's identity and source.
+    private static string Identity(Button segment) =>
+        AccountUiChecks.AccountCard(segment).Children.OfType<TextBlock>().Last().Text;
 
     private static Button[] CreateCards(params CodexAccountView[] accounts)
     {

@@ -117,8 +117,8 @@ internal static class TrayWidgetChecks
                     "Repeated Show widget requests created another widget or HWND.");
                 if (pendingRefresh is not null)
                 {
-                    var refreshButton = (System.Windows.Controls.Button)widget.FindName("WidgetRefreshButton");
-                    Require(!refreshButton.IsEnabled && manager.Refresh.IsRefreshing
+                    var refreshButton = widget.Tray.RefreshButton;
+                    Require(refreshButton.ToolTip as string == UiText.CodexRefreshing && manager.Refresh.IsRefreshing
                         && provider.RefreshCalls == expectedRefreshCalls,
                         "Showing or re-showing a widget during shared refresh lost busy state or started another query.");
                     provider.Pending!.SetResult(true);
@@ -126,21 +126,21 @@ internal static class TrayWidgetChecks
                     pendingRefresh = null;
                     provider.Pending = null;
                     Call("ApplyWidget");
-                    Require(refreshButton.IsEnabled && !manager.Refresh.IsRefreshing,
+                    Require(refreshButton.ToolTip as string == UiText.RefreshAll && !manager.Refresh.IsRefreshing,
                         "The widget stayed busy after its shared refresh completed.");
                 }
-                // Mini through the header button, and the way back through its own tools.
-                ((System.Windows.Controls.Button)widget.FindName("WidgetMiniButton"))
+                // Mini through the tools, and the way back through its own tools.
+                widget.Tray.SwitchButton
                     .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Pump();
                 Require(widget.IsMini && settings.WidgetMini && settingsStore.Load().WidgetMini && ReferenceEquals(Controller()!.CurrentWindow, widget) && new WindowInteropHelper(widget).Handle == hwnd
                     && widget.MiniView.Segments[1].Model!.IsExpanded, "Mini did not apply to the open widget.");
-                widget.MiniTray!.FullButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                widget.Tray.SwitchButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Pump();
                 Require(!widget.IsMini && !settings.WidgetMini && !settingsStore.Load().WidgetMini && widget.Modules.All(module => module.IsVisible),
                     "The mini widget's full-widget button did not switch back and save.");
                 // The production close button disables and persists, while keeping its HWND reusable.
-                ((System.Windows.Controls.Button)widget.FindName("WidgetCloseButton"))
+                widget.Tray.CloseButton
                     .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Pump();
                 CheckPreferences(settingsStore.Load(), settings, enabled: false);

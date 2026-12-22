@@ -165,23 +165,37 @@ public class WidgetMiniModelTests
     }
 
     [Theory]
-    [InlineData(1000, 1.0, WidgetMiniTraySide.Left, WidgetMiniTraySide.Left)]
-    [InlineData(149, 1.0, WidgetMiniTraySide.Left, WidgetMiniTraySide.Left)]
-    [InlineData(148, 1.0, WidgetMiniTraySide.Left, WidgetMiniTraySide.Right)]
-    [InlineData(200, 1.5, WidgetMiniTraySide.Left, WidgetMiniTraySide.Right)]
-    [InlineData(1000, 1.0, WidgetMiniTraySide.Right, WidgetMiniTraySide.Right)]
-    [InlineData(1700, 1.0, WidgetMiniTraySide.Right, WidgetMiniTraySide.Left)]
-    public void TrayPrefersItsSideUntilItNoLongerFits(double left, double scale, WidgetMiniTraySide preferred, WidgetMiniTraySide expected) =>
+    [InlineData(1000, 1.0, WidgetTraySide.Left, WidgetTraySide.Left)]
+    [InlineData(149, 1.0, WidgetTraySide.Left, WidgetTraySide.Left)]
+    [InlineData(148, 1.0, WidgetTraySide.Left, WidgetTraySide.Right)]
+    [InlineData(200, 1.5, WidgetTraySide.Left, WidgetTraySide.Right)]
+    [InlineData(1000, 1.0, WidgetTraySide.Right, WidgetTraySide.Right)]
+    [InlineData(1700, 1.0, WidgetTraySide.Right, WidgetTraySide.Left)]
+    public void TrayPrefersItsSideUntilItNoLongerFits(double left, double scale, WidgetTraySide preferred, WidgetTraySide expected) =>
         Assert.Equal(expected, WidgetMiniLayout.TraySide(left, 190 * scale, scale, new ScreenRect(0, 0, 1920, 1040), preferred));
+
+    // Above the full widget; below at the top of its monitor; above again when neither side has room.
+    [Theory]
+    [InlineData(300, 1, 0, WidgetTraySide.Above)]
+    [InlineData(4, 1, 0, WidgetTraySide.Below)]
+    [InlineData(4, 1.5, 0, WidgetTraySide.Below)]
+    [InlineData(-1036, 1, -1040, WidgetTraySide.Below)]
+    [InlineData(-700, 1, -1040, WidgetTraySide.Above)]
+    public void FullTrayStaysOnTheWidgetsMonitor(double top, double scale, double monitor, WidgetTraySide expected) =>
+        Assert.Equal(expected, WidgetMiniLayout.FullTraySide(top, 96 * scale, scale, new ScreenRect(0, (int)monitor, 1920, 1040)));
+
+    [Fact]
+    public void FullTrayPrefersAboveWhenTheWidgetFillsTheMonitor() =>
+        Assert.Equal(WidgetTraySide.Above, WidgetMiniLayout.FullTraySide(8, 1024, 1, new ScreenRect(0, 0, 1920, 1040)));
 
     [Fact]
     public void TrayUsesTheMonitorThePillIsOn()
     {
         var second = new ScreenRect(1920, 0, 1280, 984);
-        Assert.Equal(WidgetMiniTraySide.Right, WidgetMiniLayout.TraySide(1930, 190, 1, second));
+        Assert.Equal(WidgetTraySide.Right, WidgetMiniLayout.TraySide(1930, 190, 1, second));
         var narrow = new ScreenRect(0, 0, 300, 600);
-        Assert.Equal(WidgetMiniTraySide.Right, WidgetMiniLayout.TraySide(10, 190, 1, narrow));
-        Assert.Equal(WidgetMiniTraySide.Left, WidgetMiniLayout.TraySide(100, 190, 1, narrow));
+        Assert.Equal(WidgetTraySide.Right, WidgetMiniLayout.TraySide(10, 190, 1, narrow));
+        Assert.Equal(WidgetTraySide.Left, WidgetMiniLayout.TraySide(100, 190, 1, narrow));
     }
 
     [Fact]

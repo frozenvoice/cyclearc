@@ -86,12 +86,12 @@ internal static class NativeEdgeSnapChecks
                     EdgeSnapNativeInput.Click(window, HeaderPoint(window));
                     AssertAttached(window, work, "header click");
                     for (var i = 0; i < 5; i++)
-                        ClickButton(window, kind == "widget" ? "WidgetZoomInButton" : "FlyoutZoomInButton");
+                        ClickButton(window, "FlyoutZoomInButton");
                     Check(Zoom(window) == 150, kind + " native + clicks did not reach 150%.");
                     AssertAttached(window, work, "150 percent");
                     Capture(window, work, Path.Combine(directory, $"{kind}-{screenName}-150.png"));
                     for (var i = 0; i < 7; i++)
-                        ClickButton(window, kind == "widget" ? "WidgetZoomOutButton" : "FlyoutZoomOutButton");
+                        ClickButton(window, "FlyoutZoomOutButton");
                     Check(Zoom(window) == 80, kind + " native - clicks did not reach 80%.");
                     AssertAttached(window, work, "80 percent");
                     Capture(window, work, Path.Combine(directory, $"{kind}-{screenName}-80.png"));
@@ -211,12 +211,19 @@ internal static class NativeEdgeSnapChecks
 
     private static Point HeaderPoint(Window window)
     {
-        var target = (FrameworkElement)window.FindName(window is FloatingWidget ? "WidgetHeader" : "TitleText");
+        var target = window is FloatingWidget widget ? widget.Modules[0].NameText : (FrameworkElement)window.FindName("TitleText");
         return target.PointToScreen(new Point(Math.Min(10, target.ActualWidth / 2), Math.Min(10, target.ActualHeight / 2)));
     }
 
+    // The widget's size buttons live in the tools popup, which the mini widget's native check covers.
     private static void ClickButton(Window window, string name)
     {
+        if (window is FloatingWidget widget)
+        {
+            widget.TryHandleZoomShortcut(name == "FlyoutZoomInButton" ? System.Windows.Input.Key.OemPlus : System.Windows.Input.Key.OemMinus,
+                System.Windows.Input.ModifierKeys.Control);
+            return;
+        }
         var button = (Button)window.FindName(name);
         EdgeSnapNativeInput.Click(window, button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2)));
     }

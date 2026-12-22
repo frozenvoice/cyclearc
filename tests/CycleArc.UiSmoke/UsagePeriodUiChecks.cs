@@ -60,6 +60,7 @@ internal static class UsagePeriodUiChecks
                     if (changes.Count != 0) throw new InvalidOperationException("Binding a period fired a user change.");
                     Check(!Text(flyout, "UsagePeriodHint").Contains(UiText.T("Detail, tray", "상세·트레이"), StringComparison.Ordinal),
                         "Repeated period help remained in the quota card.");
+                    CheckFoldedSections(flyout);
                     CheckAccountSelector(flyout, account);
 
                     // Native selection automation also covers the checked-state path used by arrow keys.
@@ -114,7 +115,8 @@ internal static class UsagePeriodUiChecks
         // `expected` is the used percentage; the popup and widget rings show what is left of it.
         var caption = expected == 12 ? UiText.T("5-hour used", "5시간 사용") : UiText.T("Weekly used", "주간 사용");
         var leftCaption = expected == 12 ? UiText.T("5-hour left", "5시간 남음") : UiText.T("Weekly left", "주간 남음");
-        Check(Text(flyout, "CodexRingValueText") == $"{100 - expected}%" && Text(flyout, "CodexRingSubLabel") == leftCaption,
+        Check(Text(flyout, "CodexRingValueText") == $"{100 - expected}%" && Text(flyout, "CodexRingSubLabel") == UiText.CodexLegendRemaining
+            && Text(flyout, "RingPeriodText") == (expected == 74 ? UiText.T("Weekly", "주간") : UiText.T("5-hour", "5시간")),
             "Detail uses the wrong period.");
         var module = WidgetFixture.Module(widget);
         Check(module.RingValueText.Text.StartsWith($"{100 - expected}%", StringComparison.Ordinal)
@@ -142,6 +144,26 @@ internal static class UsagePeriodUiChecks
         }
     }
 
+    // Details and trends start folded and answer their links; nothing is lost while they are closed.
+    private static void CheckFoldedSections(FlyoutWindow flyout)
+    {
+        foreach (var (link, section) in new[] { ("DetailsLink", "DetailsPanel"), ("HistoryLink", "HistoryHost") })
+        {
+            var button = (Button)flyout.FindName(link);
+            var panel = (FrameworkElement)flyout.FindName(section);
+            var closed = AutomationProperties.GetName(button);
+            Check(panel.Visibility == Visibility.Collapsed && button.Focusable
+                && closed.EndsWith(UiText.T("Expand", "펼치기"), StringComparison.Ordinal), section + " did not start folded.");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(panel.Visibility == Visibility.Visible
+                && AutomationProperties.GetName(button).EndsWith(UiText.T("Collapse", "접기"), StringComparison.Ordinal),
+                link + " did not open its section.");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(panel.Visibility == Visibility.Collapsed && AutomationProperties.GetName(button) == closed,
+                link + " did not close its section.");
+        }
+    }
+
     private static void CheckAccountSelector(FlyoutWindow flyout, CodexAccountView first)
     {
         var second = first with { Profile = first.Profile with { Id = "other-period-fixture", Label = "Synthetic other" },
@@ -152,39 +174,47 @@ internal static class UsagePeriodUiChecks
         try
         {
             flyout.BindAccounts([first, second], first.Profile.Id, false);
-            var selector = (ComboBox)flyout.FindName("AccountSelector");
-            Check(selector.Visibility == Visibility.Visible && selector.Focusable
-                && System.Windows.Input.KeyboardNavigation.GetIsTabStop(selector)
-                && AutomationProperties.GetName(selector).Length > 0 && selections.Count == 0,
-                "Account dropdown is inaccessible or binding changed the selected account.");
-            Check(((ItemsControl)flyout.FindName("AccountOverview")).Items.Count == 2,
-                "Account dropdown hid the comparison/recovery cards.");
-            selector.SelectedValue = second.Profile.Id;
-            Check(selections.SequenceEqual([second.Profile.Id]), "Dropdown did not emit one display-account selection.");
+            var rows = (ItemsControl)flyout.FindName("AccountOverview");
+            var switcher = (FrameworkElement)flyout.FindName("AccountSwitcher");
+            var other = rows.Items.Cast<Button>().Single(row => (string)row.Tag == second.Profile.Id);
+            Check(switcher.Visibility == Visibility.Visible && rows.Items.Count == 2 && other.Focusable
+                && System.Windows.Input.KeyboardNavigation.GetIsTabStop(other)
+                && AutomationProperties.GetName(other).Length > 0 && selections.Count == 0,
+                "Account switcher is inaccessible or binding changed the selected account.");
+            ((IInvokeProvider)new ButtonAutomationPeer(other).GetPattern(PatternInterface.Invoke)!).Invoke();
+            flyout.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            Check(selections.SequenceEqual([second.Profile.Id]), "Switcher did not emit one display-account selection.");
             flyout.BindAccounts([first, second], second.Profile.Id, false);
-            Check((string?)selector.SelectedValue == second.Profile.Id && selections.Count == 1,
-                "Account rebind fired a duplicate selection.");
+            Check(AutomationProperties.GetName(other).EndsWith(UiText.T("Selected", "선택됨"), StringComparison.Ordinal)
+                && selections.Count == 1, "Account rebind fired a duplicate selection or lost the selected state.");
             flyout.BindAccounts([first], first.Profile.Id, false);
-            Check(selector.Visibility == Visibility.Collapsed && selections.Count == 1,
-                "Single-account binding left a redundant selector or emitted selection.");
+            Check(switcher.Visibility == Visibility.Collapsed && selections.Count == 1,
+                "Single-account binding left a redundant switcher or emitted selection.");
         }
         finally { flyout.AccountSelected -= Selected; }
     }
 
     private static void CheckChoiceLayout(FlyoutWindow flyout)
     {
-        var label = (TextBlock)flyout.FindName("UsagePeriodLabel");
-        var row = (FrameworkElement)label.Parent;
-        double lastRight = label.TranslatePoint(new Point(label.ActualWidth, 0), row).X;
+        // The menu is a popup, so its content is laid out here without opening a native window.
+        var menu = (FrameworkElement)((System.Windows.Controls.Primitives.Popup)flyout.FindName("PeriodPopup")).Child;
+        menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        menu.Arrange(new Rect(menu.DesiredSize));
+        menu.UpdateLayout();
+        var lastBottom = 0d;
         foreach (var name in new[] { "AutoPeriodButton", "FiveHourPeriodButton", "WeeklyPeriodButton" })
         {
             var choice = (RadioButton)flyout.FindName(name);
-            var left = choice.TranslatePoint(new Point(), row).X;
-            var right = choice.TranslatePoint(new Point(choice.ActualWidth, 0), row).X;
-            Check(left >= lastRight - 1 && right <= row.ActualWidth + 1
-                && choice.ActualHeight >= 30 && choice.Focusable, "Period controls overlap or are inaccessible.");
-            lastRight = right;
+            var top = choice.TranslatePoint(new Point(), menu).Y;
+            var corner = choice.TranslatePoint(new Point(choice.ActualWidth, choice.ActualHeight), menu);
+            Check(top >= lastBottom - 1 && corner.X <= menu.ActualWidth + 1
+                && choice.ActualHeight >= 30 && choice.Focusable, "Period choices overlap or are inaccessible.");
+            lastBottom = corner.Y;
         }
+        var opener = (Button)flyout.FindName("PeriodMenuButton");
+        Check(opener.IsEnabled && opener.Focusable && opener.ActualHeight >= 28
+            && AutomationProperties.GetName(opener).StartsWith(UiText.T("Display period", "표시 기간"), StringComparison.Ordinal),
+            "The period menu cannot be reached.");
     }
 
     private static void CheckAppPersistence(App app)

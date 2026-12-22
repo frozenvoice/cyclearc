@@ -1,26 +1,32 @@
 # Documentation previews
 
-`widget.png` was refreshed on **2026-12-22** from the development source, after the last account's
-right border was no longer cut and the header gained a mini widget button. Reproduce after a Release
-build with `--screenshots artifacts/previews/base` (synthetic accounts, 100% host DPI).
+On **2026-12-22** every current preview was refreshed from the development source after 0.14.1,
+when the popup, widget, Settings and account window took the mini widget's look and the dark theme
+became neutral: `overview-*`, `accounts-*`, `claude-live-*`, `claude-waiting-*`, `claude-overview-*`,
+`claude-connection-*`, `claude-reset-*`, `cursor-{popup,widget,accounts}-{en,ko}-{dark,light}`,
+`cursor-tray-icons`, `monitoring-*`, `ring-bands-*`, `compact-widget-*`, `mini-widget-*`, `settings*`,
+`tray-menu-*`, `tray-widget-menu-*`, `updates-*` and `widget.png`. All accounts are synthetic and
+no real account was read. They show the source of that day, not a published release; the windows
+still read v0.14.1 because the version had not been raised. The host ran at 125%.
 
-`mini-widget-en-dark.png` and `mini-widget-ko-light.png` were added on **2026-12-21** from the
-development source: the production **Mini widget** at 150% app zoom with synthetic accounts.
-Reproduce after a Release build with `--widget-mini artifacts/previews`
-(`mini-widget-normal-{en-dark,ko-light}-150.png`).
+Reproduce after a Release build, into a scratch folder, with these options (each takes a directory
+except `--updates`, which writes `artifacts/update-ui`):
 
-`mini-widget-preview-en-dark.png` was added on **2026-12-22**: a dot's preview above the pill, as
-placed on screen, from the same command (`mini-preview-placed-en-dark.png`).
-`mini-widget-preview-open-en-dark.png` and `mini-widget-preview-open-ko-light.png` were added the same
-day from the **0.14.1** Release build on a 125% host: the same preview above the open account
-(`mini-preview-placed-open-{en-dark,ko-light}.png`).
+| Option | Files |
+| --- | --- |
+| `--usage-period-screenshots` | `overview-*`, `accounts-overview-*`, `claude-{live,waiting,overview}-*` |
+| `--screenshots` | `accounts-manage-*`, `claude-connection-*`, `widget.png` |
+| `--settings-window` | `settings-en-dark.png` (kept as `settings.png`), `settings-ko-dark.png` |
+| `--cursor-ui`, `--tray-icons` | `cursor-{popup,widget,accounts}-*`; `cursor-tray-icons.png` |
+| `--monitoring`, `--claude-reset`, `--ring-bands`, `--account-features` | the files of the same name; `compact-widget-*` |
+| `--tray-widget` | `tray-menu-*`; `tray-widget-menu-{English,Korean}.png` (kept as `-en`, `-ko`) |
+| `--widget-mini` | `mini-widget-normal-{en-dark,ko-light}-150`, `mini-preview-placed-en-dark`, `mini-preview-placed-open-{en-dark,ko-light}` (kept as `mini-widget-*`, `mini-widget-preview-*`) |
+| `--updates` | `updates-*` |
 
-On **2026-12-22**, the 18 `overview-{dark,light}.png`,
-`accounts-overview-{en,ko}-{dark,light}.png`, `claude-live-{en,ko}-{dark,light}.png`,
-`claude-waiting-{en,ko}-{dark,light}.png` and `claude-overview-{en,ko}-{dark,light}.png`
-previews were refreshed from the **0.14.1** Release build, with synthetic accounts at 100% app
-zoom on a 125% host-DPI desktop.
-Reproduce with `--usage-period-screenshots artifacts/previews` after building that version.
+Every other image here (`zoom-percent-*`, `flyout-*`, `widget-buttons-*`, `widget-status-*`,
+`cursor-widget-{summary,compact}-*`, `edge-snap-*`, `usage-*`, `observed-trends-*`) is dated evidence
+of an earlier look and was left as it was. The notes below describe the previews as they were on
+their own dates; where they differ from the list above, the list applies.
 
 On **2026-10-22** the `monitoring-*`, `overview-*`, `accounts-*`, `claude-live-*`,
 `claude-overview-*`, `claude-waiting-*`, `settings.png`, `settings-ko-dark.png`, `widget.png` and
@@ -80,7 +86,7 @@ magnifying-glass −/+ zoom buttons. Their tooltips, accessibility names, shortc
 independently saved 80–150% zoom remain unchanged. Missing/unknown/zero/failure credit
 states remain visible according to the existing presentation rules.
 
-The `zoom-percent-{widget,detail}-{en,ko}-{dark,light}.png` previews show the updated
+The `zoom-percent-{widget,detail}-{en,ko}-{dark,light}.png` previews show the 0.10-era
 production headers at 100% with synthetic accounts. A muted, fixed-width percentage
 between −/+ shows each window's saved size relative to the original 100%; buttons,
 shortcuts and reset update it immediately. The localized tooltip explains the ratio.
@@ -211,11 +217,11 @@ Historical before/after comparisons were not regenerated.
 | --- | --- |
 | `updates-{en,ko}-{dark,light}.png` | Production update window showing a sample 0.6.0 → 0.6.1 upgrade with the release's widget and installer highlights; download and restart require separate approval |
 | `overview-dark.png`, `overview-light.png`, `settings.png`, `widget.png` | English single-account popup, settings, and the multi-account widget (three synthetic accounts in one row) |
-| `settings-ko-dark.png` | Korean settings with visual theme selection, grouped preferences, expandable help and the running version; the English counterpart remains `settings.png` |
+| `settings-ko-dark.png` | Korean settings with the three tabs at the top, one row per setting, expandable help and the running version; the English counterpart remains `settings.png` |
 | `edge-snap-{widget,flyout}-{100,150}.png` | Historical native placement captures, retaining the header/version at that test: synthetic widget/detail windows at 100% and 150% app zoom, attached right/bottom at the 2-DIP inset on the 150%-DPI primary monitor; measured work-area surround is neutral and excludes other apps |
 | `edge-snap-margin-before-{widget,flyout}-100.png` | Historical 8-DIP baseline from `c08558d`, with the same fixed synthetic data and 100% app zoom as the corresponding 2-DIP captures |
-| `accounts-overview-{en,ko}-{dark,light}.png` | Two ready Codex accounts, with Work / 업무용 selected; the unconnected Claude profile is absent from the cards and counts |
-| `accounts-manage-{en,ko}-{dark,light}.png` | All three registered profiles, including unconnected Research / 실험용 Claude, with connection, nickname and saved-order controls |
+| `accounts-overview-{en,ko}-{dark,light}.png` | Two ready Codex accounts in the switcher, with Work / 업무용 selected; the unconnected Claude profile is absent |
+| `accounts-manage-{en,ko}-{dark,light}.png` | All three registered profiles, one row each; unconnected Research / 실험용 Claude is unfolded with its nickname, order, connection and remove controls |
 | `claude-waiting-{en,ko}-{dark,light}.png` | Connected Research before its first sample, with unknown shared subscription limits, Awaiting usage and Open usage page |
 | `claude-live-{en,ko}-{dark,light}.png` | Research selected with a synthetic server response: 46% five-hour / 11% weekly, known resets, Updated and Last checked |
 | `claude-overview-{en,ko}-{dark,light}.png` | Research selected with a Desktop history fallback: 91% five-hour / 47% weekly, unknown resets, Received and original observation time |
@@ -261,14 +267,13 @@ Copy-Item "$out/settings/settings-ko-dark.png" docs/images/settings-ko-dark.png 
 The multi-account fixtures live in `DocumentationScreenshots.SampleAccounts`. They use the
 names Personal / Work / Research (개인용 / 업무용 / 실험용), reserved `example.invalid` email
 addresses and display-only paths under `C:\CycleArc-Samples`. Personal and Work have Codex
-weekly usage of 18% and 64%; Work is selected in the account overview, so its detail card leads the popup, its ring shows
-36% left and its quota row keeps 64% used; the account list below keeps the saved order. Research is unconnected in the main/manager
+weekly usage of 18% and 64%; Work is selected in the account overview, so its ring shows 36% left; the switcher above keeps the
+saved order. Research is unconnected in the main/manager
 comparison: the main popup counts two ready accounts, while management retains all three profiles.
-Account-management previews scroll to the bottom so all three sets of actions are visible.
+Account-management previews use the window's own width and natural height.
 
 The widget has its own fixture in `DocumentationScreenshots.Export`: Personal (Codex, 28%
 weekly), Lab (Codex, 62% five-hour), and selected Work Claude (85% five-hour / 23% weekly).
-Its header shows independent size controls, shared refresh, Settings and Close widget.
 Period labels share a baseline with the remaining values and a fixed marker gutter;
 the two-period block and the rings across accounts share the same vertical alignment.
 The settings preview uses the production window's declared size so the General tab, including
@@ -513,9 +518,7 @@ dotnet run --project tests/CycleArc.UiSmoke/CycleArc.UiSmoke.csproj -c Release -
 ```
 
 The host was at 150% Windows DPI. Injected 100/125/150/175/200% layout checks do not
-establish physical-monitor behavior at those DPIs. The opt-in
-`--widget-buttons-baseline <directory>` collector must run against the original
-pre-edit production source; current source cannot supply the before artifact.
+establish physical-monitor behavior at those DPIs.
 
 The separate optional `--widget-buttons-native artifacts/previews` mode guards synthetic
 HWNDs before sending native input. The latest attempt failed at `SetForegroundWindow`

@@ -22,6 +22,17 @@ public class WidgetAccountModelTests
             new("week", 23, CodexWindowClassifier.WeeklyMinutes, Now.AddHours(12).AddMinutes(45), CodexWindowKind.Weekly)
         ], null) { Provider = provider };
 
+    // The full widget's column needs the bare number; the mini widget and names keep the sentence.
+    [Theory]
+    [InlineData(UsageProviderId.Codex)]
+    [InlineData(UsageProviderId.Claude)]
+    public void AValueIsTheBareRemainder(UsageProviderId provider)
+    {
+        var lines = WidgetAccountModel.From(Account("a", "Work", provider, Both(provider)), selected: true, UsagePeriodPreference.Auto, Now).Periods;
+        Assert.Equal(["15%", "77%"], lines.Select(line => line.ValueText));
+        Assert.All(lines, line => Assert.Equal(UiText.WidgetLeft(line.ValueText), line.DisplayRemainingText));
+    }
+
     [Fact]
     public void EveryProvidedPeriodIsShown_NotOnlyTheRepresentedOne()
     {

@@ -91,7 +91,7 @@ public class WidgetInteractionTests
     }
 
     [Fact]
-    public void FloatingWidgetXaml_HasOneHeaderAndAWrappingModuleHost()
+    public void FloatingWidgetXaml_HasNoHeaderAndAWrappingModuleHost()
     {
         var document = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "FloatingWidget.xaml"));
         XNamespace ns = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
@@ -99,15 +99,14 @@ public class WidgetInteractionTests
         string?[] Named(string element) => document.Descendants(ns + element)
             .Select(e => (string?)e.Attribute(x + "Name")).ToArray();
 
-        Assert.Single(Named("Grid"), name => name == "WidgetHeader");
+        // Its tools open in their own popup and never take room from an account.
+        Assert.Empty(document.Descendants(ns + "Button"));
         Assert.Single(Named("Grid"), name => name == "ModuleHost");
         var scroller = document.Descendants(ns + "ScrollViewer")
             .Single(e => (string?)e.Attribute(x + "Name") == "ModuleScroller");
         Assert.Equal("Auto", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
         // Horizontal scrolling would hide accounts instead of wrapping them.
         Assert.Equal("Disabled", (string?)scroller.Attribute("HorizontalScrollBarVisibility"));
-        Assert.Contains("WidgetSettingsButton", document.ToString(), StringComparison.Ordinal);
-        Assert.Contains("WidgetCloseButton", document.ToString(), StringComparison.Ordinal);
         // No sample account is baked into the markup; modules come from the bound accounts.
         Assert.DoesNotContain("ImageBrush", document.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("WebView", document.ToString(), StringComparison.Ordinal);

@@ -166,10 +166,13 @@ internal static class FlyoutActivationChecks
         try
         {
             flyout.BindAccounts([first, second], first.Profile.Id, false);
-            var selector = (ComboBox)flyout.FindName("AccountSelector");
-            var originalSource = selector.ItemsSource;
-            var originalFirstChoice = selector.Items[0];
-            Require(originalSource is not null && selector.Items.Count == 2 && selections.Count == 0,
+            var overview = (ItemsControl)flyout.FindName("AccountOverview");
+            var switcher = (FrameworkElement)flyout.FindName("AccountSwitcher");
+            Button[] Rows() => overview.Items.Cast<Button>().ToArray();
+            string Name(Button row) => System.Windows.Automation.AutomationProperties.GetName(row);
+            bool Selected(Button row) => Name(row).EndsWith(UiText.T("Selected", "선택됨"), StringComparison.Ordinal);
+            var original = Rows();
+            Require(original.Length == 2 && Selected(original[0]) && !Selected(original[1]) && selections.Count == 0,
                 "Initial account choices are missing or emitted a selection.");
 
             var updated = first with
@@ -180,78 +183,63 @@ internal static class FlyoutActivationChecks
                     LastSuccessfulRefresh = first.Snapshot.LastSuccessfulRefresh?.AddMinutes(1)
                 }
             };
+            var untouched = original[1].Content;
             flyout.BindAccounts([updated, second], first.Profile.Id, false);
-            Require(ReferenceEquals(originalSource, selector.ItemsSource)
-                && ReferenceEquals(originalFirstChoice, selector.Items[0]),
+            Require(Rows().SequenceEqual(original) && ReferenceEquals(untouched, original[1].Content),
                 "A quota update rebuilt unchanged account choices.");
             flyout.BindAccounts([updated with { Snapshot = updated.Snapshot with { Status = CodexQuotaStatus.Refreshing } }, second],
                 first.Profile.Id, true);
             flyout.BindAccounts([updated, second], first.Profile.Id, false);
-            Require(ReferenceEquals(originalSource, selector.ItemsSource) && selections.Count == 0,
+            Require(Rows().SequenceEqual(original) && selections.Count == 0,
                 "Refresh status rebuilt account choices or emitted selection.");
 
-            // User selection emits once; the following model bind updates the selection
-            // independently from the unchanged source and must not emit another event.
-            selector.SelectedValue = second.Profile.Id;
+            // User selection emits once; the following model bind only moves the selected look.
+            original[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(selections.SequenceEqual([second.Profile.Id]), "Account selection did not emit exactly once.");
             flyout.BindAccounts([updated, second], second.Profile.Id, false);
-            Require(ReferenceEquals(originalSource, selector.ItemsSource)
-                && (string?)selector.SelectedValue == second.Profile.Id && flyout.SelectedProfileId == second.Profile.Id
-                && selections.Count == 1,
+            Require(Rows().SequenceEqual(original) && Selected(original[1]) && !Selected(original[0])
+                && flyout.SelectedProfileId == second.Profile.Id && selections.Count == 1,
                 "Selection binding replaced options or emitted a duplicate selection.");
             flyout.BindAccounts([updated, second], first.Profile.Id, false);
-            Require(ReferenceEquals(originalSource, selector.ItemsSource)
-                && (string?)selector.SelectedValue == first.Profile.Id && selections.Count == 1,
+            Require(Rows().SequenceEqual(original) && Selected(original[0]) && selections.Count == 1,
                 "External display selection did not update independently of account choices.");
 
             var renamed = updated with { Profile = updated.Profile with { Label = "Renamed account" } };
             flyout.BindAccounts([renamed, second], first.Profile.Id, false);
-            Require(!ReferenceEquals(originalSource, selector.ItemsSource)
-                && ChoiceText(selector.Items[0]) == "Renamed account · Codex",
+            Require(Name(Rows()[0]).StartsWith("Renamed account", StringComparison.Ordinal)
+                && Name(Rows()[0]).Contains("Codex", StringComparison.Ordinal),
                 "A renamed account retained an outdated option label.");
-            var renamedSource = selector.ItemsSource;
+            var renamedContent = Rows()[0].Content;
             flyout.BindAccounts([renamed, second], first.Profile.Id, false);
-            Require(ReferenceEquals(renamedSource, selector.ItemsSource), "Unchanged renamed options rebuilt again.");
+            Require(ReferenceEquals(renamedContent, Rows()[0].Content), "Unchanged renamed options rebuilt again.");
 
             flyout.BindAccounts([second, renamed], first.Profile.Id, false);
-            Require(!ReferenceEquals(renamedSource, selector.ItemsSource)
-                && ChoiceText(selector.Items[0]) == "Second account · Codex"
-                && (string?)selector.SelectedValue == first.Profile.Id,
-                "Account reordering retained an outdated source or lost selection.");
-            var reorderedSource = selector.ItemsSource;
+            Require(Rows().SequenceEqual(Enumerable.Reverse(original)) && Selected(Rows()[1]),
+                "Account reordering retained an outdated order or lost selection.");
             var anotherProvider = renamed with
             {
                 Profile = renamed.Profile with { Provider = UsageProviderId.Claude },
                 Snapshot = renamed.Snapshot with { Provider = UsageProviderId.Claude }, IsConnected = true
             };
             flyout.BindAccounts([second, anotherProvider], first.Profile.Id, false);
-            Require(!ReferenceEquals(reorderedSource, selector.ItemsSource)
-                && ChoiceText(selector.Items[1]) == "Renamed account · Claude",
+            Require(Name(Rows()[1]).Contains("Claude", StringComparison.Ordinal),
                 "A changed provider retained an outdated option label.");
 
-            var providerSource = selector.ItemsSource;
             var third = first with { Profile = first.Profile with { Id = "selector-third", Label = "Third account" } };
             flyout.BindAccounts([second, anotherProvider, third], first.Profile.Id, false);
-            Require(!ReferenceEquals(providerSource, selector.ItemsSource) && selector.Items.Count == 3,
-                "Adding an account did not replace the option source.");
-            var addedSource = selector.ItemsSource;
+            Require(Rows().Length == 3 && (string)Rows()[2].Tag == third.Profile.Id,
+                "Adding an account did not add its option.");
             var replacement = third with { Profile = third.Profile with { Id = "selector-replacement" } };
             flyout.BindAccounts([second, anotherProvider, replacement], first.Profile.Id, false);
-            Require(!ReferenceEquals(addedSource, selector.ItemsSource),
-                "Same-count membership replacement retained the option source.");
-            var replacementSource = selector.ItemsSource;
+            Require(Rows().Length == 3 && (string)Rows()[2].Tag == replacement.Profile.Id,
+                "Same-count membership replacement retained the old option.");
             flyout.BindAccounts([second], second.Profile.Id, false);
-            Require(!ReferenceEquals(replacementSource, selector.ItemsSource) && selector.Items.Count == 1
-                && selector.Visibility == Visibility.Collapsed && (string?)selector.SelectedValue == second.Profile.Id,
+            Require(Rows().Length == 0 && switcher.Visibility == Visibility.Collapsed
+                && flyout.SelectedProfileId == second.Profile.Id,
                 "Removing accounts retained options or lost the remaining selection.");
-            var singleSource = selector.ItemsSource;
-            flyout.BindAccounts([second], second.Profile.Id, false);
-            Require(ReferenceEquals(singleSource, selector.ItemsSource), "An unchanged single-account source rebuilt.");
             flyout.BindAccounts([], "", false);
-            var emptySource = selector.ItemsSource;
             flyout.BindAccounts([], "", false);
-            Require(selector.Items.Count == 0 && ReferenceEquals(emptySource, selector.ItemsSource)
-                && selections.Count == 1 && refreshRequests == 0 && provider.RefreshCalls == 0,
+            Require(Rows().Length == 0 && selections.Count == 1 && refreshRequests == 0 && provider.RefreshCalls == 0,
                 "Empty binding rebuilt options, emitted selection or requested quota.");
         }
         finally
@@ -261,9 +249,6 @@ internal static class FlyoutActivationChecks
             flyout.Close();
         }
     }
-
-    private static string? ChoiceText(object choice) =>
-        choice.GetType().GetProperty("DisplayName")?.GetValue(choice) as string;
 
     /// <summary>
     /// Completes the production click gesture on an account module without moving or capturing
