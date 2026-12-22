@@ -20,7 +20,7 @@ A native Windows tray app for checking each account's usage, credit balance, ext
     <td><strong>Mini widget</strong><br>One slim pill: the selected account, and a dot for each of the others.<br><br><img src="docs/images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two other accounts as dots" width="285"></td>
   </tr>
   <tr>
-    <td><strong>A look without switching</strong><br>Rest the pointer on a dot to see that account's limits.<br><br><img src="docs/images/mini-widget-preview-en-dark.png" alt="Mini widget with a preview above the orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></td>
+    <td><strong>A look without switching</strong><br>Rest the pointer on any account, even a dot, to see all its limits.<br><br><img src="docs/images/mini-widget-preview-en-dark.png" alt="Mini widget with a preview above the orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></td>
   </tr>
 </table>
 
