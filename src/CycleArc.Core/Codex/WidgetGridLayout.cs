@@ -9,17 +9,18 @@ namespace CycleArc.Codex;
 public sealed record WidgetGridLayout(int Columns, int Rows, double Width, double Height, bool Scrolls)
 {
     /// One account module. Wide enough for a display name, a ring and two period lines.
-    public const double ModuleWidth = 232;
+    public const double ModuleWidth = 240;
 
     /// A compact module: identity and ring only, for people who want the widget small.
     public const double CompactModuleWidth = 150;
 
-    /// The hairline between neighbouring modules, horizontally and between wrapped rows.
-    public const double SeparatorThickness = 1;
+    /// The gap between neighbouring modules, horizontally and between wrapped rows.
+    /// Four is a whole number of pixels at 100, 125, 150, 175 and 200%, so no account is cut.
+    public const double SeparatorThickness = 4;
 
     /// The rounded panel's own border and padding, added around the module grid.
-    public const double ChromeWidth = 22;
-    public const double ChromeHeight = 20;
+    public const double ChromeWidth = 12;
+    public const double ChromeHeight = 12;
 
     /// The widget keeps this much clear of the work-area edge before it wraps or scrolls.
     public const double EdgeMargin = 8;

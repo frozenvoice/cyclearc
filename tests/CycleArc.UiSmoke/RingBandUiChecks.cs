@@ -61,6 +61,7 @@ internal static class RingBandUiChecks
                 {
                     var widget = new FloatingWidget { ShowActivated = false };
                     var flyout = new FlyoutWindow { ShowActivated = false };
+                    flyout.ShowDetails(true);
                     try
                     {
                         widget.BindAccounts(accounts, selected, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
@@ -175,20 +176,17 @@ internal static class RingBandUiChecks
                 label + ": widget observation warning is hidden.");
         foreach (var (line, index) in module.Periods.Select((line, index) => (line, index)))
         {
-            Check(ReferenceEquals(line.RemainingText.Foreground, module.FindResource("TextBrush")),
-                label + ": widget remaining quota inherited the stale warning color.");
-            var isRepresentativeCursor = sample.Provider == UsageProviderId.Cursor
-                && module.Model!.Periods[index].IsRepresentative;
+            Check(ReferenceEquals(line.RemainingText.Foreground, module.FindResource(module.Model!.Periods[index].Band switch
+                {
+                    UsageRingBand.Exhausted => "DangerBrush", UsageRingBand.NearLimit => "NearLimitTextBrush", _ => "TextBrush"
+                })), label + ": widget remaining quota does not follow its own limit.");
             Check(ReferenceEquals(line.PeriodText.Foreground,
-                    module.FindResource(isRepresentativeCursor ? "TextBrush" : "MutedBrush")),
+                    module.FindResource(module.Model!.Periods[index].IsRepresentative ? "TextBrush" : "MutedBrush")),
                 label + ": widget period label color changed.");
         }
-        // The accent marks selection through the short pill only; the surface border stays neutral.
         Check(module.IsSelected == selected
-                && (selected
-                    ? ReferenceEquals(module.BorderBrush, module.FindResource("LineBrush"))
-                    : module.BorderBrush == Brushes.Transparent)
-                && module.SelectionPill.Visibility == (selected ? Visibility.Visible : Visibility.Collapsed),
+                && module.BorderBrush == Brushes.Transparent
+                && ReferenceEquals(module.Background, selected ? module.FindResource("WidgetModuleSelectedBrush") : Brushes.Transparent),
             label + ": selection surface changed.");
         var model = module.Model!;
         if (sample.Provider == UsageProviderId.Codex && sample.Used == 100)
@@ -233,7 +231,7 @@ internal static class RingBandUiChecks
         if (!sample.Unknown && overview.Items.Count > 0)
         {
             var card = overview.Items.Cast<Button>().Single(button => (string)button.Tag == sample.Id);
-            var cardTexts = AccountUiChecks.Descendants<TextBlock>(card).ToArray();
+            var cardTexts = AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(card)).ToArray();
             var snapshot = Account(sample).Snapshot;
             foreach (var window in snapshot.Windows)
             {
@@ -241,7 +239,7 @@ internal static class RingBandUiChecks
                 var text = cardTexts.Single(candidate => candidate.Text == summary);
                 Check(ReferenceEquals(text.Foreground, flyout.FindResource("TextBrush")),
                     label + ": account summary quota inherited the stale warning color.");
-                var fill = AccountUiChecks.Descendants<Border>(card)
+                var fill = AccountUiChecks.Descendants<Border>(AccountUiChecks.AccountCard(card))
                     .Single(border => border.Tag as string == "AccountQuotaBarFill");
                 Check(ReferenceEquals(fill.Background, flyout.FindResource(ExpectedKey(sample))),
                     label + ": account summary bar left the usage band.");
@@ -296,6 +294,12 @@ internal static class RingBandUiChecks
             if (string.CompareOrdinal(a, b) >= 0) continue;
             Check(Distance(Color(a), Color(b)) >= 40, $"{theme}: {a} and {b} are too close.");
         }
+        // A segment's ring keeps its empty part visible on both switcher grounds.
+        foreach (var ground in new[] { "SwitcherBrush", "SwitcherSelectedBrush" })
+            Check(Contrast(Color("SwitcherTrackBrush"), Color(ground)) >= 1.3, $"{theme}: the ring track disappears on {ground}.");
+        // The full widget draws the same track on its ground, lifted a step for hover and selection.
+        foreach (var ground in new[] { "BgBrush", "WidgetModuleHoverBrush", "WidgetModuleSelectedBrush", "WidgetModuleSelectedHoverBrush" })
+            Check(Contrast(Color("SwitcherTrackBrush"), Color(ground)) >= 1.3, $"{theme}: the ring track disappears on {ground}.");
         // Accent links and danger text are read as text; the OK dot is a status mark.
         foreach (var key in new[] { "AccentBrush", "DangerBrush", "TextBrush", "MutedBrush" })
             Check(Contrast(Color(key), card) >= 4.5 && Contrast(Color(key), background) >= 4.5,
@@ -336,6 +340,7 @@ internal static class RingBandUiChecks
         var other = Account(Cases[0]);
         var widget = new FloatingWidget { ShowActivated = false };
         var flyout = new FlyoutWindow { ShowActivated = false };
+        flyout.ShowDetails(true);
         try
         {
             foreach (var (sample, stale) in new[] { (failed, true), (recovered, false) })
@@ -370,7 +375,7 @@ internal static class RingBandUiChecks
                     "Claude freshness warning did not follow the 429 failure and successful recovery.");
                 var card = ((ItemsControl)flyout.FindName("AccountOverview")).Items.Cast<Button>()
                     .Single(button => (string)button.Tag == sample.Profile.Id);
-                var cardTexts = AccountUiChecks.Descendants<TextBlock>(card).ToArray();
+                var cardTexts = AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(card)).ToArray();
                 foreach (var window in sample.Snapshot.Windows)
                 {
                     var summary = AccountSummary.QuotaValue(window, sample.Snapshot);

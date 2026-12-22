@@ -13,8 +13,8 @@ namespace CycleArc.UI;
 
 public partial class FlyoutWindow
 {
-    private const double CodexRingDiameter = 112;
-    private const double CodexRingStrokeThickness = 10;
+    private const double CodexRingDiameter = 148;
+    private const double CodexRingStrokeThickness = 11;
     private const double CodexRingRadius = (CodexRingDiameter - CodexRingStrokeThickness) / 2;
     private const double CodexRingCenter = CodexRingDiameter / 2;
 
@@ -28,7 +28,8 @@ public partial class FlyoutWindow
         ClaudeUsageScope.Text = ClaudeUsagePresentation.SharedScope;
         System.Windows.Automation.AutomationProperties.SetName(ClaudeUsageHeader,
             ClaudeUsagePresentation.Title + " · " + ClaudeUsagePresentation.SharedScope);
-        ClaudeUsagePageButton.Content = ClaudeUsagePresentation.UsagePageLabel;
+        ClaudeUsagePageButton.Content = UiText.T("Usage page", "사용량 페이지");
+        System.Windows.Automation.AutomationProperties.SetName(ClaudeUsagePageButton, ClaudeUsagePresentation.UsagePageLabel);
         ClaudeUsagePageButton.ToolTip = MakeTooltip(ClaudeUsagePresentation.UsagePageHint);
         CodexStatusText.Text = snapshot.Status == CodexQuotaStatus.Refreshing ? "" : CodexDisplayFormatting.StatusText(snapshot);
         CodexStatusText.SetResourceReference(TextBlock.ForegroundProperty, stale ? "StaleBrush" : "MutedBrush");
@@ -44,7 +45,7 @@ public partial class FlyoutWindow
         ClaudeUsageScope.ToolTip = healthy && !string.IsNullOrWhiteSpace(CodexStatusText.Text)
             ? MakeTooltip(CodexStatusText.Text) : null;
         var cursor = CursorUsagePresentation.IsCursor(snapshot.Provider);
-        // The ring's limit sits beside the ring; other limits and the check time go full width below.
+        // The ring's limit leads the detail rows; other limits and the check time follow.
         var detailSnapshot = cursor ? snapshot with
         {
             Windows = snapshot.Windows.Where(window => window.LimitId != "cursor-on-demand").ToArray()
@@ -75,11 +76,12 @@ public partial class FlyoutWindow
         CodexRowsEmptyText.Visibility = primary.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CodexSecondaryRowsHost.Visibility = secondary.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        BindOverview(snapshot, ringWindow, detailSnapshot, now);
         ApplyCodexRing(snapshot, cursorLink.Window);
         ApplyPace(UsagePacePresentation.From(snapshot, ringWindow, now));
     }
 
-    // The ring's even-pace mark and the sentence under it share one projection, so neither
+    // The ring's even-pace mark and the sentence beside it share one projection, so neither
     // shows for a sample whose rate cannot be trusted.
     private void ApplyPace(UsagePace? pace)
     {
@@ -105,14 +107,13 @@ public partial class FlyoutWindow
             PaceNotice.ToolTip = null;
             return;
         }
-        var toneKey = pace.Tone switch
+        // Words need more contrast than the ring's arc, so these are the text colors of the same bands.
+        PaceText.SetResourceReference(TextBlock.ForegroundProperty, pace.Tone switch
         {
-            UsagePaceTone.RunsOut => "RingNearLimitBrush",
-            UsagePaceTone.Tight => "RingCautionBrush",
+            UsagePaceTone.RunsOut => "NearLimitTextBrush",
+            UsagePaceTone.Tight => "StaleBrush",
             _ => "OkBrush"
-        };
-        PaceNotice.SetResourceReference(Border.BorderBrushProperty, toneKey);
-        PaceIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, toneKey);
+        });
         PaceText.Text = pace.Text;
         PaceNotice.ToolTip = MakeTooltip(pace.MarkerText);
         System.Windows.Automation.AutomationProperties.SetName(PaceNotice, pace.Text);
@@ -376,6 +377,11 @@ One credit will be consumed.",
     private void ApplyCreditExpansion()
     {
         ApplyAuxiliaryCardAppearance(ResetCreditsCard, ResetCreditsTitle, _resetCreditsCompact && !_creditsExpanded);
+        ResetCreditsCard.Visibility = _hasResetCredits && _creditsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ResetCreditsLink.Visibility = _hasResetCredits ? Visibility.Visible : Visibility.Collapsed;
+        ApplyLink(ResetCreditsLink, UiText.ResetCredits + " " + ResetCreditsCount.Text, _creditsExpanded);
+        ResetCreditsLink.ToolTip = CreditSummaryText.Text.Length > 0 ? CreditSummaryText.Text
+            : CreditExpiryNotice.Text.Length > 0 ? CreditExpiryNotice.Text : null;
         CreditDetails.Visibility = _creditsExpanded ? Visibility.Visible : Visibility.Collapsed;
         CreditExpandChevron.Data = Geometry.Parse(_creditsExpanded ? "M1,7 L7,1 L13,7" : "M1,1 L7,7 L13,1");
         var label = _creditsExpanded ? UiText.T("Collapse reset credits", "리셋권 접기") : UiText.T("Expand reset credits", "리셋권 펼치기");
@@ -391,7 +397,8 @@ One credit will be consumed.",
         // The ring fills with what is left. Its color is still the usage band of the unrounded
         // value, and an exhausted limit names itself rather than relying on an empty ring.
         CodexRingValueText.Text = ring.RemainingValueText;
-        CodexRingSubLabel.Text = ring.IsExhausted ? UsageRingBands.Label(UsageRingBand.Exhausted) : ring.RemainingSubLabel;
+        CodexRingSubLabel.Text = ring.IsExhausted ? UsageRingBands.Label(UsageRingBand.Exhausted)
+            : ring.IsAvailable ? UiText.CodexLegendRemaining : UiText.T("Unknown", "알 수 없음");
         CodexRingSubLabel.SetResourceReference(TextBlock.ForegroundProperty,
             ring.IsExhausted ? "RingExhaustedBrush" : "MutedBrush");
         CodexRingSubLabel.FontWeight = ring.IsExhausted ? FontWeights.SemiBold : FontWeights.Normal;
@@ -418,7 +425,12 @@ One credit will be consumed.",
     private void UpdatePeriodControls(CodexQuotaSnapshot snapshot, CodexRingPresentation ring)
     {
         var cursor = CursorUsagePresentation.IsCursor(snapshot);
-        UsagePeriodLabel.Text = UiText.T("Display period", "표시 기간");
+        // Cursor's limit follows its own rule, so there is no period to choose.
+        var chooses = !cursor && ring.Window is not null;
+        PeriodMenuButton.IsEnabled = chooses;
+        PeriodChevron.Visibility = chooses ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(PeriodMenuButton, chooses
+            ? UiText.T("Display period", "표시 기간") + ": " + RingPeriodText.Text : RingPeriodText.Text);
         AutoPeriodButton.Content = UiText.T("Auto", "자동");
         FiveHourPeriodButton.Content = UiText.T("5 hours", "5시간");
         WeeklyPeriodButton.Content = UiText.T("Weekly", "주간");
@@ -447,7 +459,6 @@ One credit will be consumed.",
                 $"{(requested == CodexWindowKind.FiveHour ? "5시간" : "주간")} 값이 없어 {ring.RemainingSubLabel}을 표시합니다.")
             : "";
         UsagePeriodFallback.Visibility = UsagePeriodFallback.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        UsagePeriodLabel.Visibility = cursor ? Visibility.Collapsed : Visibility.Visible;
         AutoPeriodButton.Visibility = cursor ? Visibility.Collapsed : Visibility.Visible;
         FiveHourPeriodButton.Visibility = cursor ? Visibility.Collapsed : Visibility.Visible;
         WeeklyPeriodButton.Visibility = cursor ? Visibility.Collapsed : Visibility.Visible;

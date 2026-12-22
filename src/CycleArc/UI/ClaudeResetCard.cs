@@ -21,7 +21,7 @@ public partial class FlyoutWindow
             || inventory is not null && (inventory.ObservedAt > now || now - inventory.ObservedAt > TimeSpan.FromMinutes(15));
         CreditSummaryText.Text = inventory?.NextExpiration(now) is { } expiry ? UiText.T("Expires ", "만료 ") + StampReset(expiry) : "";
         CreditExpiryNotice.Text = (previous ? inventory is null ? UiText.T("Check failed · ", "조회 실패 · ") : UiText.T("Previous data · ", "이전 데이터 · ") : "")
-            + UiText.T("Read-only. To use a Limit Reset, choose Open usage page above.", "조회 전용입니다. Limit Reset은 위의 사용량 페이지 열기에서 사용하세요.");
+            + UiText.T("Read-only. To use a Limit Reset, choose Usage page above.", "조회 전용입니다. Limit Reset은 위의 사용량 페이지에서 사용하세요.");
         if (inventory is null) CreditExpiryNotice.Text += " " + UiText.T("The server did not provide a verified inventory; this is not zero.", "서버가 검증된 보유 정보를 제공하지 않았습니다. 0개라는 뜻이 아닙니다.");
         CreditExpiryNotice.Visibility = Visibility.Visible;
         if (CreditHelpButton.ToolTip is ToolTip oldTip) oldTip.IsOpen = false;

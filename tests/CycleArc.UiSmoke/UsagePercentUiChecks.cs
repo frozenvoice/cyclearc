@@ -56,6 +56,7 @@ internal static class UsagePercentUiChecks
                         ? Cases : new[] { Cases[0], Cases[4], Cases[5], Cases[8], Cases[9], Cases[10] };
                     var widget = new FloatingWidget { ShowActivated = false };
                     var flyout = new FlyoutWindow { ShowActivated = false };
+                    flyout.ShowDetails(true);
                     try
                     {
                         widget.SetZoom(zoom, notify: false);
@@ -120,7 +121,7 @@ internal static class UsagePercentUiChecks
         // Rings show what is left; the used value keeps its own widget-precision model text.
         Check(module.RingValueText.Text == widgetLeft && module.Model!.RingValueText == sample.WidgetUsed,
             label + ": widget ring.");
-        Check(module.Periods.Single().RemainingText.Text == (cursor ? widgetLeft : UiText.WidgetLeft(widgetLeft)),
+        Check(module.Periods.Single().RemainingText.Text == widgetLeft,
             label + ": widget remaining.");
         Check(module.StatusText.Visibility == Visibility.Collapsed, label + ": healthy footer reappeared.");
         Check(module.Model!.Ring.UsedPercent == sample.Used && module.Model.Ring.IsDangerLevel == (sample.Used >= 100),
@@ -155,7 +156,7 @@ internal static class UsagePercentUiChecks
             .Single(button => (string)button.Tag == account.Profile.Id);
         // The account row keeps popup precision for what is left, never the widget's integer glyph.
         var summary = UiText.WidgetLeft(detailLeft);
-        Check(AccountUiChecks.Descendants<TextBlock>(card).Any(text => text.Text == summary), label + ": account summary.");
+        Check(AccountUiChecks.Descendants<TextBlock>(AccountUiChecks.AccountCard(card)).Any(text => text.Text == summary), label + ": account summary.");
         if (approximateZero)
         {
             Check(!module.Model.Ring.IsExhausted && module.RingUsedLabel.Text == UiText.CodexLegendRemaining,
@@ -186,6 +187,7 @@ internal static class UsagePercentUiChecks
     {
         var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
         var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 340, Top = TestDesktop.Y + 40 };
+        flyout.ShowDetails(true);
         try
         {
             var target = Account(provider, "target", Cases[0]);

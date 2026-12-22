@@ -33,6 +33,7 @@ internal static class CursorUiChecks
             CheckReconnect(snapshot, language, theme, directory);
 
             var flyout = new FlyoutWindow { ShowActivated = false };
+            flyout.ShowDetails(true);
             var widget = new FloatingWidget { ShowActivated = false };
             try
             {
@@ -46,7 +47,9 @@ internal static class CursorUiChecks
                 flyoutContent.Measure(new Size(440, 1000));
                 flyoutContent.Arrange(new Rect(0, 0, 440, 1000));
                 flyoutContent.UpdateLayout();
-                Check(((Border)flyout.FindName("ResetCreditsCard")).Visibility == Visibility.Collapsed,
+                Check(((FrameworkElement)flyout.FindName("ResetCreditsCard")).Visibility == Visibility.Collapsed
+                    && ((FrameworkElement)flyout.FindName("ResetCreditsLink")).Visibility == Visibility.Collapsed
+                    && !((Button)flyout.FindName("PeriodMenuButton")).IsEnabled,
                     "Cursor exposes Codex reset credits.");
                 Check(((RadioButton)flyout.FindName("AutoPeriodButton")).Visibility == Visibility.Collapsed
                     && ((RadioButton)flyout.FindName("FiveHourPeriodButton")).Visibility == Visibility.Collapsed
@@ -82,7 +85,7 @@ internal static class CursorUiChecks
                     Check(line.CadenceText.Visibility == (startsGroup ? Visibility.Visible : Visibility.Collapsed)
                         && (!startsGroup || line.CadenceText.Text == expectedCadence),
                         "Cursor widget does not render the cadence group label: " + label);
-                    Check(line.RemainingText.Text == modelLine.DisplayRemainingText,
+                    Check(line.RemainingText.Text == modelLine.ValueText,
                         "Cursor widget changed the compact remaining value: " + label);
                     Check(line.ResetText.Text == modelLine.ResetText
                         && line.ResetText.Visibility == (startsGroup ? Visibility.Visible : Visibility.Collapsed)
@@ -119,7 +122,7 @@ internal static class CursorUiChecks
                         accounts.Bind([account], profile.Id);
                         if (accounts.FindName("ConnectionOptions") is Expander options)
                             options.IsExpanded = true;
-                        Save(accounts, Path.Combine(directory, $"cursor-accounts-{LanguageSuffix(language)}-{ThemeSuffix(theme)}.png"), 700, 800,
+                        Save(accounts, Path.Combine(directory, $"cursor-accounts-{LanguageSuffix(language)}-{ThemeSuffix(theme)}.png"), accounts.Width, null,
                             () => ((ScrollViewer)accounts.FindName("AccountsScroll")).ScrollToBottom());
                     }
                     finally { accounts.Close(); }
@@ -226,6 +229,7 @@ internal static class CursorUiChecks
             TechnicalDetail = "cursor-sand-unavailable"
         };
         var flyout = new FlyoutWindow { ShowActivated = false };
+        flyout.ShowDetails(true);
         var widget = new FloatingWidget { ShowActivated = false };
         try
         {
@@ -332,22 +336,22 @@ internal static class CursorUiChecks
             foreach (var zoom in new[] { 80, 100, 150 })
             {
                 var flyout = new FlyoutWindow { ShowActivated = false };
+                flyout.ShowDetails(true);
                 var widget = new FloatingWidget { ShowActivated = false };
                 try
                 {
                     flyout.Bind(snapshot);
                     flyout.ApplyWindowSettings(new AppSettings { FlyoutZoomPercent = zoom });
                     var flyoutContent = (FrameworkElement)flyout.Content;
+                    Check(AccountUiChecks.CheckFoldedLines(flyout, 440 * zoom / 100d, $"{name} {zoom}%")
+                        == snapshot.Windows.Count(window => window.LimitId != "cursor-on-demand") - 1,
+                        $"Cursor {name} folded popup lost an allowance at {zoom}%.");
                     Arrange(flyoutContent, 440, 1000);
-                    var ringText = (TextBlock)flyout.FindName("CodexRingSubLabel");
-                    Check(ringText.Text == ring.RemainingSubLabel && ringText.Text.Contains(Environment.NewLine),
-                        $"Cursor {name} popup ring did not show its selected name and cadence at {zoom}%.");
-                    Check(ringText.TextWrapping == TextWrapping.Wrap,
-                        $"Cursor {name} popup ring does not wrap its selected name at {zoom}%.");
-                    var ringHost = (FrameworkElement)flyout.FindName("CodexRingHost");
-                    Check(ringText.ActualHeight > ringText.FontSize + 1
-                        && ringText.ActualHeight < ringHost.ActualHeight - 4,
-                        $"Cursor {name} popup ring caption is clipped or still one line at {zoom}%.");
+                    var periodText = (TextBlock)flyout.FindName("RingPeriodText");
+                    Check(periodText.Text == selectedLabel && periodText.TextWrapping == TextWrapping.Wrap && periodText.ActualWidth > 0,
+                        $"Cursor {name} popup does not name the ring's allowance beside it at {zoom}%.");
+                    Check(((TextBlock)flyout.FindName("CodexRingSubLabel")).Text == UiText.CodexLegendRemaining,
+                        $"Cursor {name} popup ring does not say its value is what is left at {zoom}%.");
                     Check(Descendants<TextBlock>(flyoutContent).Any(text => text.Text == selectedDisplay),
                         $"Cursor {name} popup lost the combined allowance label at {zoom}%.");
                     var popupLabel = Descendants<TextBlock>(flyoutContent)
@@ -438,7 +442,7 @@ internal static class CursorUiChecks
                                 $"Cursor {name} widget allowance overlaps its value at {zoom}%.");
                         Check(widgetLabel.PeriodText.Text == selectedLabel
                             && widgetLabel.PeriodText.ActualWidth + 1 >= widgetLabel.PeriodText.DesiredSize.Width
-                            && widgetLabel.RemainingText.ActualWidth + 1 >= widgetLabel.RemainingText.DesiredSize.Width,
+                            && widgetLabel.RemainingText.ActualWidth + widgetLabel.RemainingText.Margin.Left + 1 >= widgetLabel.RemainingText.DesiredSize.Width,
                             $"Cursor {name} widget full allowance name or value is clipped at {zoom}%.");
                     }
 
@@ -472,25 +476,21 @@ internal static class CursorUiChecks
                 };
                 accountWindow.Bind([account], profile.Id);
                 var accountContent = (FrameworkElement)accountWindow.Content;
-                Arrange(accountContent, 700, 800);
-                var cardLabel = Descendants<TextBlock>(accountContent)
-                    .FirstOrDefault(text => text.Text == selectedDisplay);
-                Check(cardLabel is not null && cardLabel.TextWrapping == TextWrapping.Wrap,
-                    $"Cursor {name} account card allowance label cannot reflow.");
-                if (cardLabel is not null)
+                                // The one-line summary names every reported limit and wraps between them, so a
+                // long allowance name is never cut, even in the narrowest window.
+                foreach (var width in new[] { accountWindow.Width, accountWindow.MinWidth })
                 {
-                    var cardRow = Ancestor<Grid>(cardLabel);
-                    var cardValue = cardRow?.Children.OfType<TextBlock>()
-                        .FirstOrDefault(text => !ReferenceEquals(text, cardLabel));
-                    Check(cardRow is not null && cardValue is not null,
-                        $"Cursor {name} account card allowance lost its value column.");
-                    if (cardRow is not null && cardValue is not null)
-                        CheckNoOverlap(cardLabel, cardValue, cardRow,
-                            $"Cursor {name} account card allowance overlaps its value.");
+                    Arrange(accountContent, width, 800);
+                    var line = Descendants<TextBlock>(accountContent).Single(text => Equals(text.Tag, "AccountQuotaLine"));
+                    var said = string.Concat(line.Inlines.OfType<System.Windows.Documents.Run>().Select(run => run.Text)).Replace('\u00a0', ' ').Replace('\u2011', '-');
+                    Check(said.Contains(selectedDisplay, StringComparison.Ordinal) && line.TextWrapping == TextWrapping.Wrap
+                        && said.Split(", ").Length >= snapshot.Windows.Count && line.ActualWidth <= width,
+                        $"Cursor {name} account row drops or cuts a limit at {width}: {said}");
                 }
+                Arrange(accountContent, accountWindow.Width, 800);
                 if (directory is not null)
                     Save(accountWindow, Path.Combine(directory,
-                        $"cursor-named-{name}-account-{LanguageSuffix(language)}-{ThemeSuffix(theme)}.png"), 700, 800);
+                        $"cursor-named-{name}-account-{LanguageSuffix(language)}-{ThemeSuffix(theme)}.png"), accountWindow.Width, null);
             }
             finally { accountWindow.Close(); }
         }
@@ -539,6 +539,7 @@ internal static class CursorUiChecks
             ("disconnected", new(CursorActivityIntegration.Disconnected, true, request), UiText.T("Disconnected", "연동 끊김"))
         };
         var flyout = new FlyoutWindow { ShowActivated = false };
+        flyout.ShowDetails(true);
         var widget = new FloatingWidget { ShowActivated = false };
         try
         {
@@ -574,7 +575,7 @@ internal static class CursorUiChecks
                 var linked = name == "request";
                 Check(((TextBlock)flyout.FindName("CodexRingValueText"))?.Text == (linked ? linkedPopupRing : baseRing),
                     $"Cursor recent activity ({name}) showed the wrong popup ring.");
-                Check(!linked || (((TextBlock)flyout.FindName("CodexRingSubLabel"))?.Text ?? "").StartsWith("Other Models", StringComparison.Ordinal),
+                Check(!linked || (((TextBlock)flyout.FindName("RingPeriodText"))?.Text ?? "").StartsWith("Other Models", StringComparison.Ordinal),
                     $"Cursor recent activity ({name}) popup ring does not name Other Models.");
                 Check(flyout.SelectedProfileId == profile.Id, $"Cursor recent activity ({name}) changed the selection.");
 
@@ -637,6 +638,7 @@ internal static class CursorUiChecks
         };
         var steps = new[] { ("claude-opus-5-5", "cursor-api"), ("grok-4.7", "cursor-auto"), ("claude-sonnet-5-5", "cursor-api") };
         var flyout = new FlyoutWindow { ShowActivated = false };
+        flyout.ShowDetails(true);
         try
         {
             foreach (var (model, limit) in steps)
@@ -645,7 +647,7 @@ internal static class CursorUiChecks
                 var window = snapshot.Windows.Single(candidate => candidate.LimitId == limit);
                 Check(((TextBlock)flyout.FindName("CodexRingValueText")).Text
                         == CodexRingPresentation.FromDetail(snapshot, UsagePeriodPreference.Auto, window).RemainingValueText
-                    && ((TextBlock)flyout.FindName("CodexRingSubLabel")).Text.StartsWith(
+                    && ((TextBlock)flyout.FindName("RingPeriodText")).Text.StartsWith(
                         CursorUsagePresentation.QuotaLabel(limit), StringComparison.Ordinal),
                     $"Cursor popup ring did not follow {model} to {limit}.");
             }
@@ -702,6 +704,7 @@ internal static class CursorUiChecks
     {
         var widget = new FloatingWidget { ShowActivated = false };
         var flyout = new FlyoutWindow { ShowActivated = false };
+        flyout.ShowDetails(true);
         try
         {
             foreach (var used in new[] { 76.91, 99.6 })
@@ -800,7 +803,7 @@ internal static class CursorUiChecks
             Check(auto.RemainingText.Text == "$123456.78",
                 "Cursor widget lost a large monetary remaining value.");
             Check(auto.PeriodText.ActualWidth + 1 >= auto.PeriodText.DesiredSize.Width
-                && auto.RemainingText.ActualWidth + 1 >= auto.RemainingText.DesiredSize.Width,
+                && auto.RemainingText.ActualWidth + auto.RemainingText.Margin.Left + 1 >= auto.RemainingText.DesiredSize.Width,
                 "Cursor widget clipped a full monetary allowance name or value.");
             var row = Ancestor<Grid>(auto.PeriodText);
             Check(row is not null, "Cursor monetary allowance lost its measured row.");

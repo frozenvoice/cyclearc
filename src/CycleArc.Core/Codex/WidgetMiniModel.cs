@@ -97,7 +97,7 @@ public sealed record WidgetMiniModel(
     }
 }
 
-public enum WidgetMiniTraySide { Left, Right }
+public enum WidgetTraySide { Left, Right, Above, Below }
 
 /// <summary>Sizes of the mini widget and where its tool tray opens, in unscaled DIP.</summary>
 public static class WidgetMiniLayout
@@ -108,6 +108,8 @@ public static class WidgetMiniLayout
     public const double ChromeWidth = 10; // 4 padding and 1 border on each side
     public const double TrayWidth = 145;
     public const double TrayGap = 4;
+    /// The full widget's tools add Settings and Close.
+    public const double FullTrayWidth = TrayWidth + 52;
 
     /// <summary>One account is always expanded, so switching accounts never changes the width.</summary>
     public static double Width(int accounts) => ChromeWidth + ExpandedWidth + Math.Max(0, accounts - 1) * DotWidth;
@@ -116,17 +118,24 @@ public static class WidgetMiniLayout
     /// Keeps the preferred side while the tray fits there, then the other, then the roomier one.
     /// The pill itself never moves to make room.
     /// </summary>
-    public static WidgetMiniTraySide TraySide(double left, double width, double scale, ScreenRect workArea,
-        WidgetMiniTraySide preferred = WidgetMiniTraySide.Left)
+    public static WidgetTraySide TraySide(double left, double width, double scale, ScreenRect workArea,
+        WidgetTraySide preferred = WidgetTraySide.Left)
     {
         var need = (TrayWidth + TrayGap) * scale;
         var roomLeft = left - workArea.X;
         var roomRight = workArea.Right - (left + width);
         var fitsLeft = roomLeft >= need;
         var fitsRight = roomRight >= need;
-        if (preferred == WidgetMiniTraySide.Left ? fitsLeft : fitsRight) return preferred;
-        if (fitsLeft) return WidgetMiniTraySide.Left;
-        if (fitsRight) return WidgetMiniTraySide.Right;
-        return roomLeft >= roomRight ? WidgetMiniTraySide.Left : WidgetMiniTraySide.Right;
+        if (preferred == WidgetTraySide.Left ? fitsLeft : fitsRight) return preferred;
+        if (fitsLeft) return WidgetTraySide.Left;
+        if (fitsRight) return WidgetTraySide.Right;
+        return roomLeft >= roomRight ? WidgetTraySide.Left : WidgetTraySide.Right;
+    }
+
+    /// <summary>The full widget's tools sit above it, or below when the screen edge is too close.</summary>
+    public static WidgetTraySide FullTraySide(double top, double height, double scale, ScreenRect workArea)
+    {
+        var need = (Height + TrayGap) * scale;
+        return top - workArea.Y >= need || workArea.Bottom - (top + height) < need ? WidgetTraySide.Above : WidgetTraySide.Below;
     }
 }

@@ -70,9 +70,9 @@ internal static class WidgetRecoveryChecks
 
             void CheckRefreshButton()
             {
-                var button = (Button)controller.CurrentWindow!.FindName("WidgetRefreshButton");
+                var button = controller.CurrentWindow!.Tray.RefreshButton;
                 var expected = refreshing ? UiText.CodexRefreshing : UiText.RefreshAll;
-                Check(button.IsEnabled == !refreshing && Equals(button.ToolTip, expected)
+                Check(Equals(button.ToolTip, expected)
                     && System.Windows.Automation.AutomationProperties.GetName(button) == expected,
                     "Recreated widget lost the shared refresh button state or accessible label.");
             }

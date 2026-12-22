@@ -39,7 +39,7 @@ internal static class WidgetEdgeSnapChecks
             Check(widget.EdgeAnchors == default, "Initial widget unexpectedly attached.");
             Check(FloatingWidget.ShouldBeginWindowDrag(widget.Modules[0]), "Module lost drag routing.");
             Check(!FloatingWidget.ShouldBeginWindowDrag(
-                (DependencyObject)widget.FindName("WidgetZoomInButton")), "Zoom button drags window.");
+                widget.Tray.ZoomInButton), "Zoom button drags window.");
             moved = 0;
             var size = Size(widget);
             var corner = WindowEdgeSnap.Place(

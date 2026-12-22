@@ -21,6 +21,9 @@ public sealed record WidgetPeriodLine(
     public DateTimeOffset? ResetsAt { get; init; }
     public string? Tooltip { get; init; }
     public string DisplayRemainingText { get; init; } = RemainingText;
+    /// The remainder alone, for the widget line; the ring beside it already says it is what is left.
+    public string ValueText { get => _valueText ?? DisplayRemainingText; init => _valueText = value; }
+    private readonly string? _valueText;
     // Validated remainder of this limit for its small bar; unknown usage draws no bar.
     public double? RemainingPercent { get; init; }
     // Usage band of the unrounded value, the same rule the rings use.
@@ -181,6 +184,7 @@ public sealed record WidgetAccountModel(
         {
             DisplayRemainingText = UiText.WidgetLeft(
                 UsagePercentFormatting.WidgetRemaining(window, snapshot)),
+            ValueText = UsagePercentFormatting.WidgetRemaining(window, snapshot),
             RemainingPercent = window.UsedPercent is >= 0 and <= 100 && double.IsFinite(window.UsedPercent.Value)
                 ? window.RemainingPercent : null,
             BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),

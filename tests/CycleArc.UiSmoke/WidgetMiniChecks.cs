@@ -123,14 +123,14 @@ internal static class WidgetMiniChecks
             Check(live.MiniView.Segments[1].Spinner.IsVisible && !live.MiniView.Segments[0].Spinner.IsVisible,
                 "A refresh is not shown around the expanded ring only.");
             Check(live.MiniView.Segments[1].ValueText.Text == "12%", "A refresh hid the current number.");
-            live.MiniTray!.ShowBriefly();
+            live.Tray.ShowBriefly();
             Wait(0.25);
             if (directory is not null)
             {
                 AccountUiChecks.RenderCurrent((FrameworkElement)live.Content, Path.Combine(directory, $"mini-widget-refreshing-{suffix}.png"));
-                AccountUiChecks.RenderCurrent(live.MiniTray.Surface, Path.Combine(directory, $"mini-widget-tools-{suffix}.png"));
+                AccountUiChecks.RenderCurrent(live.Tray.Surface, Path.Combine(directory, $"mini-widget-tools-{suffix}.png"));
             }
-            Check(!live.MiniTray.RefreshButton.IsFocused && live.MiniTray.RefreshButton.ToolTip as string == UiText.CodexRefreshing,
+            Check(!live.Tray.RefreshButton.IsFocused && live.Tray.RefreshButton.ToolTip as string == UiText.CodexRefreshing,
                 "The tools do not show the running refresh.");
             live.SetRefreshing(false);
             Check(live.MiniView.Segments[1].SlotText.Text == UiText.T("Done", "완료"), "A finished refresh is not confirmed.");
@@ -219,8 +219,8 @@ internal static class WidgetMiniChecks
             Check(selected is ["a"] && toggles == 0 && opens == 0, "A dot did not just switch the shown account.");
             Gesture(widget, "b", 0);
             Check(selected.Count == 1 && toggles == 1 && opens == 0, "The expanded account did not ask to toggle its details.");
-            widget.MiniTray!.ShowBriefly();
-            Check(widget.MiniTray.IsOpen, "The tools did not open.");
+            widget.Tray.ShowBriefly();
+            Check(widget.Tray.IsOpen, "The tools did not open.");
             Gesture(widget, "a", 40);
             Check(selected.Count == 1 && toggles == 1, "A drag that started on an account counted as a click.");
             Check(!widget.IsMouseCaptured, "The drag kept the mouse.");
@@ -368,7 +368,7 @@ internal static class WidgetMiniChecks
         var widget = Mini(Three(), "b", 100);
         try
         {
-            var tray = widget.MiniTray!;
+            var tray = widget.Tray;
             var saved = new List<int>();
             var refreshes = 0;
             var full = 0;
@@ -379,7 +379,7 @@ internal static class WidgetMiniChecks
 
             tray.ShowBriefly();
             Pump();
-            Check(tray.IsOpen && tray.Side == WidgetMiniTraySide.Left, "With room on the left the tools did not open there.");
+            Check(tray.IsOpen && tray.Side == WidgetTraySide.Left, "With room on the left the tools did not open there.");
             Check(GetForegroundWindow() == foreground && !widget.IsActive, "Opening the tools took the foreground.");
             var popup = (HwndSource)PresentationSource.FromVisual(tray.Surface)!;
             Check(GetWindowRect(popup.Handle, out var tools) && GetWindowRect(new WindowInteropHelper(widget).Handle, out var pill)
@@ -418,8 +418,8 @@ internal static class WidgetMiniChecks
             var placed = widget.Left; // on whole pixels, so not always the value asked for
             tray.ShowBriefly();
             Check(Near(placed, TestDesktop.X + 2), "The pill did not reach the left edge.");
-            Check(tray.Side == WidgetMiniTraySide.Right && widget.Left == placed, "At the left edge the tools did not open on the right.");
-            Press(tray.FullButton);
+            Check(tray.Side == WidgetTraySide.Right && widget.Left == placed, "At the left edge the tools did not open on the right.");
+            Press(tray.SwitchButton);
             Check(full == 1 && !tray.IsOpen, "The full-widget button did nothing or left the tools open.");
 
             tray.ShowBriefly();
@@ -432,10 +432,10 @@ internal static class WidgetMiniChecks
         var closing = Mini(Three(), "b", 100);
         var kept = 0;
         closing.ZoomChanged += percent => kept = percent;
-        closing.MiniTray!.ShowBriefly();
-        Press(closing.MiniTray.ZoomInButton);
+        closing.Tray.ShowBriefly();
+        Press(closing.Tray.ZoomInButton);
         closing.Close();
-        Check(kept == 110 && !closing.MiniTray.IsOpen, "Closing the widget dropped a chosen size or left the tools open.");
+        Check(kept == 110 && !closing.Tray.IsOpen, "Closing the widget dropped a chosen size or left the tools open.");
     }
 
     private static void KeyboardReachesTheTools()
@@ -445,7 +445,7 @@ internal static class WidgetMiniChecks
         {
             widget.TakeKeyboardFocus();
             Pump();
-            var tray = widget.MiniTray!;
+            var tray = widget.Tray;
             var last = widget.MiniView.Segments[^1];
             Check(last.Focus() && last.IsKeyboardFocused, "An account cannot take keyboard focus.");
             Send(widget, last, Key.Tab);
@@ -552,19 +552,19 @@ internal static class WidgetMiniChecks
         try
         {
             open.PreviewBackgroundOpacity(0.5);
-            open.MiniTray!.ShowBriefly();
+            open.Tray.ShowBriefly();
             Wait(0.4); // Past the fade-in.
-            var dark = (Pixels((FrameworkElement)open.Content), Pixels(open.MiniTray.Surface));
+            var dark = (Pixels((FrameworkElement)open.Content), Pixels(open.Tray.Surface));
             applyTheme.Invoke(null, [AppTheme.Light]);
             Pump();
-            var after = (Pixels((FrameworkElement)open.Content), Pixels(open.MiniTray.Surface));
+            var after = (Pixels((FrameworkElement)open.Content), Pixels(open.Tray.Surface));
             fresh = Mini(accounts, "b", 100);
             fresh.PreviewBackgroundOpacity(0.5);
-            fresh.MiniTray!.ShowBriefly();
+            fresh.Tray.ShowBriefly();
             Wait(0.4); // Past the fade-in.
             Check(!after.Item1.SequenceEqual(dark.Item1) && !after.Item2.SequenceEqual(dark.Item2), "A theme change did not repaint the pill or its tools.");
             Check(after.Item1.SequenceEqual(Pixels((FrameworkElement)fresh.Content)), "The open pill kept colours of the previous theme.");
-            Check(after.Item2.SequenceEqual(Pixels(fresh.MiniTray.Surface)), "The open tools kept colours of the previous theme.");
+            Check(after.Item2.SequenceEqual(Pixels(fresh.Tray.Surface)), "The open tools kept colours of the previous theme.");
             // Only the ground fades: the space before the first dot is half clear, a ring is solid.
             var ground = after.Item1[(14 * 190 + 8) * 4 + 3];
             Check(ground is > 118 and < 138 && after.Item1.Where((_, i) => i % 4 == 3).Max() == 255,
@@ -608,7 +608,7 @@ internal static class WidgetMiniChecks
             widget.BindAccounts(accounts, "b", now: Now);
             widget.Show();
             Pump();
-            var tray = widget.MiniTray!;
+            var tray = widget.Tray;
             Point At(FrameworkElement element) => element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
             void Hover(Point point) => SetCursorPos((int)point.X, (int)point.Y);
 
@@ -736,7 +736,7 @@ internal static class WidgetMiniChecks
         if (distance > 0)
         {
             typeof(FloatingWidget).GetMethod("UpdateDragPosition", PrivateInstance)!.Invoke(widget, [new Point(distance, distance)]);
-            Check(!widget.MiniTray!.IsOpen, "The tools stayed open during a drag.");
+            Check(!widget.Tray.IsOpen, "The tools stayed open during a drag.");
         }
         typeof(FloatingWidget).GetMethod("FinishDrag", PrivateInstance)!.Invoke(widget, [true]);
         Pump();

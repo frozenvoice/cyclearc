@@ -125,8 +125,7 @@ internal static class DocumentationScreenshots
                     if (!usagePeriodOnly && !claudeOnly)
                     {
                         manager.Bind(accounts, selected);
-                        Save(manager, Path.Combine(directory, $"accounts-manage-{suffix}.png"), 700, 800,
-                            () => ((ScrollViewer)manager.FindName("AccountsScroll")).ScrollToBottom());
+                        Save(manager, Path.Combine(directory, $"accounts-manage-{suffix}.png"), manager.Width, null);
                     }
 
                     var waiting = accounts[2] with { IsConnected = true, Email = "research@example.invalid",

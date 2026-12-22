@@ -217,11 +217,6 @@ internal static class Program
                 WidgetButtonChecks.Run(args.Length == 2 ? args[1] : "artifacts/previews");
                 return 0;
             }
-            if (args is ["--widget-buttons-baseline"] or ["--widget-buttons-baseline", _])
-            {
-                WidgetButtonChecks.Run(args.Length == 2 ? args[1] : "artifacts/previews", baseline: true);
-                return 0;
-            }
             if (args is ["--widget-buttons-native"] or ["--widget-buttons-native", _])
             {
                 WidgetButtonChecks.RunNative(args.Length == 2 ? args[1] : "artifacts/previews");
@@ -708,12 +703,9 @@ internal static class Program
     }
     private static void CheckWidgetTextLayout(FloatingWidget widget, FrameworkElement content)
     {
-        var header = (FrameworkElement)widget.FindName("WidgetHeader");
-        if (header.ActualHeight <= 0 || header.ActualWidth <= 0)
-            throw new InvalidOperationException("Widget header did not render.");
         var module = WidgetFixture.Module(widget);
         System.Windows.Controls.TextBlock[] texts =
-            [(System.Windows.Controls.TextBlock)widget.FindName("ProductTitle"), module.NameText,
+            [module.NameText,
              module.RingValueText, module.Periods[0].RemainingText, module.Periods[0].ResetText];
         foreach (var text in texts)
         {
@@ -721,9 +713,6 @@ internal static class Program
                 || TextOptions.GetTextFormattingMode(text) != TextFormattingMode.Display)
                 throw new InvalidOperationException("Widget text must use pixel-aligned display formatting.");
         }
-        if (module.TranslatePoint(new Point(), content).Y
-            < header.TranslatePoint(new Point(0, header.ActualHeight), content).Y - 0.01)
-            throw new InvalidOperationException("The account module overlaps the single widget header.");
     }
 
     // Accounts, their order, their periods and the click-to-select contract, without a native window.
@@ -793,17 +782,17 @@ internal static class Program
             if (selections.Count != 1 || opened != 1)
                 throw new InvalidOperationException("A drag selected an account or opened the detail.");
 
-            // The header's own buttons raise their own actions and never select or drag.
+            // The tools raise their own actions and never select or drag.
             var hidden = 0;
             var settings = 0;
             widget.CloseRequested += () => hidden++;
             widget.SettingsRequested += () => settings++;
-            ((System.Windows.Controls.Button)widget.FindName("WidgetCloseButton"))
+            widget.Tray.CloseButton
                 .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            ((System.Windows.Controls.Button)widget.FindName("WidgetSettingsButton"))
+            widget.Tray.SettingsButton
                 .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if (hidden != 1 || settings != 1 || selections.Count != 1 || opened != 1)
-                throw new InvalidOperationException("A header button leaked into selection, drag or the detail popup.");
+                throw new InvalidOperationException("A tool leaked into selection, drag or the detail popup.");
         }
         finally
         {

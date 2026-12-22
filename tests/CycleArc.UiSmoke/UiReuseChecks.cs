@@ -30,7 +30,7 @@ internal static class UiReuseChecks
             CheckAccountRows(theme => applyTheme.Invoke(null, [theme]), theme);
             CheckDetailRows(theme => applyTheme.Invoke(null, [theme]), theme);
             CheckAccountEditing(theme => applyTheme.Invoke(null, [theme]), theme);
-            CheckWidgetAvatars();
+            CheckWidgetModules();
             CheckTrayIcons();
             CheckAnimationClocks();
             CheckHiddenPopup(app);
@@ -48,6 +48,7 @@ internal static class UiReuseChecks
     private static void CheckDetailRows(Action<AppTheme> applyTheme, AppTheme theme)
     {
         var flyout = new FlyoutWindow();
+        flyout.ShowDetails(true);
         try
         {
             var prompts = 0;
@@ -122,7 +123,7 @@ internal static class UiReuseChecks
     // composition, which only lives while the same focused editor is untouched).
     private static void CheckAccountEditing(Action<AppTheme> applyTheme, AppTheme theme)
     {
-        var window = new AccountsWindow { ShowActivated = true, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40, Width = 700, Height = 800 };
+        var window = new AccountsWindow { ShowActivated = true, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40, Width = 700 };
         try
         {
             var renamed = new List<(string Id, string Label)>();
@@ -137,8 +138,13 @@ internal static class UiReuseChecks
             window.Show();
             Pump();
             var rows = ManageRows(window);
+            // Only an unfolded account has an editor to type in.
+            var more = AccountUiChecks.RowPart<System.Windows.Controls.Primitives.ToggleButton>(rows[1], "AccountMore");
+            more.IsChecked = true;
+            more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump();
             var editor = Editor(rows[1]);
-            var summaries = rows.Select(row => row.Children.OfType<Button>().Single()).ToArray();
+            var summaries = rows.Select(row => AccountUiChecks.RowSummary(row)).ToArray();
             var contents = summaries.Select(summary => summary.Content).ToArray();
             editor.Focus();
             editor.Text = "Partial 별명";
@@ -164,9 +170,9 @@ internal static class UiReuseChecks
             Require(Editor(current[3]).Text == "Delta saved", "An untouched nickname editor kept the old saved name.");
 
             for (var bind = 0; bind < 5; bind++) window.Bind(Copies(accounts), accounts[1].Profile.Id);
-            ActionButtons(current[1]).Single(button => (string)button.Content == UiText.T("Save name", "별명 저장"))
+            AccountUiChecks.RowPart<Button>(current[1], "SaveNickname")
                 .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            var remove = ActionButtons(current[2]).Single(button => (string)button.Content == UiText.T("Remove", "제거"));
+            var remove = AccountUiChecks.RowPart<Button>(current[2], "RemoveAccount");
             remove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Require(confirmations.SequenceEqual([accounts[2].Profile.Id]) && removed.Count == 0,
                 "Remove did not ask first, or removed an account after the confirmation was declined.");
@@ -183,7 +189,7 @@ internal static class UiReuseChecks
             applyTheme(theme == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark);
             try
             {
-                var identity = rows[0].Children.OfType<TextBlock>().First();
+                var identity = ((StackPanel)rows[0].Children[1]).Children.OfType<TextBlock>().First();
                 Require(ReferenceEquals(identity.Foreground, Application.Current.Resources["MutedBrush"]),
                     "A kept account-management row did not follow the live theme.");
             }
@@ -196,10 +202,7 @@ internal static class UiReuseChecks
         ((ItemsControl)window.FindName("AccountRows")).Items.Cast<StackPanel>().ToArray();
 
     private static TextBox Editor(StackPanel row) =>
-        row.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
-
-    private static Button[] ActionButtons(StackPanel row) =>
-        row.Children.OfType<DockPanel>().Single().Children.OfType<Button>().ToArray();
+        AccountUiChecks.RowPart<TextBox>(row, "AccountNickname");
 
     private static Border[] CreditRows(FlyoutWindow flyout) =>
         ((ItemsControl)flyout.FindName("CreditExpiryRows")).Items.Cast<Border>().ToArray();
@@ -212,9 +215,12 @@ internal static class UiReuseChecks
         RedeemableCredits = [new CodexResetCredit("synthetic-credit", Now.AddDays(20))]
     };
 
+    private static object Card(Button row) => ((ToolTip)row.ToolTip).Content;
+
     private static void CheckAccountRows(Action<AppTheme> applyTheme, AppTheme theme)
     {
         var flyout = new FlyoutWindow();
+        flyout.ShowDetails(true);
         try
         {
             var selections = new List<string>();
@@ -223,13 +229,13 @@ internal static class UiReuseChecks
             flyout.BindAccounts(accounts, accounts[0].Profile.Id, false);
             var rows = Rows(flyout);
             var contents = rows.Select(row => row.Content).ToArray();
-            var avatar = ((ContentControl)flyout.FindName("SelectedAvatarHost")).Content;
-            Require(rows.Length == 5 && avatar is Border, "The popup did not show five rows and an avatar.");
+            var cards = rows.Select(Card).ToArray();
+            Require(rows.Length == 5, "The popup did not show five accounts.");
             for (var bind = 0; bind < 10; bind++)
                 flyout.BindAccounts(Copies(accounts), accounts[0].Profile.Id, false);
             Require(Rows(flyout).SequenceEqual(rows) && rows.Select(row => row.Content).SequenceEqual(contents)
-                && ReferenceEquals(((ContentControl)flyout.FindName("SelectedAvatarHost")).Content, avatar),
-                "An identical rebind replaced a row, its content or the selected avatar.");
+                && rows.Select(Card).SequenceEqual(cards),
+                "An identical rebind replaced a row, its content or its hover card.");
             rows[2].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Require(selections.SequenceEqual([accounts[2].Profile.Id]), "A reused row raised its selection more or less than once.");
 
@@ -253,18 +259,16 @@ internal static class UiReuseChecks
                 && rows[0].ReadLocalValue(Control.BackgroundProperty) == DependencyProperty.UnsetValue
                 && rows[3].ReadLocalValue(Control.BorderBrushProperty) != DependencyProperty.UnsetValue,
                 "The previous selection kept its selected look.");
-            Require(!ReferenceEquals(((ContentControl)flyout.FindName("SelectedAvatarHost")).Content, avatar),
-                "The selected account changed but its avatar did not.");
             contents = rows.Select(row => row.Content).ToArray();
 
-            // Renaming rewrites the row and its avatar; a new avatar replaces the shown one.
-            var shownAvatar = ((ContentControl)flyout.FindName("SelectedAvatarHost")).Content;
+            // Renaming rewrites the row and its hover card.
+            var shownCard = Card(rows[3]);
             accounts[3] = accounts[3] with { Profile = accounts[3].Profile with { Label = "Zeta renamed" } };
             flyout.BindAccounts(accounts, accounts[3].Profile.Id, false);
             Require(Changed(rows, contents).SequenceEqual([3])
                 && System.Windows.Automation.AutomationProperties.GetName(rows[3]).StartsWith("Zeta renamed", StringComparison.Ordinal)
-                && !ReferenceEquals(((ContentControl)flyout.FindName("SelectedAvatarHost")).Content, shownAvatar),
-                "A rename was not redrawn in its row and avatar.");
+                && !ReferenceEquals(Card(rows[3]), shownCard),
+                "A rename was not redrawn in its row and hover card.");
 
             // Order changes move the same rows; removal drops a row, and a returning account gets a new one.
             flyout.BindAccounts(Enumerable.Reverse(accounts).ToArray(), accounts[3].Profile.Id, false);
@@ -298,8 +302,10 @@ internal static class UiReuseChecks
                 contents = rows.Select(row => row.Content).ToArray();
                 flyout.BindAccounts(Copies(accounts), accounts[0].Profile.Id, false);
                 Require(Rows(flyout).SequenceEqual(rows) && Changed(rows, contents).Length == 0
-                    && ReferenceEquals(rows[1].Background, Application.Current.Resources["CardBrush"])
-                    && ReferenceEquals(rows[0].BorderBrush, Application.Current.Resources["AccentBrush"]),
+                    && ReferenceEquals(rows[0].Background, Application.Current.Resources["SwitcherSelectedBrush"])
+                    && ReferenceEquals(rows[0].BorderBrush, Application.Current.Resources["LineBrush"])
+                    && ((Grid)rows[1].Content).Children.OfType<TextBlock>().All(text =>
+                        ReferenceEquals(text.Foreground, Application.Current.Resources["TextBrush"])),
                     "A kept row did not follow the live theme.");
             }
             finally { applyTheme(theme); }
@@ -310,21 +316,22 @@ internal static class UiReuseChecks
         finally { flyout.Close(); }
     }
 
-    private static void CheckWidgetAvatars()
+    private static void CheckWidgetModules()
     {
         var widget = new FloatingWidget();
         try
         {
             var accounts = Accounts(3);
             widget.BindAccounts(accounts, accounts[0].Profile.Id);
-            var avatars = WidgetAvatars(widget);
+            var modules = widget.Modules.ToArray();
+            var lines = Lines();
             widget.BindAccounts(Copies(accounts), accounts[1].Profile.Id);
-            Require(WidgetAvatars(widget).SequenceEqual(avatars), "The widget rebuilt unchanged avatars.");
+            Require(widget.Modules.SequenceEqual(modules) && Lines().SequenceEqual(lines), "The widget rebuilt unchanged accounts.");
             accounts[1] = accounts[1] with { Profile = accounts[1].Profile with { Label = "Omega" } };
             widget.BindAccounts(accounts, accounts[1].Profile.Id);
-            var next = WidgetAvatars(widget);
-            Require(ReferenceEquals(next[0], avatars[0]) && !ReferenceEquals(next[1], avatars[1]) && ReferenceEquals(next[2], avatars[2])
-                && ((TextBlock)((Border)next[1]).Child).Text == "OM", "The widget did not redraw only the renamed avatar.");
+            Require(widget.Modules.SequenceEqual(modules) && Lines().SequenceEqual(lines) && modules[1].NameText.Text == "Omega",
+                "Renaming an account rebuilt the widget or kept the old name.");
+            WidgetPeriodLineView[] Lines() => widget.Modules.SelectMany(module => module.Periods).ToArray();
         }
         finally { widget.Close(); }
     }
@@ -334,6 +341,7 @@ internal static class UiReuseChecks
     private static void CheckAnimationClocks()
     {
         var flyout = new FlyoutWindow { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
+        flyout.ShowDetails(true);
         var widget = new FloatingWidget { ShowActivated = false, Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40 };
         try
         {
@@ -561,7 +569,8 @@ internal static class UiReuseChecks
                 "A hidden popup kept a removed account.");
             provider.Services[profiles[1].Id].Email = "another@example.invalid";
             Call("RefreshSnapshot");
-            Require(Rows(flyout).Single(row => Equals(row.Tag, profiles[1].Id)).ToolTip is string tip
+            Require(((StackPanel)Card(Rows(flyout).Single(row => Equals(row.Tag, profiles[1].Id)))).Children
+                    .OfType<TextBlock>().Last().Text is { } tip
                 && tip.StartsWith("another@example.invalid", StringComparison.Ordinal),
                 "A hidden popup kept another login's email.");
             manager.Select(profiles[1].Id);
@@ -661,12 +670,6 @@ internal static class UiReuseChecks
 
     private static Button[] Rows(FlyoutWindow flyout) =>
         ((ItemsControl)flyout.FindName("AccountOverview")).Items.Cast<Button>().ToArray();
-
-    private static object[] WidgetAvatars(FloatingWidget widget)
-    {
-        var host = typeof(WidgetAccountModuleView).GetField("_avatarHost", PrivateInstance)!;
-        return widget.Modules.Select(module => ((Border)host.GetValue(module)!).Child).ToArray<object>();
-    }
 
     private static bool Disposed(System.Drawing.Icon icon)
     {

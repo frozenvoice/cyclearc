@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -204,21 +204,27 @@ internal static class WidgetZoomChecks
             })
             {
                 var prefix = name == "widget" ? "Widget" : "Flyout";
-                var zoomIn = (Button)host.FindName(prefix + "ZoomInButton");
-                var zoomOut = (Button)host.FindName(prefix + "ZoomOutButton");
+                var zoomIn = name == "widget" ? widget.Tray.ZoomInButton : (Button)host.FindName(prefix + "ZoomInButton");
+                var zoomOut = name == "widget" ? widget.Tray.ZoomOutButton : (Button)host.FindName(prefix + "ZoomOutButton");
+                // The widget applies a size once the presses stop; closing its tools applies it at once.
+                void Click(Button button)
+                {
+                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    if (name == "widget") widget.Tray.HideNow();
+                }
 
                 zoom(100);
-                zoomIn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Click(zoomIn);
                 Check(get() == 110, $"The {name} zoom-in button produced {get()}.");
                 CheckZoomPercent(host, 110);
-                zoomOut.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Click(zoomOut);
                 Check(get() == 100, $"The {name} zoom-out button produced {get()}.");
                 CheckZoomPercent(host, 100);
                 checks++;
 
                 // Button and keyboard must land on the same value from the same start.
                 zoom(100);
-                zoomIn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Click(zoomIn);
                 var byButton = get();
                 zoom(100);
                 Check(name == "widget"
@@ -252,10 +258,10 @@ internal static class WidgetZoomChecks
             checks++;
 
             // The zoom buttons are chrome, so they neither drag the window nor select an account.
-            foreach (var name in new[] { "WidgetZoomInButton", "WidgetZoomOutButton" })
+            foreach (var button in new[] { widget.Tray.ZoomInButton, widget.Tray.ZoomOutButton })
             {
-                Check(!FloatingWidget.ShouldBeginWindowDrag((DependencyObject)widget.FindName(name)),
-                    $"{name} is classified as a window-drag source.");
+                Check(!FloatingWidget.ShouldBeginWindowDrag(button),
+                    "A zoom button is classified as a window-drag source.");
                 checks++;
             }
 
@@ -306,17 +312,12 @@ internal static class WidgetZoomChecks
     }
 
     /// <summary>
-    /// The header still fits, keeps its order and keeps its title at every size, including the
-    /// narrow single-account widget where two more buttons have the least room.
+    /// Accounts stay aligned and reachable at every size. The tools' own fit at each size is in
+    /// the motion checks, where the widget is on screen.
     /// </summary>
     private static int ZoomedHeaderFits(string? directory, string suffix)
     {
         var checks = 0;
-        string[] order =
-        [
-            "WidgetZoomOutButton", "WidgetZoomPercentText", "WidgetZoomInButton", "WidgetRefreshButton",
-            "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton",
-        ];
         foreach (var accountCount in new[] { 1, 3, 5 })
         foreach (var percent in new[] { FlyoutZoom.MinPercent, 100, FlyoutZoom.MaxPercent })
         {
@@ -331,54 +332,6 @@ internal static class WidgetZoomChecks
                 CheckZoomPercent(widget, percent);
 
                 WidgetMultiAccountChecks.CheckAlignment(widget, $"{suffix}: {where}");
-
-                var header = (FrameworkElement)widget.FindName("WidgetHeader");
-                var content = (FrameworkElement)widget.Content;
-                var firstModuleBox = widget.Modules[0].TransformToAncestor(content)
-                    .TransformBounds(new Rect(widget.Modules[0].RenderSize));
-                var boxes = order.Select(name =>
-                {
-                    var control = (FrameworkElement)widget.FindName(name);
-                    return (name, control, box: control.TransformToAncestor(header)
-                        .TransformBounds(new Rect(control.RenderSize)));
-                }).ToArray();
-
-                foreach (var (name, control, box) in boxes)
-                {
-                    Check(control.Visibility == Visibility.Visible, $"{name} is not shown with {where}.");
-                    Check(box.Width > 0 && box.Height > 0, $"{name} collapsed to nothing with {where}.");
-                    // The taller targets use the existing padding and module gap around the
-                    // unchanged 22-DIP header row. Require actual content containment and no
-                    // module input overlap rather than restricting targets to the row itself.
-                    var contentBox = control.TransformToAncestor(content).TransformBounds(new Rect(control.RenderSize));
-                    Check(box.Left >= -0.1 && box.Right <= header.ActualWidth + 0.1
-                        && contentBox.Left >= -0.1 && contentBox.Top >= -0.1
-                        && contentBox.Right <= content.ActualWidth + 0.1 && contentBox.Bottom <= content.ActualHeight + 0.1
-                        && contentBox.Bottom <= firstModuleBox.Top + 0.1,
-                        $"{name} is clipped or overlaps module input with {where}.");
-                    checks++;
-                }
-
-                for (var i = 1; i < boxes.Length; i++)
-                {
-                    Check(boxes[i - 1].box.Right <= boxes[i].box.Left + 0.1,
-                        $"Header order is wrong: {boxes[i - 1].name} is not left of {boxes[i].name} with {where}.");
-                    checks++;
-                }
-
-                // Only a single account is too narrow for the name beside every tool; it is then
-                // left out whole, never cut, and the logo stays.
-                if (accountCount == 1)
-                {
-                    Check(((FrameworkElement)widget.FindName("ProductTitle")).Visibility == Visibility.Collapsed,
-                        $"The product title does not make room with {where}.");
-                    checks++;
-                    continue;
-                }
-                var title = (FrameworkElement)widget.FindName("ProductTitle");
-                Check(title.ActualWidth > 0 && title.ActualWidth + 0.5 >= title.DesiredSize.Width,
-                    $"The product title is clipped or collapsed with {where}.");
-                checks++;
 
                 // Scrolling still reaches the last account at every size.
                 var scroller = (ScrollViewer)widget.FindName("ModuleScroller");
@@ -419,6 +372,14 @@ internal static class WidgetZoomChecks
                 {
                     widget.SetZoom(percent, notify: false);
                     flyout.ApplyWindowSettings(new AppSettings { FlyoutZoomPercent = percent });
+                    // The popup shows its size controls only while its bar is pointed at or focused.
+                    foreach (var part in new[] { "FlyoutZoomOutIcon", "FlyoutZoomInIcon", "FlyoutZoomPercentText" })
+                    {
+                        var hidden = (FrameworkElement)flyout.FindName(part);
+                        hidden.ClearValue(UIElement.OpacityProperty);
+                        Check(hidden.Opacity == 0 && hidden.Visibility == Visibility.Visible, part + " lost its resting state.");
+                        hidden.Opacity = 1;
+                    }
                     Layout(widget);
                     AccountUiChecks.Render(flyout, 440 * percent / 100.0, null, null);
                     // Templates must exist before injecting DPI into the complete visual tree.
@@ -434,7 +395,6 @@ internal static class WidgetZoomChecks
                     AccountUiChecks.Render(flyout, 440 * percent / 100.0, null, null);
                     foreach (var (host, prefix, headerName) in new (Window, string, string)[]
                     {
-                        (widget, "Widget", "WidgetHeader"),
                         (flyout, "Flyout", "FlyoutHeaderGrid"),
                     })
                     {
@@ -656,8 +616,9 @@ internal static class WidgetZoomChecks
             }
 
             // A zoom button is a click inside the widget too: it must not move the keyboard away.
-            var zoomIn = (Button)widget.FindName("WidgetZoomInButton");
+            var zoomIn = widget.Tray.ZoomInButton;
             zoomIn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            widget.Tray.HideNow(); // applies the size now rather than when the presses stop
             Pump();
             Check(opened == 1, "A zoom button opened the detail window.");
             Check(widget.IsActive && GetActiveWindow() == Handle(widget),
@@ -912,7 +873,7 @@ internal static class WidgetZoomChecks
     private static void CheckZoomPercent(Window host, int expected)
     {
         var prefix = host is FloatingWidget ? "Widget" : "Flyout";
-        var label = (TextBlock)host.FindName(prefix + "ZoomPercentText");
+        var label = host is FloatingWidget widget ? widget.Tray.PercentText : (TextBlock)host.FindName(prefix + "ZoomPercentText");
         Check(label.Visibility == Visibility.Visible && label.Text == $"{expected}%",
             $"The {prefix} zoom percentage does not show its current original-size ratio ({expected}%).");
         var hint = UiText.ZoomSizeHint(expected);

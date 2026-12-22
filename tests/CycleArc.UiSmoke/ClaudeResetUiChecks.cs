@@ -66,10 +66,8 @@ internal static class ClaudeResetUiChecks
                 Check(widget.Modules.Single().RingValueText.ActualHeight > 0, "Reset states displaced the usage ring.");
                 foreach (var period in widget.Modules.Single().Periods)
                     Check(period.ResetText.Visibility != Visibility.Visible
-                        || period.ResetText.ActualWidth + 1 >= period.ResetText.DesiredSize.Width, "Widget reset text clipped.");
-                var bars = AccountUiChecks.Descendants<Grid>(widget.Modules.Single())
-                    .Where(grid => Equals(grid.Tag, "WidgetPeriodBar") && grid.Visibility == Visibility.Visible).ToArray();
-                Check(bars.Length == 1 && bars[0].ActualWidth >= 20, "Reset label collapsed the period bar.");
+                        || period.ResetText.ActualWidth + period.ResetText.Margin.Left + 1 >= period.ResetText.DesiredSize.Width, "Widget reset text clipped.");
+                Check(widget.Modules.Single().Periods.All(period => period.PeriodText.ActualWidth + 1 >= period.PeriodText.DesiredSize.Width), "Reset label collapsed the period name.");
                 flyout.ApplyWindowSettings(settings); flyout.BindAccounts([account], account.Profile.Id, false);
                 AccountUiChecks.Render(flyout, 440 * zoom / 100d, null, stem is null ? null : stem + "-detail.png");
                 var rows = CodexDisplayFormatting.Rows(snapshot, now);

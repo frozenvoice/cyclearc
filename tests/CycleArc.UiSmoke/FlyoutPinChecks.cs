@@ -40,6 +40,7 @@ internal static class FlyoutPinChecks
                     flyout.Show(); flyout.Activate(); Pump();
                     Console.WriteLine($"PIN host WPF DPI={VisualTreeHelper.GetDpi(flyout).DpiScaleX * 100:0}/{VisualTreeHelper.GetDpi(flyout).DpiScaleY * 100:0}%; {language}/{theme}; host high contrast={SystemParameters.HighContrast}.");
                     CheckActivation(flyout);
+                    CheckZoomRevealAndPeriodMenu(flyout);
                     CheckPresentationModes(flyout, language, theme, directory);
                     CheckReopen(flyout);
                 }
@@ -115,6 +116,27 @@ internal static class FlyoutPinChecks
                 && position == flyout.PixelPosition && anchors == flyout.EdgeAnchors, "Pin changed selection, refresh, drag, position or anchors.");
         }
         finally { pin.IsEnabled = true; flyout.PinChanged -= events.Add; }
+    }
+
+    // The size controls rest hidden and appear for the keyboard; Escape closes the period menu before the popup.
+    private static void CheckZoomRevealAndPeriodMenu(FlyoutWindow flyout)
+    {
+        var header = (FrameworkElement)flyout.FindName("FlyoutHeaderGrid");
+        var period = (Button)flyout.FindName("PeriodMenuButton");
+        var menu = (Popup)flyout.FindName("PeriodPopup");
+        var parts = new[] { "FlyoutZoomOutIcon", "FlyoutZoomInIcon", "FlyoutZoomPercentText" }
+            .Select(name => (FrameworkElement)flyout.FindName(name)).ToArray();
+        Require(period.Focus(), "The period menu button refused focus."); Pump();
+        if (!header.IsMouseOver)
+            Require(parts.All(part => part.Opacity == 0), "The size controls show without the bar being used.");
+        Require(((Button)flyout.FindName("FlyoutZoomOutButton")).Focus(), "Zoom out refused focus."); Pump();
+        Require(parts.All(part => part.Opacity == 1 && part.IsVisible), "Keyboard focus did not reveal the size controls.");
+
+        typeof(ButtonBase).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(period, null); Pump();
+        Require(menu.IsOpen, "The period menu did not open.");
+        SendKey(flyout, Key.Escape, Keyboard.PreviewKeyDownEvent); Pump();
+        Require(!menu.IsOpen && flyout.IsVisible && period.IsKeyboardFocused,
+            "Escape did not close only the period menu and return to its button.");
     }
 
     private static void CheckEvent(FlyoutWindow flyout, List<bool> events, int count, bool pinned, string action)

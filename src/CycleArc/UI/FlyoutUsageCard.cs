@@ -28,7 +28,6 @@ public partial class FlyoutWindow
                 UsageProviderId.Cursor => !snapshot.Windows.Any(window => window.LimitId == "cursor-on-demand"),
                 _ => snapshot.UsageCredits is null && snapshot.UsageCreditsFailure is null or "credits-not-provided"
             });
-        UsageCreditsCard.Visibility = Visibility.Visible;
         UsageCreditsCard.Tag = SelectedProfileId;
         AutomationProperties.SetAutomationId(UsageCreditsCard, "usage-credits-" + SelectedProfileId);
         UsageCreditsTitle.Text = card.Title;
@@ -77,6 +76,12 @@ public partial class FlyoutWindow
     {
         var expanded = _usageCardExpanded.GetValueOrDefault(SelectedProfileId ?? "");
         ApplyAuxiliaryCardAppearance(UsageCreditsCard, UsageCreditsTitle, _usageCreditsCompact && !expanded);
+        // A failed or odd reading keeps its own line with the warning; otherwise the link names it.
+        var notice = !string.IsNullOrEmpty(UsageCreditsNotice.Text);
+        UsageCreditsCard.Visibility = expanded || notice ? Visibility.Visible : Visibility.Collapsed;
+        UsageCreditsLink.Visibility = notice ? Visibility.Collapsed : Visibility.Visible;
+        ApplyLink(UsageCreditsLink, UsageCreditsTitle.Text + " " + UsageCreditsSummary.Text, expanded);
+        UsageCreditsLink.ToolTip = UsageCreditsCard.ToolTip;
         UsageCreditsDetails.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         UsageCreditsChevron.Data = Geometry.Parse(expanded ? "M1,7 L7,1 L13,7" : "M1,1 L7,7 L13,1");
         var action = expanded ? UiText.T("Collapse", "접기") : UiText.T("Expand", "펼치기");

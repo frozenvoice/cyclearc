@@ -37,10 +37,7 @@ public partial class FloatingWidget : Window
     private bool _dragAnchorsCleared;
     private bool _showMoney, _showResets;
     private bool _compact;
-    private WidgetRefreshMotion _refreshMotion = null!;
-    private double _toolOpacity = 1;
-    // Keeps the muted icons at about 3:1 on the light and dark grounds.
-    internal const double RestingToolOpacity = 0.68;
+    private bool _refreshing;
     private double ModuleWidth => _compact ? WidgetGridLayout.CompactModuleWidth : WidgetGridLayout.ModuleWidth;
 
     /// <summary>The edges currently attached to the widget, persisted by the app.</summary>
@@ -50,8 +47,6 @@ public partial class FloatingWidget : Window
     {
         InitializeComponent();
         InitializeMini();
-        InitializeHeaderTools();
-        UpdateZoomControls();
         ShowActivated = false;
         // The framework marks this event handled after reading Cursor, hence handledEventsToo.
         AddHandler(Mouse.QueryCursorEvent, new QueryCursorEventHandler(OnQueryCursor), handledEventsToo: true);
@@ -133,10 +128,8 @@ public partial class FloatingWidget : Window
         IReadOnlyList<ScreenRect>? workAreas = null, DateTimeOffset? now = null)
     {
         Title = UiText.WidgetTitle;
-        UpdateZoomControls();
         var models = WidgetAccountModel.All(accounts, selectedId, preference, now);
-        AccountCountText.Text = UiText.WidgetAccountsConnected(models.Count);
-        ToolTip = UiText.ProductName + " · " + AccountCountText.Text;
+        ToolTip = UiText.ProductName + " · " + UiText.WidgetAccountsConnected(models.Count);
 
         EmptyStateText.Text = UiText.T("No account to show. Connect one in Manage accounts.",
             "표시할 계정이 없습니다. 계정 관리에서 연결하세요.");
@@ -151,9 +144,7 @@ public partial class FloatingWidget : Window
         }
         _workAreas = workAreas;
         _models = models;
-        WidgetMiniButton.IsEnabled = models.Count > 0;
         ShowMini();
-        UpdateHeaderTools();
         if (IsMini)
         {
             LastLayout = null;
@@ -230,12 +221,12 @@ public partial class FloatingWidget : Window
         var rows = (int)Math.Ceiling(count / (double)columns);
         for (var column = 0; column < columns; column++)
         {
-            if (column > 0) ModuleHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            if (column > 0) ModuleHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(WidgetGridLayout.SeparatorThickness) });
             ModuleHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         }
         for (var row = 0; row < rows; row++)
         {
-            if (row > 0) ModuleHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (row > 0) ModuleHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(WidgetGridLayout.SeparatorThickness) });
             ModuleHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         }
         // Reading order stays account order: left to right, then down to the next row.
@@ -247,30 +238,7 @@ public partial class FloatingWidget : Window
             Grid.SetColumn(module, column * 2);
             Grid.SetRow(module, row * 2);
             ModuleHost.Children.Add(module);
-            if (column > 0) ModuleHost.Children.Add(Separator(vertical: true, (column * 2) - 1, row * 2, 1));
         }
-        for (var row = 1; row < rows; row++)
-            ModuleHost.Children.Add(Separator(vertical: false, 0, (row * 2) - 1, ModuleHost.ColumnDefinitions.Count));
-    }
-
-    private static Border Separator(bool vertical, int column, int row, int span)
-    {
-        var line = new Border
-        {
-            Tag = vertical ? "WidgetModuleSeparator" : "WidgetRowSeparator",
-            Width = vertical ? WidgetGridLayout.SeparatorThickness : double.NaN,
-            Height = vertical ? double.NaN : WidgetGridLayout.SeparatorThickness,
-            // A row separator must measure exactly its own thickness, or the rendered grid grows
-            // past the height the layout reserved for it. The modules' own padding is the gap.
-            Margin = vertical ? new Thickness(0, 6, 0, 6) : new Thickness(6, 0, 6, 0),
-            HorizontalAlignment = vertical ? HorizontalAlignment.Center : HorizontalAlignment.Stretch,
-            VerticalAlignment = vertical ? VerticalAlignment.Stretch : VerticalAlignment.Center
-        };
-        line.SetResourceReference(BackgroundProperty, "LineBrush");
-        Grid.SetColumn(line, column);
-        Grid.SetRow(line, row);
-        Grid.SetColumnSpan(line, span);
-        return line;
     }
 
     /// <summary>
@@ -296,43 +264,15 @@ public partial class FloatingWidget : Window
         var changed = next != ZoomPercent;
         ZoomPercent = next;
         WidgetScale.ScaleX = WidgetScale.ScaleY = ZoomScale;
-        UpdateZoomControls();
-        _tray?.SetZoom(ZoomPercent);
+        _tray.SetZoom(ZoomPercent);
         // The grid is measured unscaled, so a changed scale changes how many modules fit even
         // when the account count has not: relayout rather than trusting the shape cache.
         if (changed)
         {
             Relayout();
-            _tray?.Reposition();
+            _tray.Reposition();
         }
         if (changed && notify) ZoomChanged?.Invoke(ZoomPercent);
-    }
-
-    private void UpdateZoomControls()
-    {
-        WidgetZoomPercentText.Text = $"{ZoomPercent}%";
-        var sizeHint = UiText.ZoomSizeHint(ZoomPercent);
-        WidgetZoomPercentText.ToolTip = sizeHint;
-        System.Windows.Automation.AutomationProperties.SetName(WidgetZoomPercentText, sizeHint);
-        WidgetZoomOutButton.IsEnabled = ZoomPercent > FlyoutZoom.MinPercent;
-        WidgetZoomInButton.IsEnabled = ZoomPercent < FlyoutZoom.MaxPercent;
-        var zoomIn = UiText.ZoomInHint(ZoomPercent);
-        var zoomOut = UiText.ZoomOutHint(ZoomPercent);
-        WidgetZoomInButton.ToolTip = zoomIn;
-        WidgetZoomOutButton.ToolTip = zoomOut;
-        System.Windows.Automation.AutomationProperties.SetName(WidgetZoomInButton, zoomIn);
-        System.Windows.Automation.AutomationProperties.SetName(WidgetZoomOutButton, zoomOut);
-        WidgetSettingsButton.ToolTip = UiText.Settings;
-        System.Windows.Automation.AutomationProperties.SetName(WidgetSettingsButton, UiText.Settings);
-        var mini = UiText.T("Switch to the mini widget", "미니 위젯으로 바꾸기");
-        WidgetMiniButton.ToolTip = mini;
-        System.Windows.Automation.AutomationProperties.SetName(WidgetMiniButton, mini);
-        // Without an account there is nothing for the pill to show.
-        WidgetMiniButton.IsEnabled = _models.Count > 0;
-        var close = UiText.T("Close widget", "위젯 닫기");
-        WidgetCloseButton.ToolTip = close;
-        System.Windows.Automation.AutomationProperties.SetName(WidgetCloseButton, close);
-        UpdateRefreshLabel(!WidgetRefreshButton.IsEnabled);
     }
 
     /// <summary>
@@ -354,7 +294,7 @@ public partial class FloatingWidget : Window
         };
         if (next is null) return false;
         SetZoom(next.Value);
-        if (IsMini) _tray?.ShowBriefly();
+        _tray.ShowBriefly();
         return true;
     }
 
@@ -365,7 +305,7 @@ public partial class FloatingWidget : Window
         else if (WindowShortcuts.IsRefresh(e.Key, Keyboard.Modifiers))
         {
             e.Handled = true;
-            if (WidgetRefreshButton.IsEnabled) RefreshRequested?.Invoke();
+            if (!_refreshing) RefreshRequested?.Invoke();
         }
     }
 
@@ -375,31 +315,7 @@ public partial class FloatingWidget : Window
         if (WindowShortcuts.WheelZoom(e.Delta, Keyboard.Modifiers, ZoomPercent) is not { } next) return;
         e.Handled = true;
         SetZoom(next);
-        if (IsMini) _tray?.ShowBriefly();
-    }
-
-    private void OnZoomInClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        SetZoom(FlyoutZoom.Adjust(ZoomPercent, increase: true));
-        // A header button takes focus inside this window, so the keyboard shortcuts keep
-        // working here afterwards rather than falling back to whatever was focused before.
-        FocusHeaderButton(sender);
-    }
-
-    private void OnZoomOutClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        SetZoom(FlyoutZoom.Adjust(ZoomPercent, increase: false));
-        FocusHeaderButton(sender);
-    }
-
-    private void FocusHeaderButton(object sender)
-    {
-        if (_closed || !IsVisible) return;
-        if (!IsActive) Activate();
-        if (sender is System.Windows.Controls.Button { IsEnabled: true } button) button.Focus();
-        else Focus();
+        _tray.ShowBriefly();
     }
 
     /// <summary>
@@ -413,14 +329,6 @@ public partial class FloatingWidget : Window
         Focus();
     }
 
-    // The one refresh control for the whole widget. It raises the same event the middle
-    // click already raises, so tray, flyout and widget all join the one shared refresh.
-    private void OnRefreshClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        RefreshRequested?.Invoke();
-    }
-
     /// <summary>
     /// Reflects the shared refresh state. The coordinator merges concurrent callers, so this
     /// only has to stop a second click from looking like a second request; it never tracks a
@@ -429,72 +337,10 @@ public partial class FloatingWidget : Window
     /// </summary>
     public void SetRefreshing(bool refreshing)
     {
-        WidgetRefreshButton.IsEnabled = !refreshing;
-        UpdateRefreshLabel(refreshing);
-        _refreshMotion.Set(refreshing, _models.Count > 0
-            && !_models.Any(model => model.StatusPresentation?.IsWarning ?? model.IsStale));
+        _refreshing = refreshing;
         MiniPanel.SetRefreshing(refreshing);
-        _tray?.SetRefreshing(refreshing);
-    }
-
-    // The tools step back until the pointer or the keyboard reaches the widget, or a refresh has
-    // something to show. They stay visible and clickable, and high contrast never dims them.
-    private void InitializeHeaderTools()
-    {
-        _refreshMotion = new WidgetRefreshMotion(WidgetRefreshButton, WidgetRefreshGlyph);
-        _refreshMotion.Changed += UpdateHeaderTools;
-        MouseEnter += (_, _) => UpdateHeaderTools();
-        MouseLeave += (_, _) => UpdateHeaderTools();
-        IsKeyboardFocusWithinChanged += (_, _) => UpdateHeaderTools();
-        UpdateHeaderTools();
-    }
-
-    private void UpdateHeaderTools()
-    {
-        var clear = IsMouseOver || IsKeyboardFocusWithin || _refreshMotion.IsActive || SystemParameters.HighContrast;
-        var opacity = clear ? 1 : RestingToolOpacity;
-        if (_toolOpacity == opacity) return;
-        _toolOpacity = opacity;
-        WidgetMotion.Move(WidgetHeaderTools, OpacityProperty, opacity, TimeSpan.FromSeconds(0.15),
-            IsVisible && WidgetMotion.Animates);
-    }
-
-    private void UpdateRefreshLabel(bool refreshing)
-    {
-        var label = refreshing ? UiText.CodexRefreshing : UiText.RefreshAll;
-        WidgetRefreshButton.ToolTip = label;
-        System.Windows.Automation.AutomationProperties.SetName(WidgetRefreshButton, label);
-    }
-
-    private void OnMiniClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        MiniWidgetRequested?.Invoke();
-    }
-
-    // A single account is narrower than the title and every tool together. The logo and the
-    // buttons stay; the name goes first, then the zoom buttons, which Ctrl + wheel also covers.
-    private void FitHeader(WidgetGridLayout layout)
-    {
-        var width = layout.Width - WidgetGridLayout.ChromeWidth;
-        var title = _models.Count == 0 || width >= 270 ? Visibility.Visible : Visibility.Collapsed;
-        var zoom = _models.Count == 0 || width >= 212 ? Visibility.Visible : Visibility.Collapsed;
-        ProductTitle.Visibility = title;
-        AccountCountText.Visibility = title;
-        WidgetZoomOutButton.Visibility = WidgetZoomPercentText.Visibility = WidgetZoomInButton.Visibility = zoom;
-    }
-
-    private void OnSettingsClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        SettingsRequested?.Invoke();
-    }
-
-    // Hides the widget surface only. Turning the setting off is the app's job; this never exits.
-    private void OnCloseClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        CloseRequested?.Invoke();
+        _tray.SetRefreshing(refreshing, _models.Count > 0
+            && !_models.Any(model => model.StatusPresentation?.IsWarning ?? model.IsStale));
     }
 
     /// <summary>
@@ -513,7 +359,7 @@ public partial class FloatingWidget : Window
     public void PreviewBackgroundOpacity(double opacity)
     {
         WidgetBackdrop.Opacity = Math.Clamp(opacity, 0.3, 1);
-        _tray?.SetGroundOpacity(WidgetBackdrop.Opacity);
+        _tray.SetGroundOpacity(WidgetBackdrop.Opacity);
     }
 
     public void ApplyDisplayOptions(AppSettings settings)

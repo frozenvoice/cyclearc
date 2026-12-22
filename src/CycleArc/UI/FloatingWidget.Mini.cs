@@ -12,13 +12,13 @@ public partial class FloatingWidget
 
     private bool _mini;
     private IReadOnlyList<WidgetAccountModel> _models = [];
-    private WidgetMiniTray? _tray;
+    private WidgetTray _tray = null!;
     private WidgetSwitchFade _switchFade = null!;
 
     /// <summary>The pill is on screen. Without an account the full layout keeps its connect message.</summary>
     public bool IsMini => _mini && _models.Count > 0;
     public WidgetMiniView MiniView => MiniPanel;
-    public WidgetMiniTray? MiniTray => _tray;
+    public WidgetTray Tray => _tray;
 
     private (double Width, double Height) MiniSize() =>
         (WidgetMiniLayout.Width(_models.Count) * ZoomScale, WidgetMiniLayout.Height * ZoomScale);
@@ -27,16 +27,17 @@ public partial class FloatingWidget
     {
         _switchFade = new WidgetSwitchFade(this, WidgetRoot);
         MiniPanel.Activated += ActivateMini;
-        MouseEnter += (_, _) => { if (IsMini && _drag is null) _tray?.RequestShow(); };
-        MouseLeave += (_, _) => _tray?.RequestHide();
-        MiniPanel.GotKeyboardFocus += (_, _) =>
+        _tray = CreateTray();
+        MouseEnter += (_, _) => { if (_drag is null) _tray.RequestShow(); };
+        MouseLeave += (_, _) => _tray.RequestHide();
+        WidgetRoot.GotKeyboardFocus += (_, _) =>
         {
-            if (IsMini && InputManager.Current.MostRecentInputDevice is KeyboardDevice) _tray?.RequestShow();
+            if (InputManager.Current.MostRecentInputDevice is KeyboardDevice) _tray.RequestShow();
         };
-        MiniPanel.LostKeyboardFocus += (_, _) => { if (!IsMouseOver) _tray?.RequestHide(); };
-        IsVisibleChanged += (_, _) => { if (!IsVisible) _tray?.HideNow(); };
+        WidgetRoot.LostKeyboardFocus += (_, _) => { if (!IsMouseOver) _tray.RequestHide(); };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) _tray.HideNow(); };
         // Before Closed, so a size chosen in the last moment is still saved through this widget.
-        Closing += (_, _) => _tray?.Close();
+        Closing += (_, _) => _tray.Close();
     }
 
     private void ApplyMini(bool mini)
@@ -46,13 +47,6 @@ public partial class FloatingWidget
         if (_models.Count > 0) _switchFade.Begin();
         var keyboard = IsKeyboardFocusWithin;
         _mini = mini;
-        if (mini)
-        {
-            _tray ??= CreateTray();
-            _tray.SetZoom(ZoomPercent);
-            _tray.SetRefreshing(!WidgetRefreshButton.IsEnabled);
-            _tray.SetGroundOpacity(WidgetBackdrop.Opacity);
-        }
         // The module grid may have been built for another account count while the pill was shown.
         _shape = (-1, -1, -1);
         ShowMini();
@@ -60,17 +54,21 @@ public partial class FloatingWidget
         if (keyboard && IsMini) MiniPanel.Segments.FirstOrDefault(segment => segment.Model?.IsExpanded == true)?.Focus();
     }
 
-    private WidgetMiniTray CreateTray()
+    private WidgetTray CreateTray()
     {
-        var tray = new WidgetMiniTray(this, (Style)FindResource("WidgetIconButton"), ChooseTraySide);
+        var tray = new WidgetTray(this, (Style)FindResource("WidgetIconButton"), ChooseTraySide);
         tray.ZoomChosen += percent => SetZoom(percent);
         tray.RefreshRequested += () => RefreshRequested?.Invoke();
-        tray.FullWidgetRequested += () => FullWidgetRequested?.Invoke();
+        tray.SwitchRequested += () => (IsMini ? FullWidgetRequested : MiniWidgetRequested)?.Invoke();
+        // Hides the widget surface only. Turning the setting off is the app's job; this never exits.
+        tray.CloseRequested += () => CloseRequested?.Invoke();
+        tray.SettingsRequested += () => SettingsRequested?.Invoke();
         tray.ContextMenuRequested += () => ContextMenuRequested?.Invoke();
         tray.FocusLeaving += forward =>
         {
-            if (MiniPanel.Segments.Count == 0) return;
-            (forward ? MiniPanel.Segments[0] : MiniPanel.Segments[^1]).Focus();
+            var stops = AccountStops;
+            if (stops.Count == 0) Focus();
+            else stops[forward ? 0 : ^1].Focus();
         };
         return tray;
     }
@@ -82,13 +80,17 @@ public partial class FloatingWidget
         if (mini) MiniPanel.Bind(_models.Select(WidgetMiniModel.From).ToArray());
         MiniPanel.Visibility = mini ? Visibility.Visible : Visibility.Collapsed;
         WidgetPanel.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
-        WidgetBackdrop.CornerRadius = new CornerRadius(mini ? WidgetMiniLayout.Height / 2 : 12);
-        if (mini) _tray?.UpdateLabels();
-        else _tray?.HideNow();
+        WidgetBackdrop.CornerRadius = new CornerRadius(mini ? WidgetMiniLayout.Height / 2 : 20);
+        _tray.SetMini(mini);
+        // Without an account there is nothing for the pill to show.
+        _tray.SwitchButton.IsEnabled = _models.Count > 0;
     }
 
-    private WidgetMiniTraySide ChooseTraySide(WidgetMiniTraySide preferred) =>
-        WidgetMiniLayout.TraySide(Left, MiniSize().Width, ZoomScale, CurrentWorkArea(_workAreas), preferred);
+    private IReadOnlyList<FrameworkElement> AccountStops => IsMini ? MiniPanel.Segments : _modules;
+
+    private WidgetTraySide ChooseTraySide(WidgetTraySide preferred) => !IsMini
+        ? WidgetMiniLayout.FullTraySide(Top, ArrangedSize().Height, ZoomScale, CurrentWorkArea(_workAreas))
+        : WidgetMiniLayout.TraySide(Left, MiniSize().Width, ZoomScale, CurrentWorkArea(_workAreas), preferred);
 
     // A dot changes which account every surface shows; an open popup follows it.
     private void ActivateMini(string profileId)
@@ -103,12 +105,12 @@ public partial class FloatingWidget
         foreach (var segment in MiniPanel.Segments) segment.Preview.Close();
     }
 
-    // Tab continues from the pill into the tools, which live in their own popup.
+    // Tab continues from the accounts into the tools, which live in their own popup.
     private bool TryMoveIntoTray(Key key, ModifierKeys modifiers)
     {
-        if (!IsMini || key != Key.Tab || modifiers is not (ModifierKeys.None or ModifierKeys.Shift)) return false;
+        if (key != Key.Tab || modifiers is not (ModifierKeys.None or ModifierKeys.Shift)) return false;
         var back = modifiers == ModifierKeys.Shift;
-        var edge = back ? MiniPanel.Segments[0] : MiniPanel.Segments[^1];
-        return edge.IsKeyboardFocused && _tray?.TakeFocus(last: back) == true;
+        var stops = AccountStops;
+        return (stops.Count == 0 || stops[back ? 0 : ^1].IsKeyboardFocused) && _tray.TakeFocus(last: back);
     }
 }

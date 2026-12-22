@@ -35,6 +35,7 @@ internal static class ModelLimitUiChecks
             foreach (var model in new[] { "Fable", LongName })
             {
                 var flyout = new FlyoutWindow();
+                flyout.ShowDetails(true);
                 try
                 {
                     Bind(flyout, Live() with { ClaudeModelLimits = [new(model, 2, DateTimeOffset.Now.AddDays(2), 50)] });
@@ -43,6 +44,10 @@ internal static class ModelLimitUiChecks
                         flyout.ApplyWindowSettings(new AppSettings { FlyoutZoomPercent = zoom });
                         var preview = directory is not null && zoom == 100 && theme != AppTheme.System && model == "Fable"
                             ? System.IO.Path.Combine(directory, $"model-limit-{language}-{theme}.png") : null;
+                        if (AccountUiChecks.CheckFoldedLines(flyout, 440 * zoom / 100d, $"{model} {language} {theme} {zoom}%",
+                                directory is not null && zoom == 150 && theme == AppTheme.Dark
+                                    ? System.IO.Path.Combine(directory, $"model-limit-folded-{model.Length}-{language}.png") : null) != 2)
+                            throw new InvalidOperationException("The folded popup lost a limit line.");
                         AccountUiChecks.Render(flyout, 440 * zoom / 100d, null, preview);
                         CheckRows(flyout, model, $"{model.Length}-char name {language} {theme} {zoom}%");
                         count++;
@@ -50,7 +55,7 @@ internal static class ModelLimitUiChecks
 
                     Bind(flyout, Live());
                     AccountUiChecks.Render(flyout, 440, null, null);
-                    Check(!Texts(Element(flyout, "CodexCard")).Any(text => text.Text.Contains(CodexDisplayFormatting.ModelLimitName(model), StringComparison.Ordinal)),
+                    Check(!Texts(Element(flyout, "FlyoutSurface")).Any(text => text.Text.Contains(CodexDisplayFormatting.ModelLimitName(model), StringComparison.Ordinal)),
                         $"{language} {theme}: a model row stayed after a sample without one.");
                 }
                 finally { flyout.Close(); }
@@ -61,7 +66,11 @@ internal static class ModelLimitUiChecks
 
     private static void CheckRows(FlyoutWindow flyout, string model, string label)
     {
-        var card = Element(flyout, "CodexCard");
+        var card = Element(flyout, "DetailsPanel");
+        // The folded popup names the model limit too: its own line, value and bar.
+        var line = Texts(Element(flyout, "LimitRows")).ToArray();
+        Check(line.Any(text => text.Text.Contains(CodexDisplayFormatting.ModelLimitName(model), StringComparison.Ordinal))
+            && line.Any(text => text.Text == "98%"), $"{label}: the model limit is missing from the compact lines.");
         var shown = CodexDisplayFormatting.ModelLimitName(model);
         var below = Texts(Element(flyout, "CodexSecondaryRows")).ToArray();
         var beside = Texts(Element(flyout, "CodexRows"));

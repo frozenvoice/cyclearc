@@ -15,19 +15,23 @@ public partial class FloatingWidget
 
     private WidgetGridLayout ArrangeModules(int count, ScreenRect area)
     {
-        WidgetHeader.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-        var headerHeight = WidgetHeader.DesiredSize.Height + WidgetHeader.Margin.Bottom;
         var heights = new double[_modules.Count];
         for (var i = 0; i < _modules.Count; i++)
         {
             _modules[i].Measure(new System.Windows.Size(ModuleWidth, double.PositiveInfinity));
             heights[i] = _modules[i].DesiredSize.Height;
         }
+        if (count == 0)
+        {
+            // Without an account the message is the whole widget.
+            EmptyStateText.Measure(new System.Windows.Size(ModuleWidth, double.PositiveInfinity));
+            heights = [EmptyStateText.DesiredSize.Height];
+        }
         // Children measure unscaled under the LayoutTransform, so the work area is divided by
         // the scale to compare like with like. Wrapping then matches what the scaled widget
         // actually occupies on screen.
         var unscaled = ScaleWorkArea(area, 1 / Math.Max(ZoomScale, 0.01));
-        var layout = WidgetGridLayout.For(count, headerHeight, heights, unscaled,
+        var layout = WidgetGridLayout.For(count, headerHeight: 0, heights, unscaled,
             System.Windows.SystemParameters.VerticalScrollBarWidth, ModuleWidth);
         // Zoom is part of the shape: the same account and column counts at a different scale
         // still need the grid rebuilt and remeasured.
@@ -36,7 +40,6 @@ public partial class FloatingWidget
         // Only a grid that no longer fits the monitor scrolls; the panel itself never shrinks text.
         // A grid that fits stays unconstrained, so a sub-pixel rounding difference cannot
         // introduce a scrollbar the layout did not ask for.
-        FitHeader(layout);
         ModuleScroller.MaxHeight = layout.Scrolls ? layout.ModuleViewportHeight : double.PositiveInfinity;
         return layout;
     }

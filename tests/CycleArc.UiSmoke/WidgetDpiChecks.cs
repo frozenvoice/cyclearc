@@ -152,9 +152,6 @@ internal static class WidgetDpiChecks
         WidgetMultiAccountChecks.CheckAlignment(widget, context);
         var content = (FrameworkElement)widget.Content;
         var scale = VisualTreeHelper.GetDpi(content).DpiScaleY;
-        var header = (FrameworkElement)widget.FindName("WidgetHeader");
-        var title = (TextBlock)widget.FindName("ProductTitle");
-        if (title.Text != "CycleArc") throw new InvalidOperationException($"Widget product title is incorrect ({context}).");
         if (widget.Modules.Count == 0) throw new InvalidOperationException($"Widget rendered no account module ({context}).");
         var layout = widget.LastLayout ?? throw new InvalidOperationException($"Widget produced no layout ({context}).");
         foreach (var module in widget.Modules)
@@ -162,10 +159,6 @@ internal static class WidgetDpiChecks
             if (Math.Abs(module.ActualWidth - WidgetGridLayout.ModuleWidth) > 0.51)
                 throw new InvalidOperationException(
                     $"Module width drifted from the fixed {WidgetGridLayout.ModuleWidth} DIP ({context}): {module.ActualWidth}.");
-            var moduleTop = module.TranslatePoint(new Point(), content).Y;
-            var headerBottom = header.TranslatePoint(new Point(0, header.ActualHeight), content).Y;
-            if (moduleTop + 0.01 < headerBottom)
-                throw new InvalidOperationException($"An account module overlaps the header ({context}).");
             var name = module.NameText;
             var badge = module.Badge;
             var nameRight = name.TranslatePoint(new Point(name.ActualWidth, 0), module).X;
@@ -180,7 +173,7 @@ internal static class WidgetDpiChecks
                 var remainingLeft = line.RemainingText.TranslatePoint(new Point(), module).X;
                 if (periodRight > remainingLeft + 0.01)
                     throw new InvalidOperationException($"Period label overlaps its remaining value ({context}).");
-                if (line.RemainingText.ActualWidth + 0.5 < line.RemainingText.DesiredSize.Width
+                if (line.RemainingText.ActualWidth + line.RemainingText.Margin.Left + 0.5 < line.RemainingText.DesiredSize.Width
                     || line.ResetText.ActualWidth + line.ResetText.Margin.Left + 0.5 < line.ResetText.DesiredSize.Width)
                     throw new InvalidOperationException($"A quota or reset value is clipped ({context}).");
             }
@@ -217,7 +210,7 @@ internal static class WidgetDpiChecks
                             : Math.Abs(cadenceBounds.Top - resetBounds.Top) <= 1.01
                                 && cadenceBounds.Right <= resetBounds.Left + 1.01;
                         if (!ReferenceEquals(cadence.Parent, reset.Parent) || !separated
-                            || stacked && cadence.DesiredSize.Width + reset.DesiredSize.Width
+                            || stacked && cadence.DesiredSize.Width + reset.DesiredSize.Width + 6 // the gap between them on one row
                                 <= ((Grid)reset.Parent).ActualWidth
                             || resetBounds.Right > module.ActualWidth + 1.01
                             || cadence.ActualWidth + cadence.Margin.Left + 1.01 < cadence.DesiredSize.Width

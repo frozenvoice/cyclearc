@@ -21,8 +21,11 @@ public partial class FlyoutWindow
         {
             _historyPanel = new UsageHistoryPanel();
             HistoryHost.Children.Add(_historyPanel);
+            _historyPanel.Expanded += (_, _) => ApplyHistoryLink();
+            _historyPanel.Collapsed += (_, _) => ApplyHistoryLink();
         }
         _historyPanel.Bind(account, HistoryReader);
+        ApplyHistoryLink();
     }
 }
 
@@ -56,7 +59,7 @@ public sealed class UsageHistoryPanel : Expander
     private TimeSpan Span => _range.SelectedIndex == 1 ? TimeSpan.FromDays(7) : _range.SelectedIndex == 2 ? TimeSpan.FromDays(30) : TimeSpan.FromHours(24);
     public UsageHistoryPanel()
     {
-        Margin = new Thickness(12, 12, 12, 0);
+        Margin = new Thickness(0, 10, 0, 0);
         var content = new StackPanel();
         var controls = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 8, 0, 0) };
         _range.SelectedIndex = 0;

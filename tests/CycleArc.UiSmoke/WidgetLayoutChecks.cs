@@ -79,35 +79,13 @@ internal static class WidgetLayoutChecks
                 widget.BindAccounts(accounts, accounts[0].Profile.Id, UsagePeriodPreference.Auto, Wide, Now);
                 Layout(widget);
 
-                var button = (Button)widget.FindName("WidgetRefreshButton");
-                var settings = (Button)widget.FindName("WidgetSettingsButton");
-                var close = (Button)widget.FindName("WidgetCloseButton");
-                Check(button.Visibility == Visibility.Visible && button.IsEnabled,
-                    $"The widget refresh button is not available at {accountCount} account(s).");
+                var button = widget.Tray.RefreshButton;
+                var settings = widget.Tray.SettingsButton;
+                var close = widget.Tray.CloseButton;
+                Check(button.IsEnabled, $"The widget refresh button is not available at {accountCount} account(s).");
                 checks++;
 
-                // Left of Settings, which stays left of Close.
-                var header = (FrameworkElement)widget.FindName("WidgetHeader");
-                var buttonBox = button.TransformToAncestor(header).TransformBounds(new Rect(button.RenderSize));
-                var settingsBox = settings.TransformToAncestor(header).TransformBounds(new Rect(settings.RenderSize));
-                var closeBox = close.TransformToAncestor(header).TransformBounds(new Rect(close.RenderSize));
-                Check(buttonBox.Right <= settingsBox.Left + 0.1 && settingsBox.Right <= closeBox.Left + 0.1,
-                    $"Header order is not refresh, settings, close at {accountCount} account(s).");
-                checks++;
-
-                // Targets use existing header padding/gap above and below the 22-DIP row.
-                // Check actual widget clipping and module input overlap, not row containment.
-                var content = (FrameworkElement)widget.Content;
-                var moduleBox = widget.Modules[0].TransformToAncestor(content).TransformBounds(new Rect(widget.Modules[0].RenderSize));
-                foreach (var action in new[] { button, settings, close })
-                {
-                    var actionBox = action.TransformToAncestor(content).TransformBounds(new Rect(action.RenderSize));
-                    Check(actionBox.Left >= -0.1 && actionBox.Top >= -0.1
-                        && actionBox.Right <= content.ActualWidth + 0.1 && actionBox.Bottom <= content.ActualHeight + 0.1
-                        && actionBox.Bottom <= moduleBox.Top + 0.1,
-                        $"{action.Name} is clipped or overlaps module input at {accountCount} account(s).");
-                }
-                checks++;
+                Check(!ReferenceEquals(settings, close), "Settings and Close are one button.");
 
                 // A click on the button is not a window drag and not an account press.
                 Check(!FloatingWidget.ShouldBeginWindowDrag(button),
@@ -119,25 +97,18 @@ internal static class WidgetLayoutChecks
                     $"One refresh click raised {Volatile.Read(ref raised)} refresh requests.");
                 checks++;
 
-                // A disabled button takes no mouse input, so a second click cannot reach the
-                // handler at all. Requests that still arrive by another route - middle click,
-                // tray, the timer - are merged by CodexRefreshCoordinator, which has its own
-                // coverage; raising the Click event directly here would bypass IsEnabled and
-                // test neither of those things.
+                // The tools ignore a press while the shared refresh runs. Requests that still arrive by
+                // another route - middle click, tray, the timer - are merged by CodexRefreshCoordinator.
                 widget.SetRefreshing(true);
-                Check(!button.IsEnabled, "The refresh button stayed enabled during a refresh.");
-                checks++;
-                Check(!button.IsHitTestVisible || !button.IsEnabled,
-                    "The refresh button still accepts pointer input during a refresh.");
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(Volatile.Read(ref raised) == 1 && button.ToolTip as string == UiText.CodexRefreshing, "A press during a refresh asked for another.");
                 checks++;
 
                 // Restored the same way after success, failure or cancellation: the coordinator
                 // reports every transition and this only mirrors it.
                 widget.SetRefreshing(false);
-                Check(button.IsEnabled, "The refresh button was not restored after a refresh ended.");
-                checks++;
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Check(Volatile.Read(ref raised) == 2, "The restored refresh button did not raise a request.");
+                Check(Volatile.Read(ref raised) == 2 && button.ToolTip as string == UiText.RefreshAll, "The restored refresh button did not raise a request.");
                 checks++;
 
                 // The existing middle-click refresh and right-click menu are untouched.
@@ -175,8 +146,7 @@ internal static class WidgetLayoutChecks
         {
             widget.BindAccounts(accounts, selectedId, UsagePeriodPreference.Auto, Narrow, Now);
             Layout(widget);
-            var header = (FrameworkElement)widget.FindName("WidgetHeader");
-            var headerHeight = header.DesiredSize.Height + header.Margin.Bottom;
+            const double headerHeight = 0;
             var heights = widget.Modules.Select(module =>
             {
                 module.Measure(new Size(WidgetGridLayout.ModuleWidth, double.PositiveInfinity));
@@ -214,7 +184,7 @@ internal static class WidgetLayoutChecks
             Check(content.DesiredSize.Height <= layout.Height + 2,
                 $"{suffix}: rendered height {content.DesiredSize.Height} exceeds layout {layout.Height}; "
                 + $"dpi={VisualTreeHelper.GetDpi(widget).DpiScaleY}/{VisualTreeHelper.GetDpi(content).DpiScaleY}, "
-                + $"header={header.DesiredSize.Height}+{header.Margin.Bottom}, viewport={layout.ModuleViewportHeight}, "
+                + $"viewport={layout.ModuleViewportHeight}, "
                 + $"scroller={((FrameworkElement)widget.FindName("ModuleScroller")).DesiredSize.Height}.");
             Check(content.DesiredSize.Width <= layout.Width + layout.HairlineRoundingSlack(1) + 1.01,
                 $"{suffix}: rendered width {content.DesiredSize.Width} exceeds layout {layout.Width}.");
@@ -631,7 +601,6 @@ internal static class WidgetLayoutChecks
 
             var beforeStatus = (window.Left, window.Top, Moved: moved.Count);
             var beforeModule = window.Modules[0].DesiredSize.Height;
-            var beforeHeader = ((FrameworkElement)window.FindName("WidgetHeader")).DesiredSize.Height;
             var refreshing = both with { Snapshot = both.Snapshot.AsRefreshing() };
             controller.Update(settings, UsageAccountOverview.Create([refreshing], refreshing.Profile.Id));
             Pump();
@@ -644,10 +613,9 @@ internal static class WidgetLayoutChecks
             var refreshLayout = window.LastLayout!.Height;
             var refreshNative = NativeDipSize(window);
             var refreshModule = window.Modules[0].DesiredSize.Height;
-            var refreshHeader = ((FrameworkElement)window.FindName("WidgetHeader")).DesiredSize.Height;
             Check(Math.Abs(refreshLayout - bothLayout) < 0.01
                 && Math.Abs(refreshNative.Height - bothNative.Height) < 0.01,
-                $"Refresh status changed the arranged or HWND height (layout {bothLayout} → {refreshLayout}, HWND {bothNative.Height} → {refreshNative.Height}, module {beforeModule} → {refreshModule}, header {beforeHeader} → {refreshHeader}).");
+                $"Refresh status changed the arranged or HWND height (layout {bothLayout} → {refreshLayout}, HWND {bothNative.Height} → {refreshNative.Height}, module {beforeModule} → {refreshModule}).");
 
             var stale = both with { Snapshot = both.Snapshot with { Status = CodexQuotaStatus.Stale } };
             controller.Update(settings, UsageAccountOverview.Create([stale], stale.Profile.Id));
@@ -1087,7 +1055,7 @@ internal static class WidgetLayoutChecks
         try
         {
             widget.BindAccounts(MixedHeights(), "mix-a", UsagePeriodPreference.Auto,
-                [TestDesktop.Area(0, 0, 760, 280)], Now);
+                [TestDesktop.Area(0, 0, 760, 210)], Now);
             widget.Show();
             Pump();
             Layout(widget);
@@ -1104,10 +1072,9 @@ internal static class WidgetLayoutChecks
                 "Scrollbar chrome is classified as a window-drag source.");
             Check(FloatingWidget.ShouldBeginWindowDrag(widget.Modules[0]),
                 "An account module is no longer a window-drag source.");
-            var header = (FrameworkElement)widget.FindName("WidgetHeader");
-            Check(FloatingWidget.ShouldBeginWindowDrag(header),
-                "The header is no longer a window-drag source.");
-            Check(!FloatingWidget.ShouldBeginWindowDrag((DependencyObject)widget.FindName("WidgetCloseButton")),
+            Check(FloatingWidget.ShouldBeginWindowDrag((DependencyObject)widget.FindName("WidgetPanel")),
+                "The widget's edge is no longer a window-drag source.");
+            Check(!FloatingWidget.ShouldBeginWindowDrag(widget.Tray.CloseButton),
                 "Close is no longer excluded from window drag.");
 
             var left = widget.Left;
@@ -1181,9 +1148,9 @@ internal static class WidgetLayoutChecks
             $"{name}: scrolling cannot reach the last period of the last account ({bounds.Bottom} > {scroller.ViewportHeight}).");
         foreach (var line in last.Periods)
         {
-            Check(line.RemainingText.ActualWidth + 0.5 >= line.RemainingText.DesiredSize.Width
-                && line.ResetText.ActualWidth + line.ResetText.Margin.Left + 0.5 >= line.ResetText.DesiredSize.Width,
-                $"{name}: a quota or reset value is clipped on the last account.");
+            Check(line.RemainingText.ActualWidth + line.RemainingText.Margin.Left + 1 >= line.RemainingText.DesiredSize.Width
+                && line.ResetText.ActualWidth + line.ResetText.Margin.Left + 1 >= line.ResetText.DesiredSize.Width,
+                $"{name}: a quota or reset value is clipped on the last account: {line.RemainingText.Text} {line.RemainingText.ActualWidth}/{line.RemainingText.DesiredSize.Width}, {line.ResetText.Text} {line.ResetText.ActualWidth}+{line.ResetText.Margin.Left}/{line.ResetText.DesiredSize.Width}, name {line.PeriodText.ActualWidth}, row {line.ActualWidth}.");
         }
     }
 

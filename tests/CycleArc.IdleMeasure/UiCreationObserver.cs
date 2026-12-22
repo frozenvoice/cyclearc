@@ -7,11 +7,11 @@ using CycleArc.UI;
 namespace CycleArc.IdleMeasure;
 
 /// <summary>Cumulative count of displayed UI objects that were not displayed at the previous observation.</summary>
-internal sealed record UiCreationCounts(long Observations, long AccountRows, long RowAvatars, long SelectedAvatars,
+internal sealed record UiCreationCounts(long Observations, long AccountRows, long RowAvatars,
     long WidgetAvatars, long FlyoutDetailRows, long TrayIcons)
 {
     public UiCreationCounts Minus(UiCreationCounts before) => new(Observations - before.Observations,
-        AccountRows - before.AccountRows, RowAvatars - before.RowAvatars, SelectedAvatars - before.SelectedAvatars,
+        AccountRows - before.AccountRows, RowAvatars - before.RowAvatars,
         WidgetAvatars - before.WidgetAvatars, FlyoutDetailRows - before.FlyoutDetailRows, TrayIcons - before.TrayIcons);
 }
 
@@ -26,12 +26,12 @@ internal sealed class UiCreationObserver(Func<FlyoutWindow?> flyout, Func<Floati
     private static readonly FieldInfo ModuleAvatarField = typeof(WidgetAccountModuleView).GetField("_avatarHost",
         BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new MissingFieldException(nameof(WidgetAccountModuleView), "_avatarHost");
     private static readonly string[] DetailLists = ["CodexRows", "CodexSecondaryRows", "UsageCreditsRows", "CreditExpiryRows"];
-    private readonly Generation _rows = new(), _rowAvatars = new(), _selectedAvatars = new(), _widgetAvatars = new(),
+    private readonly Generation _rows = new(), _rowAvatars = new(), _widgetAvatars = new(),
         _detailRows = new(), _trayIcons = new();
     private long _observations;
 
     public UiCreationCounts Counts => new(_observations, _rows.Created, _rowAvatars.Created,
-        _selectedAvatars.Created, _widgetAvatars.Created, _detailRows.Created, _trayIcons.Created);
+        _widgetAvatars.Created, _detailRows.Created, _trayIcons.Created);
 
     public void Observe()
     {
@@ -40,7 +40,6 @@ internal sealed class UiCreationObserver(Func<FlyoutWindow?> flyout, Func<Floati
         var rows = popup?.FindName("AccountOverview") is ItemsControl overview ? overview.Items.Cast<object>().ToArray() : [];
         _rows.Replace(rows);
         _rowAvatars.Replace(rows.OfType<DependencyObject>().SelectMany(Avatars).ToArray());
-        _selectedAvatars.Replace(popup?.FindName("SelectedAvatarHost") is ContentControl { Content: { } avatar } ? [avatar] : []);
         _detailRows.Replace(popup is null ? [] : DetailLists.SelectMany(name =>
             popup.FindName(name) is ItemsControl list ? list.Items.Cast<object>() : []).ToArray());
         _widgetAvatars.Replace(widget()?.CurrentWindow?.Modules

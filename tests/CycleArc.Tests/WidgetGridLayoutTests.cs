@@ -126,7 +126,7 @@ public class WidgetGridLayoutTests
     public void AScrollingGridReservesScrollbarWidthSoTheLastColumnIsNotClipped()
     {
         var heights = Enumerable.Repeat(150d, 5).ToArray();
-        var fitsThree = new ScreenRect(0, 0, 760, 280);
+        var fitsThree = new ScreenRect(0, 0, 780, 280);
         var without = WidgetGridLayout.For(5, Header, heights, fitsThree, scrollbarWidth: 0);
         var withBar = WidgetGridLayout.For(5, Header, heights, fitsThree, scrollbarWidth: 17);
         Assert.True(without.Scrolls);
@@ -140,7 +140,7 @@ public class WidgetGridLayoutTests
     public void ScrollbarWidthCanWrapOneFewerColumnWhenTheWorkAreaIsTight()
     {
         var heights = Enumerable.Repeat(150d, 5).ToArray();
-        var tight = new ScreenRect(0, 0, 740, 280);
+        var tight = new ScreenRect(0, 0, 760, 280);
         var without = WidgetGridLayout.For(5, Header, heights, tight, scrollbarWidth: 0);
         var withBar = WidgetGridLayout.For(5, Header, heights, tight, scrollbarWidth: 17);
         Assert.Equal(3, without.Columns);

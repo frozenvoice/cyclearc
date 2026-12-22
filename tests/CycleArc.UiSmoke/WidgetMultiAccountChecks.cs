@@ -71,9 +71,8 @@ internal static class WidgetMultiAccountChecks
             var layout = widget.LastLayout!;
             Check(layout.Columns == expectColumns && layout.Rows == expectRows,
                 $"{name}: expected {expectColumns}x{expectRows}, produced {layout.Columns}x{layout.Rows}.");
-            Check(((System.Windows.Controls.TextBlock)widget.FindName("AccountCountText")).Text
-                == UiText.WidgetAccountsConnected(accounts.Count),
-                $"{name}: the header is not the short account-count label.");
+            Check(widget.ToolTip as string == UiText.ProductName + " · " + UiText.WidgetAccountsConnected(accounts.Count),
+                $"{name}: the widget does not say what it is and how many accounts it shows.");
             Check(layout.Width <= workAreas[0].Width - (2 * WidgetGridLayout.EdgeMargin),
                 $"{name}: the widget is wider than the work area ({layout.Width} in {workAreas[0].Width}).");
             Check(widget.Modules.Count == accounts.Count, $"{name}: an account module is missing.");
@@ -88,38 +87,18 @@ internal static class WidgetMultiAccountChecks
         finally { widget.Close(); }
     }
 
-    // The selected account is a lifted surface with a neutral border and one short accent pill;
-    // the accent never outlines the module, and the others keep the bare ground and full contrast.
+    // The selected account is one lifted surface without an outline; the others keep the bare
+    // ground and full contrast. High contrast adds a border, checked with the keyboard states.
     private static void CheckSelection(FloatingWidget widget, string name, string selectedId)
     {
         Check(widget.Modules.Count(module => module.IsSelected) == 1
             && widget.Modules.Single(module => module.IsSelected).ProfileId == selectedId,
             $"{name}: exactly the selected account must be marked.");
-        var accent = widget.FindResource("AccentBrush");
         foreach (var module in widget.Modules)
         {
-            var pill = module.SelectionPill;
-            Check(module.BorderBrush != accent, $"{name}: the accent outlines a module.");
-            if (module.IsSelected)
-            {
-                Check(module.Background == widget.FindResource("WidgetModuleSelectedBrush")
-                    && module.BorderBrush == widget.FindResource("LineBrush"),
-                    $"{name}: the selected surface is not the lifted neutral surface.");
-                Check(pill.Visibility == Visibility.Visible && ((Border)pill).Background == accent
-                    && Math.Abs(pill.ActualWidth - WidgetAccountModuleView.SelectionPillWidth) < .5
-                    && Math.Abs(pill.ActualHeight - WidgetAccountModuleView.SelectionPillHeight) < .5,
-                    $"{name}: the selection pill is missing or resized ({pill.ActualWidth}x{pill.ActualHeight}).");
-                var bounds = pill.TransformToAncestor(module).TransformBounds(new Rect(pill.RenderSize));
-                Check(bounds.Left >= module.BorderThickness.Left - .01 && bounds.Right <= module.Padding.Left + module.BorderThickness.Left
-                    && bounds.Top >= 0 && bounds.Bottom <= module.ActualHeight,
-                    $"{name}: the selection pill leaves the module's left padding ({bounds}).");
-            }
-            else
-            {
-                Check(module.Background == Brushes.Transparent && module.BorderBrush == Brushes.Transparent
-                    && pill.Visibility != Visibility.Visible, $"{name}: an unselected account is marked.");
-                Check(module.NameText.Opacity == 1 && module.Opacity == 1, $"{name}: an unselected account is dimmed.");
-            }
+            Check(module.Background == (module.IsSelected ? widget.FindResource("WidgetModuleSelectedBrush") : Brushes.Transparent)
+                && module.BorderBrush == Brushes.Transparent, $"{name}: selection is not one lifted surface.");
+            Check(module.NameText.Opacity == 1 && module.Opacity == 1, $"{name}: an account is dimmed.");
         }
     }
 
@@ -127,9 +106,6 @@ internal static class WidgetMultiAccountChecks
     {
         CheckAlignment(widget, name);
         var content = (FrameworkElement)widget.Content;
-        var header = (FrameworkElement)widget.FindName("WidgetHeader");
-        Check(AccountUiChecks.Descendants<TextBlock>(content)
-            .Count(text => text.Text == UiText.ProductName) == 1, $"{name}: the header is repeated per account.");
         foreach (var module in widget.Modules)
         {
             var model = module.Model!;
@@ -138,8 +114,8 @@ internal static class WidgetMultiAccountChecks
             Check(module.Periods.Count == model.Periods.Count, $"{name}: a period line is missing.");
             foreach (var line in module.Periods)
             {
-                Check(line.RemainingText.ActualWidth + 0.5 >= line.RemainingText.DesiredSize.Width
-                    && line.ResetText.ActualWidth + 0.5 >= line.ResetText.DesiredSize.Width,
+                Check(line.RemainingText.ActualWidth + line.RemainingText.Margin.Left + 0.5 >= line.RemainingText.DesiredSize.Width
+                    && line.ResetText.ActualWidth + line.ResetText.Margin.Left + 0.5 >= line.ResetText.DesiredSize.Width,
                     $"{name}: a quota or reset value is clipped.");
                 Check(!line.ResetText.Text.Contains('-'), $"{name}: a reset countdown went negative.");
             }
@@ -148,9 +124,6 @@ internal static class WidgetMultiAccountChecks
                 $"{name}: a module is clipped by the widget panel.");
             Check(module.ToolTip is string tip && tip.StartsWith(model.DisplayName, StringComparison.Ordinal),
                 $"{name}: the full identity is not in the module tooltip.");
-            Check(module.TranslatePoint(new Point(), content).Y + 0.01
-                >= header.TranslatePoint(new Point(0, header.ActualHeight), content).Y,
-                $"{name}: a module overlaps the header.");
         }
     }
 
@@ -195,14 +168,25 @@ internal static class WidgetMultiAccountChecks
                 Check(Math.Abs(labelBaseline - remainingBaseline) <= tolerance,
                     $"{name}: a period label and remaining value have different baselines.");
                 if (!cursor)
-                    Check(Math.Abs(Bounds(line.RemainingText).Right - Bounds(line.ResetText).Right) <= tolerance,
-                        $"{name}: remaining and reset values have different right edges.");
+                {
+                    Check(Math.Abs(Bounds(line.RemainingText).Right - Bounds(module.Periods[0].RemainingText).Right) <= tolerance,
+                        $"{name}: remaining values have different right edges.");
+                    // Name, countdown, value: three columns on one row, unless a long state took its own.
+                    if (line.ResetText.IsVisible && Grid.GetRow(line.ResetText) == 0)
+                        Check(Bounds(line.PeriodText).Right <= Bounds(line.ResetText).Left + tolerance
+                            && Bounds(line.ResetText).Right <= Bounds(line.RemainingText).Left + tolerance,
+                            $"{name}: a countdown is not between its name and value.");
+                }
             }
             if (!cursor)
             {
-                Check(Math.Abs(periodBounds.Top + periodBounds.Height / 2 - ringCenter) <= tolerance,
-                    $"{name}: the period block is not centered beside its ring.");
-                Check(periodBounds.Top >= ringBounds.Top - tolerance && periodBounds.Bottom <= ringBounds.Bottom + tolerance,
+                // One limit starts where two do, so names stay level across a row.
+                var text = Rect.Union(Bounds(module.NameText), periodBounds);
+                if (module.Periods.Count == 2 && module.Periods.All(line => Grid.GetRow(line.ResetText) == 0))
+                    Check(Math.Abs(text.Top + text.Height / 2 - ringCenter) <= tolerance,
+                        $"{name}: the name and limits are not centered beside their ring ({text}, {ringBounds}).");
+                if (module.Periods.Count <= 2 && module.Periods.All(line => Grid.GetRow(line.ResetText) == 0))
+                    Check(periodBounds.Top >= ringBounds.Top - tolerance && periodBounds.Bottom <= ringBounds.Bottom + tolerance,
                     $"{name}: period lines extend above or below their ring.");
             }
             var moduleBounds = Bounds(module);

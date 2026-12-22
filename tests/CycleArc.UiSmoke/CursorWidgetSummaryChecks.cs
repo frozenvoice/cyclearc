@@ -280,7 +280,7 @@ internal static class CursorWidgetSummaryChecks
             var period = model.Periods[index];
             Check(view.PeriodText.Text == period.PeriodLabel,
                 $"{name}: period {index} changed its official name.");
-            Check(view.RemainingText.Text == period.DisplayRemainingText,
+            Check(view.RemainingText.Text == period.ValueText,
                 $"{name}: period {index} changed its widget remaining text.");
 
             var labelBounds = Bounds(view.PeriodText, content);
@@ -295,7 +295,7 @@ internal static class CursorWidgetSummaryChecks
                 $"{name}: period {index} full name or value leaves its module.");
             Check(view.PeriodText.ActualWidth + tolerance >= view.PeriodText.DesiredSize.Width,
                 $"{name}: period {index} label is clipped.");
-            Check(view.RemainingText.ActualWidth + tolerance >= view.RemainingText.DesiredSize.Width,
+            Check(view.RemainingText.ActualWidth + view.RemainingText.Margin.Left + tolerance >= view.RemainingText.DesiredSize.Width,
                 $"{name}: period {index} value is clipped.");
 
             if (model.Provider == UsageProviderId.Cursor)
@@ -336,7 +336,7 @@ internal static class CursorWidgetSummaryChecks
                             + $"cadence={cadenceBounds}, reset={resetBounds}, "
                             + $"widths={view.CadenceText.ActualWidth}/{view.CadenceText.DesiredSize.Width}, "
                             + $"{view.ResetText.ActualWidth}/{view.ResetText.DesiredSize.Width}.");
-                    Check(!stacked || view.CadenceText.DesiredSize.Width + view.ResetText.DesiredSize.Width
+                    Check(!stacked || view.CadenceText.DesiredSize.Width + view.ResetText.DesiredSize.Width + 6
                         > ((Grid)view.ResetText.Parent).ActualWidth,
                         $"{name}: Cursor period {index} added an unnecessary heading line.");
                     Check((view.ResetText.ToolTip is null) == (period.ResetTooltip is null),
@@ -417,8 +417,8 @@ internal static class CursorWidgetSummaryChecks
             Windows = CursorWindows().Select(window => window with { ResetsAt = null }).ToArray()
         });
         Check(views[0].ResetText.Text == UiText.ResetNotProvided
-            && Grid.GetRow(views[0].ResetText) == (UiText.IsKorean ? 0 : 1),
-            "Full localized unknown state did not fit or wrap at the fixed module width.");
+            && (Grid.GetRow(views[0].ResetText) == 1) == (views[0].CadenceText.DesiredSize.Width + views[0].ResetText.DesiredSize.Width > views[0].ActualWidth),
+            $"Full localized unknown state did not fit or wrap at the fixed module width: row {Grid.GetRow(views[0].ResetText)}, {views[0].CadenceText.DesiredSize.Width}+{views[0].ResetText.DesiredSize.Width} in {views[0].ActualWidth}.");
         Bind(CursorSnapshot());
         Check(Grid.GetRow(views[0].ResetText) == 0 && Grid.GetColumnSpan(views[0].ResetText) == 1,
             "Returning to a normal countdown kept the oversized-state heading line.");
@@ -435,7 +435,23 @@ internal static class CursorWidgetSummaryChecks
         Layout();
         Check(views.SequenceEqual(module.Periods) && views.All(view => view.ResetText.Visibility == Visibility.Visible
             && !ReferenceEquals(view.ResetText.Parent, view.CadenceText.Parent)
-            && Grid.GetColumn(view.ResetText) == 2), "Cursor reuse changed other providers' countdown rows.");
+            && Grid.GetColumn(view.ResetText) == 1), "Cursor reuse changed other providers' countdown rows.");
+        // A countdown near the width of a row must not move between one row and two on a rebind.
+        for (var minutes = 5; minutes < 7 * 1440; minutes += 397)
+        {
+            var reset = standard with { Windows = standard.Windows.Select(window => window with { ResetsAt = Now.AddMinutes(minutes) }).ToArray() };
+            double Height(CodexQuotaSnapshot snapshot)
+            {
+                var account = standardAccount with { Snapshot = snapshot };
+                module.Bind(account, WidgetAccountModel.From(account, false, now: Now));
+                Layout();
+                return module.DesiredSize.Height;
+            }
+            var first = Height(reset);
+            var spaced = Height(reset with { Windows = reset.Windows.Select(window => window with { UsedPercent = 0 }).ToArray() });
+            Check(first == Height(reset) && first == spaced && views.All(view => Grid.GetRow(view.ResetText) == 0),
+                $"A countdown of {minutes} minutes changes the account's height, or no longer fits beside its value.");
+        }
         Bind(CursorSnapshot());
         Check(views.All(view => ReferenceEquals(view.ResetText.Parent, view.CadenceText.Parent)
             && Grid.GetColumn(view.ResetText) == 1) && views[1].ResetText.Visibility == Visibility.Collapsed,

@@ -236,7 +236,8 @@ public partial class FlyoutWindow
         var scale = Math.Min(ZoomPercent / 100d, Math.Max(1, size.X - 24) / 440d);
         FlyoutScale.ScaleX = FlyoutScale.ScaleY = scale;
         Width = 440 * scale;
-        FlyoutContentScroll.MaxHeight = Math.Max(0, (size.Y - 24) / scale - 104);
+        // The account bar and footer keep their height; the content between them scrolls.
+        FlyoutSurface.MaxHeight = Math.Max(0, (size.Y - 24) / scale);
     }
 
     public void RefreshWorkArea()
@@ -264,7 +265,7 @@ public partial class FlyoutWindow
 
     private void UpdateZoomPresentation()
     {
-        TitleText.ToolTip = UiText.ZoomSizeHint(ZoomPercent);
+        TitleText.ToolTip = UiText.ProductName + " " + VersionText.Text + Environment.NewLine + UiText.ZoomSizeHint(ZoomPercent);
         UpdateZoomControls();
     }
 
@@ -328,6 +329,13 @@ public partial class FlyoutWindow
         }
         if (e.Key == Key.Escape)
         {
+            if (PeriodPopup.IsOpen)
+            {
+                e.Handled = true;
+                PeriodPopup.IsOpen = false;
+                PeriodMenuButton.Focus();
+                return;
+            }
             Hide();
         }
     }
@@ -456,9 +464,10 @@ public partial class FlyoutWindow
 
     private bool HeaderSourceIsInteractive(DependencyObject? source)
     {
-        while (source is not null && !ReferenceEquals(source, FlyoutHeaderGrid))
+        while (source is Visual && !ReferenceEquals(source, FlyoutSurface))
         {
-            if (source is System.Windows.Controls.Primitives.ButtonBase
+            if (source is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.ComboBox
+                or System.Windows.Controls.Primitives.ScrollBar or HistoryPlot
                 || ReferenceEquals(source, StatusIndicator))
             {
                 return true;
