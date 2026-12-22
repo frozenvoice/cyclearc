@@ -6,7 +6,7 @@ Windows 트레이에서 **여러 Codex·Claude·Cursor 프로필의 사용률, �
 
 선택한 계정은 상세 카드와 트레이에 표시되며, 위젯은 여러 계정을 나란히 비교하면서 선택한 계정을 강조합니다.
 
-미리보기는 합성 계정으로 촬영했습니다. 개요와 계정 상세 미리보기는 **0.14.0** 기준입니다. 다른 미리보기와 과거 비교 화면의 버전은 [이미지 가이드](images/README.md)에서 확인할 수 있습니다.
+미리보기는 합성 계정으로 촬영했습니다. 개요와 계정 상세 미리보기는 **0.14.1** 기준입니다. 다른 미리보기와 과거 비교 화면의 버전은 [이미지 가이드](images/README.md)에서 확인할 수 있습니다.
 
 **Windows x64:** 지원 중인 Windows 11 또는 Windows 10 Enterprise LTSC 1809 또는 Enterprise/IoT Enterprise LTSC 21H2 에디션을 사용하세요. Windows API 최소 버전은 1809로 유지하지만 일반 Windows 10 에디션은 .NET 10 공급업체 지원 범위 밖입니다. [OS 호환성과 이전 조건](DOTNET10-MIGRATION.md#operating-systems)을 확인하세요. 0.10.0 소스 빌드에는 .NET 10 런타임이 포함됩니다.
 
@@ -331,6 +331,7 @@ Codex 정상 서버 조회나 Claude 실시간 조회 값이면 상세 링에 **
 <p><img src="images/settings-ko-dark.png" alt="시각형 테마 선택, 묶음 설정과 현재 실행 버전을 보여주는 한국어 설정 창" width="780"></p>
 <p><img src="images/compact-widget-ko-light.png" alt="간단히 표시를 켠 밝은 위젯: 이름과 주간 링만 보이는 합성 Codex 계정 세 개" width="474"></p>
 <p><img src="images/mini-widget-ko-light.png" alt="밝은 미니 위젯: 남은 12%와 23시간을 보여주는 Claude와 점으로 표시한 두 합성 계정" width="285"></p>
+<p><img src="images/mini-widget-preview-open-ko-light.png" alt="밝은 미니 위젯의 펼쳐진 계정 위에 뜬 미리보기: Claude의 5시간 한도는 76%, 주간 한도는 12% 남음" width="302"></p>
 <p><img src="images/tray-menu-ko-dark.png" alt="열기, 위젯 표시, 모두 새로고침, 계정·위젯 하위 메뉴, 설정, 종료가 있는 어두운 트레이 메뉴" width="265"></p>
 시스템 테마를 선택하면 Windows 테마 변경을 바로 반영합니다.
 화면 밖으로 벗어난 위젯은 연결된 화면 안으로 복구하며, 설정 → 위젯 → 위치 초기화 후 적용하거나 저장하면 기본 화면으로 이동하고 위젯 창도 새로 만듭니다. Windows가 표시 중으로 보고하는데 위젯이 보이지 않는 경우에도 복구할 수 있습니다.

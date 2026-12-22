@@ -342,7 +342,9 @@ internal static class WidgetMiniChecks
         foreach (var (content, bounds) in parts)
         {
             var size = new Size(bounds.Width, bounds.Height);
-            var own = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
+            // Bounds are device pixels, so the content is drawn at the scale that fills them.
+            var dpi = 96 * VisualTreeHelper.GetDpi(content).DpiScaleX;
+            var own = new RenderTargetBitmap((int)size.Width, (int)size.Height, dpi, dpi, PixelFormats.Pbgra32);
             own.Render(content);
             var placed = new DrawingVisual();
             using (var drawing = placed.RenderOpen())

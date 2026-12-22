@@ -11,12 +11,15 @@ Reproduce after a Release build with `--widget-mini artifacts/previews`
 
 `mini-widget-preview-en-dark.png` was added on **2026-12-22**: a dot's preview above the pill, as
 placed on screen, from the same command (`mini-preview-placed-en-dark.png`).
+`mini-widget-preview-open-en-dark.png` and `mini-widget-preview-open-ko-light.png` were added the same
+day from the **0.14.1** Release build on a 125% host: the same preview above the open account
+(`mini-preview-placed-open-{en-dark,ko-light}.png`).
 
 On **2026-12-22**, the 18 `overview-{dark,light}.png`,
 `accounts-overview-{en,ko}-{dark,light}.png`, `claude-live-{en,ko}-{dark,light}.png`,
 `claude-waiting-{en,ko}-{dark,light}.png` and `claude-overview-{en,ko}-{dark,light}.png`
-previews were refreshed from the **0.14.0** Release build, with synthetic accounts at 100% app
-zoom on a 100% host-DPI desktop.
+previews were refreshed from the **0.14.1** Release build, with synthetic accounts at 100% app
+zoom on a 125% host-DPI desktop.
 Reproduce with `--usage-period-screenshots artifacts/previews` after building that version.
 
 On **2026-10-22** the `monitoring-*`, `overview-*`, `accounts-*`, `claude-live-*`,
