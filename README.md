@@ -33,7 +33,7 @@ Switch with the inward-arrows button in the widget's header, **Settings → Widg
 | Do this | To |
 | --- | --- |
 | Read a dot's color | See how urgent that account's tightest limit is |
-| Rest the pointer on a dot | Preview its limits and reset times without switching |
+| Rest the pointer on an account or a dot | Preview its limits and reset times without switching |
 | Click a dot | Switch CycleArc to that account |
 | Click the open account | Show or hide its detail popup |
 | Point at the pill | Bring up zoom, refresh and full-widget buttons beside it |

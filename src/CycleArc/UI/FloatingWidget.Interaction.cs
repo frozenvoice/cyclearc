@@ -141,6 +141,8 @@ public partial class FloatingWidget
             {
                 // Keep Ctrl +/- on the widget after a switch; opening details moves on to the popup.
                 TakeKeyboardFocus();
+                // Focusing the window alone returns the keyboard to the account that had it last.
+                MiniPanel.Segments.FirstOrDefault(segment => segment.ProfileId == pressed)?.FocusByPointer();
                 ActivateMini(pressed);
                 return;
             }

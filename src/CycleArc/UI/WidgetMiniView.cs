@@ -117,7 +117,7 @@ public sealed class WidgetMiniSegment : Border
     private readonly int _index;
     private readonly WidgetMiniPreview _preview;
     private AnimationClock? _spinClock, _breatheClock;
-    private bool _refreshing, _done, _spacePressed;
+    private bool _refreshing, _done, _spacePressed, _showsFocus;
 
     public event Action? Activated;
     public WidgetMiniModel? Model { get; private set; }
@@ -171,6 +171,7 @@ public sealed class WidgetMiniSegment : Border
         Child = body;
 
         _preview = new WidgetMiniPreview(this);
+        ToolTip = _preview.Tip;
         ToolTipService.SetInitialShowDelay(this, WidgetMiniPreview.OpenDelay);
 
         Loaded += (_, _) => UpdateActivity();
@@ -204,10 +205,10 @@ public sealed class WidgetMiniSegment : Border
         WidgetMotion.Move(_mark, WidgetMiniMark.OpenProperty, model.IsExpanded ? 1 : 0, SwitchTime, animate);
         WidgetMotion.Move(_text, OpacityProperty, model.IsExpanded ? 1 : 0, FadeTime, animate);
 
-        // A dot has no numbers of its own to read, so it previews them; the open account explains itself in words.
-        if (model.IsExpanded) _preview.Close();
-        else _preview.Bind(model);
-        ToolTip = model.IsExpanded ? model.Tooltip : _preview.Tip;
+        // The open account shows one limit, a dot none; the same preview lists them all for both.
+        // A switch closes it, because it was opened for the other state.
+        if (previous is not null && previous.IsExpanded != model.IsExpanded) _preview.Close();
+        _preview.Bind(model);
         AutomationProperties.SetName(this, model.AccessibleName);
         AutomationProperties.SetHelpText(this, model.IsExpanded
             ? UiText.T("Press Enter or Space to open or close account details.", "Enter 또는 Space를 눌러 계정 상세를 열거나 닫습니다.")
@@ -310,6 +311,7 @@ public sealed class WidgetMiniSegment : Border
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnGotKeyboardFocus(e);
+        _showsFocus = InputManager.Current.MostRecentInputDevice is KeyboardDevice;
         ApplySurface();
     }
 
@@ -320,11 +322,19 @@ public sealed class WidgetMiniSegment : Border
         ApplySurface();
     }
 
+    /// <summary>Takes the keyboard after a click. The outline is only for somebody using the keyboard.</summary>
+    internal void FocusByPointer()
+    {
+        Focus();
+        _showsFocus = false;
+        ApplySurface();
+    }
+
     private void ApplySurface()
     {
         if (IsMouseOver) SetResourceReference(BackgroundProperty, "WidgetModuleHoverBrush");
         else Background = System.Windows.Media.Brushes.Transparent;
-        if (IsKeyboardFocused) SetResourceReference(BorderBrushProperty,
+        if (IsKeyboardFocused && _showsFocus) SetResourceReference(BorderBrushProperty,
             SystemParameters.HighContrast ? System.Windows.SystemColors.HighlightBrushKey : "AccentBrush");
         else BorderBrush = System.Windows.Media.Brushes.Transparent;
     }
@@ -334,6 +344,8 @@ public sealed class WidgetMiniSegment : Border
         base.OnKeyDown(e);
         if (Keyboard.Modifiers != ModifierKeys.None || e.Key is not (Key.Enter or Key.Space)) return;
         e.Handled = true;
+        _showsFocus = true;
+        ApplySurface();
         if (e.IsRepeat) return;
         if (e.Key == Key.Enter) Activate();
         else _spacePressed = true;
