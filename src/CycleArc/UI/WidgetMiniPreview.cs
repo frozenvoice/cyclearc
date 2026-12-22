@@ -27,7 +27,10 @@ internal sealed class WidgetMiniPreview
     public WidgetMiniPreview(WidgetMiniSegment dot)
     {
         _dot = dot;
-        foreach (var _ in Enumerable.Range(0, 4)) _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Mark, label, gap, value, gap, reset. The gaps are columns because a margin that is half a
+        // pixel at 125% rounds differently in measure and arrange, pushing the text past its column.
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(12), GridLength.Auto, new GridLength(10), GridLength.Auto })
+            _rows.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         _name.MaxWidth = _status.MaxWidth = 220;
         _status.TextWrapping = TextWrapping.Wrap;
         _status.Margin = new Thickness(0, 3, 0, 0);
@@ -69,13 +72,11 @@ internal sealed class WidgetMiniPreview
             Add(mark, row, 0);
             Add(Text(limit.Label, "MutedBrush", FontWeights.Normal, 11), row, 1);
             var value = Text(limit.RemainingText, "TextBrush", FontWeights.SemiBold, 11);
-            value.Margin = new Thickness(12, 0, 0, 0);
             value.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
-            Add(value, row, 2);
+            Add(value, row, 3);
             var reset = Text(limit.ResetText, "MutedBrush", FontWeights.Normal, 11);
-            reset.Margin = new Thickness(10, 0, 0, 0);
             reset.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
-            Add(reset, row, 3);
+            Add(reset, row, 5);
         }
     }
 

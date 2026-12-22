@@ -426,6 +426,10 @@ internal static class WidgetZoomChecks
                     VisualTreeHelper.SetRootDpi(flyout, new DpiScale(dpi, dpi));
                     VisualTreeHelper.SetRootDpi((Visual)widget.Content, new DpiScale(dpi, dpi));
                     VisualTreeHelper.SetRootDpi((Visual)flyout.Content, new DpiScale(dpi, dpi));
+                    // Injecting DPI does not measure again: parts whose space stays the same would keep
+                    // sizes rounded for the host's DPI beside new ones, which no real monitor shows.
+                    foreach (var element in AccountUiChecks.Descendants<UIElement>((Visual)widget.Content)
+                        .Concat(AccountUiChecks.Descendants<UIElement>((Visual)flyout.Content))) element.InvalidateMeasure();
                     Layout(widget);
                     AccountUiChecks.Render(flyout, 440 * percent / 100.0, null, null);
                     foreach (var (host, prefix, headerName) in new (Window, string, string)[]

@@ -133,9 +133,10 @@ internal static class WidgetMotionChecks
             Wait(0.1);
             Check(Turning(glyph) == WidgetMotion.Animates, "The icon did not resume with the widget.");
             widget.SetRefreshing(false);
+            // Checked at once: the sign lasts 1.5 s, and on a busy desktop a short wait can outlast it.
+            Check(button.IsEnabled && !Turning(glyph) && glyph.Text == "\uE73E" && Same(glyph.Foreground, "OkBrush"),
+                $"A finished refresh is not confirmed (enabled {button.IsEnabled}, turning {Turning(glyph)}, glyph U+{(int)glyph.Text[0]:X4}).");
             Wait(0.2);
-            Check(button.IsEnabled && !Turning(glyph) && glyph.Text == "\uE73E"
-                && Same(glyph.Foreground, "OkBrush"), "A finished refresh is not confirmed.");
             if (directory is not null)
                 AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-motion-done-{suffix}.png"));
             Wait(1.7);
@@ -195,7 +196,8 @@ internal static class WidgetMotionChecks
                 Check(fade.Picture is null != WidgetMotion.Animates, "The switch has no fade, or fades with Windows animations off.");
                 if (fade.Picture is { } picture)
                 {
-                    Check((picture.Left, picture.Top, picture.ActualWidth, picture.ActualHeight) == old, "The old layout does not stay where it was.");
+                    Check(Same(picture.Left, old.Left) && Same(picture.Top, old.Top) && Same(picture.ActualWidth, old.ActualWidth)
+                        && Same(picture.ActualHeight, old.ActualHeight), "The old layout does not stay where it was.");
                     var between = false;
                     var watch = Stopwatch.StartNew();
                     while (fade.Picture is not null && watch.Elapsed < TimeSpan.FromSeconds(2))
@@ -224,6 +226,9 @@ internal static class WidgetMotionChecks
             Check(widget.OwnedWindows.Count == 0 && root.Opacity == 1, "A quick switch back did not settle.");
         }
         finally { widget.Close(); fresh?.Close(); }
+
+        // Far below a pixel: sizes that are not whole DIP differ in their last bits.
+        static bool Same(double actual, double expected) => Math.Abs(actual - expected) < 0.001;
     }
 
     private static void HeaderFitsOneAccount(string? directory)
@@ -234,12 +239,14 @@ internal static class WidgetMotionChecks
             try
             {
                 var header = (FrameworkElement)widget.FindName("WidgetHeader");
+                // Borders and padding are drawn in whole pixels, so at 125% the header can gain part of one.
+                var pixel = 1 / VisualTreeHelper.GetDpi(widget).DpiScaleX;
                 foreach (var name in new[] { "WidgetZoomOutButton", "WidgetRefreshButton", "WidgetMiniButton", "WidgetSettingsButton", "WidgetCloseButton" })
                 {
                     var button = (Button)widget.FindName(name);
                     if (compact && name == "WidgetZoomOutButton") { Check(!button.IsVisible, "One compact account keeps the zoom buttons."); continue; }
                     var box = button.TransformToAncestor(header).TransformBounds(new Rect(button.RenderSize));
-                    Check(button.IsVisible && box.Left >= 23 && box.Right <= header.ActualWidth + 0.1 && header.ActualWidth <= widget.ActualWidth - 22 + 0.1,
+                    Check(button.IsVisible && box.Left >= 23 && box.Right <= header.ActualWidth + 0.1 && header.ActualWidth <= widget.ActualWidth - 22 + pixel,
                         $"compact={compact}: {name} is cut with one account ({box.Left:0.#}-{box.Right:0.#} of {header.ActualWidth:0.#}, window {widget.ActualWidth:0.#}).");
                 }
                 if (directory is not null)
