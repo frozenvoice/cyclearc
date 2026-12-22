@@ -7,7 +7,7 @@ using ToolTip = System.Windows.Controls.ToolTip;
 namespace CycleArc.UI;
 
 /// <summary>
-/// What a collapsed account has left, beside its dot. It is the dot's tooltip, so it never takes
+/// What an account has left, beside its dot or its open segment. It is their tooltip, so it never takes
 /// focus or a click, and it opens above or below the pill because the tools use its left and right.
 /// </summary>
 internal sealed class WidgetMiniPreview

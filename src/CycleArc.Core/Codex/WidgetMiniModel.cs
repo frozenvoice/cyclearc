@@ -5,7 +5,7 @@ namespace CycleArc.Codex;
 
 public enum WidgetMiniDot { Normal, Caution, NearLimit, Exhausted, Unverified }
 
-/// <summary>One limit in a dot's preview.</summary>
+/// <summary>One limit in an account's preview.</summary>
 public sealed record WidgetMiniLimit(string Label, string RemainingText, string ResetText, string BrushKey);
 
 /// <summary>
@@ -27,7 +27,6 @@ public sealed record WidgetMiniModel(
     bool IsExhausted,
     bool IsWarning,
     bool IsRefreshing,
-    string Tooltip,
     string AccessibleName)
 {
     /// <summary>Every limit, not only the one the pill shows: the dot takes the most urgent one's color.</summary>
@@ -74,8 +73,6 @@ public sealed record WidgetMiniModel(
             UsageRingBand.Exhausted => WidgetMiniDot.Exhausted,
             _ => WidgetMiniDot.Normal
         };
-        var action = model.IsSelected ? UiText.T("Click for details", "누르면 자세히 보기")
-            : UiText.T("Click to show this account", "누르면 이 계정 보기");
         var lines = new List<string> { model.DisplayName + " · " + model.Provider.Name() };
         lines.AddRange(model.Periods.Select(PeriodText));
         if (model.ShowStatusRow && model.StatusText.Length > 0) lines.Add(model.StatusText);
@@ -83,7 +80,7 @@ public sealed record WidgetMiniModel(
             model.RingRemainingValueText, ring.IsAvailable ? ring.RemainingPercent : null,
             model.Periods.FirstOrDefault(period => period.IsRepresentative)?.ShortResetText ?? CodexDeadlineFormatting.NoShortReset,
             ringBand, worst, dot, ring.IsAvailable, ring.IsAvailable && ring.IsExhausted, warning, model.IsRefreshing,
-            string.Join(Environment.NewLine, lines.Append(action)), string.Join(", ", lines))
+            string.Join(", ", lines))
         {
             Limits = model.Periods.Select(period => new WidgetMiniLimit(period.PeriodLabel, period.DisplayRemainingText, period.ResetText,
                 warning || period.Band is not { } band ? "MutedBrush" : UsageRingBands.ArcBrushKey(band))).ToArray(),

@@ -83,19 +83,19 @@ public class WidgetMiniModelTests
     {
         var model = Mini(41, 20, detail: "claude-identity-mismatch");
         Assert.Equal("?", model.RemainingText);
-        Assert.DoesNotContain("59%", model.Tooltip, StringComparison.Ordinal);
+        Assert.DoesNotContain("59%", model.AccessibleName, StringComparison.Ordinal);
         Assert.Equal(CodexDeadlineFormatting.NoShortReset, model.ResetText);
     }
 
     [Fact]
-    public void ExpansionFollowsTheSharedSelection_AndTheTooltipNamesEveryLimit()
+    public void ExpansionFollowsTheSharedSelection_AndTheAccessibleNameListsEveryLimit()
     {
         var model = Mini(41, 88, selected: true);
         Assert.True(model.IsExpanded);
         Assert.Equal("2h", model.ResetText);
-        Assert.Contains("Left 59%", model.Tooltip, StringComparison.Ordinal);
-        Assert.Contains("Left 12%", model.Tooltip, StringComparison.Ordinal);
-        Assert.Contains("Near limit", model.Tooltip, StringComparison.Ordinal);
+        Assert.Contains("Left 59%", model.AccessibleName, StringComparison.Ordinal);
+        Assert.Contains("Left 12%", model.AccessibleName, StringComparison.Ordinal);
+        Assert.Contains("Near limit", model.AccessibleName, StringComparison.Ordinal);
     }
 
     [Fact]

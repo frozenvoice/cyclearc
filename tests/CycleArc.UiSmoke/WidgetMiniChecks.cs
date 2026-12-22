@@ -50,6 +50,7 @@ internal static class WidgetMiniChecks
             SizesAndEdges();
             SwitchingKeepsTheWidth();
             ClicksAndDrags();
+            ClicksLeaveNoFocusRing();
             DotPreviewClosesAndFlips();
             ToolsZoomAndRefresh();
             KeyboardReachesTheTools();
@@ -107,9 +108,7 @@ internal static class WidgetMiniChecks
                     Check(open.Warning.IsVisible && open.ValueText.Text == "12%"
                         && widget.MiniView.Segments[0].Model!.Dot == WidgetMiniDot.Unverified,
                         "A failed check lost its last number or its marks.");
-                Check(widget.MiniView.Segments.All(segment => segment.Model!.IsExpanded
-                        ? segment.ToolTip is string tip && tip.Contains(segment.Model.Name, StringComparison.Ordinal)
-                        : ReferenceEquals(segment.ToolTip, segment.Preview.Tip)), "An account has no tooltip, or a dot has no preview.");
+                Check(widget.MiniView.Segments.All(segment => ReferenceEquals(segment.ToolTip, segment.Preview.Tip)), "An account has no preview.");
                 if (directory is not null)
                     AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"mini-widget-{name}-{suffix}-{zoom}.png"), zoom / 100d);
             }
@@ -229,7 +228,33 @@ internal static class WidgetMiniChecks
         finally { widget.Close(); }
     }
 
-    // What a dot shows under the pointer, for each kind of account, without changing the pill.
+    // Clicking gives the window the keyboard, which used to land on whichever account had it before
+    // and outline that one, whatever was clicked.
+    private static void ClicksLeaveNoFocusRing()
+    {
+        var widget = Mini(Three(), "b", 100);
+        try
+        {
+            widget.AccountSelected += id => widget.BindAccounts(Three(), id, workAreas: Desk, now: Now);
+            bool Ringed(WidgetMiniSegment segment) => ((SolidColorBrush)segment.BorderBrush).Color.A > 0;
+            var segments = widget.MiniView.Segments;
+            widget.TakeKeyboardFocus();
+            Pump();
+            Check(segments[1].Focus() && segments[1].IsKeyboardFocused, "An account cannot take keyboard focus.");
+            foreach (var clicked in new[] { 0, 2, 1, 1 })
+            {
+                Gesture(widget, segments[clicked].ProfileId, 0);
+                Check(!segments.Any(Ringed), $"Clicking account {clicked} outlined account {segments.ToList().FindIndex(Ringed)}.");
+                Check(segments[clicked].IsKeyboardFocused, $"The keyboard did not follow the click to account {clicked}.");
+            }
+            var enter = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(segments[1])!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent };
+            segments[1].RaiseEvent(enter);
+            Check(Ringed(segments[1]) && segments.Count(Ringed) == 1, "Using the keyboard does not outline the focused account.");
+        }
+        finally { widget.Close(); }
+    }
+
+    // What a dot and the open account show under the pointer, for each kind of account, without changing the pill.
     private static void DotPreviews(string? directory, string suffix)
     {
         var rows = new (string Name, CodexAccountView Account)[]
@@ -241,8 +266,9 @@ internal static class WidgetMiniChecks
         };
         foreach (var zoom in new[] { 80, 100, 150 })
         foreach (var (name, account) in rows)
+        foreach (var open in new[] { false, true })
         {
-            var widget = Mini([Codex("a", "Codex", 41), account], "a", zoom);
+            var widget = Mini([Codex("a", "Codex", 41), account], open ? "x" : "a", zoom);
             try
             {
                 var dot = widget.MiniView.Segments[1];
@@ -251,7 +277,7 @@ internal static class WidgetMiniChecks
                 Pump();
                 var content = (FrameworkElement)dot.Preview.Tip.Content;
                 var texts = AccountUiChecks.Descendants<TextBlock>(content).ToArray();
-                var label = $"Preview {suffix} {name} {zoom}%";
+                var label = $"Preview {suffix} {name}{(open ? " open" : "")} {zoom}%";
                 Check(texts.Length > 0 && texts[0].Text == account.DisplayName, $"{label} does not name the account.");
                 Check(dot.Model!.Limits.All(limit => texts.Any(text => text.Text == limit.RemainingText)
                     && texts.Any(text => text.Text == limit.ResetText)), $"{label} misses a limit or its reset time.");
@@ -265,13 +291,13 @@ internal static class WidgetMiniChecks
                     Check(dot.Model.Limits.Any(limit => limit.BrushKey == dot.Model.DotBrushKey), $"{label} does not explain the dot's color.");
                 var (tip, pill) = (Bounds(dot.Preview.Tip), Bounds(widget));
                 Check(tip.Bottom <= pill.Top && pill.Top - tip.Bottom <= 12, $"{label} is not just above the pill ({tip.Bottom}/{pill.Top}).");
-                Check(widget.MiniView.Segments[0].Model!.IsExpanded
+                Check(widget.MiniView.Segments[open ? 1 : 0].Model!.IsExpanded
                     && before == (widget.Left, widget.Top, widget.ActualWidth, dot.ActualWidth), $"{label} moved the pill.");
                 Check(!widget.IsActive, $"{label} activated the widget.");
                 if (directory is not null) AccountUiChecks.RenderCurrent((FrameworkElement)VisualTreeHelper.GetChild(dot.Preview.Tip, 0),
-                    Path.Combine(directory, $"mini-preview-{name}-{suffix}-{zoom}.png"));
+                    Path.Combine(directory, $"mini-preview-{name}{(open ? "-open" : "")}-{suffix}-{zoom}.png"));
                 if (directory is not null && name == "worse" && zoom == 150)
-                    RenderPlaced([(dot.Preview.Tip, tip), ((FrameworkElement)widget.Content, pill)], Path.Combine(directory, $"mini-preview-placed-{suffix}.png"));
+                    RenderPlaced([(dot.Preview.Tip, tip), ((FrameworkElement)widget.Content, pill)], Path.Combine(directory, $"mini-preview-placed{(open ? "-open" : "")}-{suffix}.png"));
             }
             finally { widget.Close(); }
         }
@@ -297,7 +323,7 @@ internal static class WidgetMiniChecks
             Check(!Dot().Preview.Tip.IsOpen, "The preview stayed open through a drag.");
             Open();
             widget.BindAccounts(Three(), "a", now: Now);
-            Check(!Dot().Preview.Tip.IsOpen && Dot().ToolTip is string, "The preview stayed over the account it became.");
+            Check(!Dot().Preview.Tip.IsOpen && ReferenceEquals(Dot().ToolTip, Dot().Preview.Tip), "The preview stayed over the account it became.");
             widget.BindAccounts(Three(), "b", now: Now);
             widget.Top = TestDesktop.Screen.WorkingArea.Top;
             Open();
