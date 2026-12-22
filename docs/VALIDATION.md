@@ -2,6 +2,14 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.14.1 release preparation (2026-12-22 Asia/Seoul): the full local gate
+  `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 125% host DPI.
+  The argument-free UiSmoke also completed (exit 0) with `CYCLEARC_UISMOKE_NO_ANIMATION=1`.
+  0.14.0 was never published; its changes ship in this version. The hosted `Windows` run for the
+  released commit is selected separately by `Release.ps1 -FullRunId`.
+  - Fixes since 0.14.0: at 125% the mini preview's reset time ran one pixel over, a click outlined
+    whichever mini account had the keyboard last, and the open account had only a text tooltip.
+  - Not verified: real accounts, the real pointer (`--widget-mini-native`), and a 100% host after these fixes.
 - CycleArc 0.14.0 release preparation (2026-12-22 Asia/Seoul): the full local gate
   `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 100% host DPI.
   The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
