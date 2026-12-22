@@ -387,8 +387,10 @@ internal static class WidgetMiniChecks
             // At the left edge there is no room, so the same tools open on the other side.
             tray.HideNow();
             widget.Left = TestDesktop.X + 2;
+            var placed = widget.Left; // on whole pixels, so not always the value asked for
             tray.ShowBriefly();
-            Check(tray.Side == WidgetMiniTraySide.Right && widget.Left == TestDesktop.X + 2, "At the left edge the tools did not open on the right.");
+            Check(Near(placed, TestDesktop.X + 2), "The pill did not reach the left edge.");
+            Check(tray.Side == WidgetMiniTraySide.Right && widget.Left == placed, "At the left edge the tools did not open on the right.");
             Press(tray.FullButton);
             Check(full == 1 && !tray.IsOpen, "The full-widget button did nothing or left the tools open.");
 
