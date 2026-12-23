@@ -111,7 +111,7 @@ Extract the ZIP to a writable folder and run its single `CycleArc.exe`; neither 
 nor a managed CycleArc installation is required. It runs in place, without installing itself,
 creating shortcuts/uninstall entries, initializing Velopack, or changing installation/tray registry
 entries. Windows startup registration is unavailable in portable mode; an installed startup
-preference is retained in shared settings. The published 0.10.0 release and existing tags remain unchanged.
+preference is retained in shared settings.
 
 ### Running and updating versions
 
