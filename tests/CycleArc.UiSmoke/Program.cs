@@ -160,6 +160,11 @@ internal static class Program
             if (args.Length == 0) ObservationRemovalUiChecks.Run();
             Begin("desktop-version-ui");
             if (args.Length == 0) DesktopInstanceProcessChecks.RunUiChecks();
+            if (args is ["--tray-preview", var trayPreviewDirectory])
+            {
+                TrayPreviewChecks.Run(trayPreviewDirectory);
+                return 0;
+            }
             if (args is ["--tray-icons", var trayDirectory])
             {
                 TrayIconChecks.Run(trayDirectory);
@@ -505,6 +510,8 @@ internal static class Program
             FlyoutEdgeSnapChecks.Run();
             Begin("tray-icons");
             TrayIconChecks.Run();
+            Begin("tray-preview");
+            TrayPreviewChecks.Run();
             Begin("widget-dpi");
             WidgetDpiChecks.Run();
             Begin("position-reset");

@@ -7,6 +7,7 @@ namespace CycleArc.UI;
 public sealed class TrayController : IDisposable
 {
     private readonly NotifyIcon _icon;
+    private readonly TrayPreview _preview;
     private Icon? _current;
     private TrayIconView _currentView;
     private ContextMenuStrip? _widgetMenu;
@@ -44,6 +45,7 @@ public sealed class TrayController : IDisposable
             Visible = true,
             Text = NotifyIconText.Safe(UiText.ProductName)
         };
+        _preview = new TrayPreview(_icon);
         _icon.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
@@ -172,14 +174,14 @@ public sealed class TrayController : IDisposable
     {
         Application.Current.Dispatcher.Invoke(() =>
         {
-            _icon.Text = NotifyIconText.Safe(overview.Tooltip);
+            _preview.Update(overview, style);
             // Render at the current Windows small-icon metric so the native
             // notification slot does not resample a 32px icon down to 16px.
             var size = Math.Max(16, SystemInformation.SmallIconSize.Width);
             var view = TrayIconRenderer.Describe(overview.Snapshot, style, size,
                 claudeAwaitingUsage: overview.Selected?.IsAwaitingUsage == true, lightTaskbar: _lightTaskbar ??= IsLightTaskbar(), preference: overview.Preference,
                 representative: overview.RepresentativeWindow(DateTimeOffset.Now));
-            // The tooltip above follows every update; the icon is redrawn only when its pixels change.
+            // The tooltip and its card above follow every update; the icon is redrawn only when its pixels change.
             if (_current is not null && view == _currentView) return;
             var next = TrayIconRenderer.Render(view);
             _icon.Icon = next;
@@ -223,6 +225,7 @@ public sealed class TrayController : IDisposable
 
     public void Balloon(string title, string body, Action? onClick = null)
     {
+        _preview.Dismiss();
         _balloonClick = onClick;
         _icon.BalloonTipTitle = title;
         _icon.BalloonTipText = body;
@@ -231,6 +234,7 @@ public sealed class TrayController : IDisposable
 
     public void Dispose()
     {
+        _preview.Dispose();
         _icon.Visible = false;
         _icon.ContextMenuStrip?.Dispose();
         _widgetMenu?.Dispose();

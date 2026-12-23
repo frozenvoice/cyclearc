@@ -250,6 +250,12 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   bounded width; oversized content can scroll within a bounded height. Rich UI content remains
   intact, and live placement targets propagate theme changes to open popups.
 
+- Pointing at the tray icon opens `TrayPreview`: a non-activating, click-through card with the
+  selected account's limits (`AccountSummary`), what the icon counts and the other accounts. It sits
+  clear of the taskbar or hidden-icons panel (`TrayPreviewLayout`) and closes on a press or when the
+  pointer leaves; its timer runs only while the pointer is on the icon. The icon keeps its bounded
+  native text, empty only for that time, so keyboard and screen-reader users still get it.
+
 - Widget clicks use the explicit popup-open path. An unpinned popup covered by another
   window can still have `IsVisible == true`; inspecting it activates the existing window
   instead of toggling it hidden. A minimized popup is restored before activation. Explicit

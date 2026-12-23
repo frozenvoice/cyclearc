@@ -70,15 +70,18 @@ internal static class AccountSummary
             tooltip, automationName);
     }
 
-    /// <summary>Everything one account reports. The popup's switcher shows the same card on hover.</summary>
-    internal static StackPanel Content(RowView view)
+    /// <summary>
+    /// Everything one account reports. The popup's switcher and the tray icon show the same card on
+    /// hover; the tray's has the account's ring in place of its initials.
+    /// </summary>
+    internal static StackPanel Content(RowView view, FrameworkElement? mark = null)
     {
         var content = new StackPanel();
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var identity = new DockPanel();
-        var avatar = CreateAvatar(view.Avatar);
+        var avatar = mark ?? CreateAvatar(view.Avatar);
         DockPanel.SetDock(avatar, Dock.Left);
         identity.Children.Add(avatar);
         var name = Text(view.DisplayName, 12, "TextBrush", bold: true);
@@ -168,6 +171,7 @@ internal static class AccountSummary
         var value = Text(view.Value, 12, "TextBrush", bold: true);
         value.Margin = new Thickness(10, 0, 0, 0);
         value.TextTrimming = TextTrimming.None;
+        value.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(value, 2);
         row.Children.Add(value);
         var bar = new Grid { Height = 5, VerticalAlignment = VerticalAlignment.Center, Tag = "AccountQuotaBar" };
