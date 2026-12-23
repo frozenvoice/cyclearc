@@ -98,10 +98,10 @@ internal static class TrayPreviewChecks
 
     private static (string Name, CodexAccountView[] Accounts, string Selected, TrayIconStyle Style)[] Cases()
     {
-        var codex = WidgetMiniChecks.Codex("a", "메인", 96);
-        var claude = WidgetMiniChecks.Claude("b", "클로드", 6, 41);
+        var codex = WidgetMiniChecks.Codex("a", UiText.T("Main", "메인"), 96);
+        var claude = WidgetMiniChecks.Claude("b", UiText.T("Claude", "클로드"), 6, 41);
         claude = claude with { Snapshot = claude.Snapshot with { TechnicalDetail = "claude-live", LastSuccessfulObservationWasServer = true } };
-        var cursor = WidgetFixture.Synthetic("c", "커서", new(CodexQuotaStatus.Available, "pro", WidgetMiniChecks.Now, WidgetMiniChecks.Now, null, null, null,
+        var cursor = WidgetFixture.Synthetic("c", UiText.T("Cursor", "커서"), new(CodexQuotaStatus.Available, "pro", WidgetMiniChecks.Now, WidgetMiniChecks.Now, null, null, null,
         [
             new("cursor-auto", 0.47, null, WidgetMiniChecks.Now.AddDays(12), CodexWindowKind.Other),
             new("cursor-api", 71, null, WidgetMiniChecks.Now.AddDays(12), CodexWindowKind.Other)
@@ -114,7 +114,7 @@ internal static class TrayPreviewChecks
             ("cursor", three, "c", TrayIconStyle.RemainingNumber),
             ("left-number", three, "b", TrayIconStyle.LeftNumber),
             ("failed", [codex, WidgetMiniChecks.Failed(claude), cursor], "b", TrayIconStyle.RemainingNumber),
-            ("unknown", [WidgetMiniChecks.Codex("a", "아주 긴 이름을 가진 업무용 Codex 계정입니다 정말로", null) with { IsConnected = true }], "a", TrayIconStyle.RemainingNumber),
+            ("unknown", [WidgetMiniChecks.Codex("a", UiText.T("A work Codex account with a very long name indeed", "아주 긴 이름을 가진 업무용 Codex 계정입니다 정말로"), null) with { IsConnected = true }], "a", TrayIconStyle.RemainingNumber),
             ("many", Enumerable.Range(0, 12).Select(i => WidgetMiniChecks.Codex("n" + i, "Account " + i, i * 9)).ToArray(), "n0", TrayIconStyle.RemainingNumber),
             ("none", [], "", TrayIconStyle.RemainingNumber)
         ];

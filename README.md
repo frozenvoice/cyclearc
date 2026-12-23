@@ -13,7 +13,7 @@ A native Windows tray app for checking each account's usage, credit balance, ext
 
 <table>
   <tr>
-    <td width="42%" rowspan="3"><img src="docs/images/overview-dark.png" alt="Dark detail popup: 72% of a weekly limit left, its reset time, the current pace and reset credits" width="360"></td>
+    <td width="42%" rowspan="4"><img src="docs/images/overview-dark.png" alt="Dark detail popup: 72% of a weekly limit left, its reset time, the current pace and reset credits" width="360"></td>
     <td><strong>Desktop widget</strong><br>Every account side by side.<br><br><img src="docs/images/widget.png" alt="Dark desktop widget comparing three synthetic accounts, each with a ring, its limits and reset countdowns" width="500"></td>
   </tr>
   <tr>
@@ -21,6 +21,9 @@ A native Windows tray app for checking each account's usage, credit balance, ext
   </tr>
   <tr>
     <td><strong>A look without switching</strong><br>Rest the pointer on any account, even a dot, to see all its limits.<br><br><img src="docs/images/mini-widget-preview-en-dark.png" alt="Mini widget with a preview above the orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></td>
+  </tr>
+  <tr>
+    <td><strong>Tray icon</strong><br>Point at it for the selected account's limits and what the others have left.<br><br><img src="docs/images/tray-preview-en-dark.png" alt="Dark card for the tray icon: Claude has 94% of its 5-hour and 59% of its weekly limit left, the icon shows 5-hour used 6%, Main has 4% left and Cursor 99.53%" width="306"></td>
   </tr>
 </table>
 
@@ -47,7 +50,7 @@ Switch with the inward-arrows button that appears when you point at the widget, 
    Starting with v0.10.1, the same GitHub Release also offers **`CycleArc-<version>-win-x64-portable.zip`**. Extract it to a writable folder and run its single self-contained `CycleArc.exe` in place; no separate .NET installation is needed. Portable runs do not install themselves, register Windows startup, change installation/tray registry entries, or use the managed in-app updater. The existing 0.10.0 release and its tag remain unchanged.
 2. Run it, review the installation location, optionally select **Create a desktop shortcut**, then choose **Install → Run CycleArc → Finish**. New installations use `%LOCALAPPDATA%\Programs\CycleArc`; existing installations keep their registered location, including `%LOCALAPPDATA%\CycleArc`.
 3. Open the tray icon and **Manage accounts → Add an account**. Connect an existing Codex login or sign in to another account; choose **Connect Claude** or **Connect Cursor** for those providers.
-4. Click the tray icon for details or refresh immediately. Right-click the tray icon and choose **Show widget** to enable or reopen the widget at its saved position and size; it stays hidden until an account is displayable. Closing the widget turns it off, and **Show widget** turns it back on without opening Settings. Installed Windows startup is opt-in; portable startup registration is unavailable. An ordinary launch opens the first running instance and shows its version.
+4. Point at the tray icon for a quick look, or click it for details or to refresh immediately. Right-click the tray icon and choose **Show widget** to enable or reopen the widget at its saved position and size; it stays hidden until an account is displayable. Closing the widget turns it off, and **Show widget** turns it back on without opening Settings. Installed Windows startup is opt-in; portable startup registration is unavailable. An ordinary launch opens the first running instance and shows its version.
 
 Codex requires the installed [Codex CLI](https://developers.openai.com/codex/cli/) and network access; the CLI is not bundled. Claude requires the official Claude CLI for connection verification and the same signed-in Claude Desktop account for live checks (Pro/Max). Claude statusLine and Desktop history remain fallback sources. Cursor uses the current login in the Windows Cursor app; custom `--user-data-dir` locations are not searched.
 
