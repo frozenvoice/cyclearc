@@ -1,13 +1,14 @@
 # Documentation previews
 
-On **2026-12-22** every current preview was refreshed from the development source after 0.14.1,
-when the popup, widget, Settings and account window took the mini widget's look and the dark theme
-became neutral: `overview-*`, `accounts-*`, `claude-live-*`, `claude-waiting-*`, `claude-overview-*`,
+On **2026-12-23** every current preview was generated again from the 0.14.2 release's app source.
+The 29 that show a version or a date changed; the other 56 came out identical. New
+`tray-preview-{en,ko}-{dark,light}.png` show the card for the pointed-at tray icon. They replace the
+set of 2026-12-22, made when the popup, widget, Settings and account window took the mini widget's
+look and the dark theme became neutral: `overview-*`, `accounts-*`, `claude-live-*`, `claude-waiting-*`, `claude-overview-*`,
 `claude-connection-*`, `claude-reset-*`, `cursor-{popup,widget,accounts}-{en,ko}-{dark,light}`,
 `cursor-tray-icons`, `monitoring-*`, `ring-bands-*`, `compact-widget-*`, `mini-widget-*`, `settings*`,
 `tray-menu-*`, `tray-widget-menu-*`, `updates-*` and `widget.png`. All accounts are synthetic and
-no real account was read. They show the source of that day, not a published release; the windows
-still read v0.14.1 because the version had not been raised. The host ran at 125%.
+no real account was read. The host ran at 125%.
 
 Reproduce after a Release build, into a scratch folder, with these options (each takes a directory
 except `--updates`, which writes `artifacts/update-ui`):
@@ -21,6 +22,7 @@ except `--updates`, which writes `artifacts/update-ui`):
 | `--monitoring`, `--claude-reset`, `--ring-bands`, `--account-features` | the files of the same name; `compact-widget-*` |
 | `--tray-widget` | `tray-menu-*`; `tray-widget-menu-{English,Korean}.png` (kept as `-en`, `-ko`) |
 | `--widget-mini` | `mini-widget-normal-{en-dark,ko-light}-150`, `mini-preview-placed-en-dark`, `mini-preview-placed-open-{en-dark,ko-light}` (kept as `mini-widget-*`, `mini-widget-preview-*`) |
+| `--tray-preview` | `tray-preview-claude-*` (kept as `tray-preview-*`) |
 | `--updates` | `updates-*` |
 
 Every other image here (`zoom-percent-*`, `flyout-*`, `widget-buttons-*`, `widget-status-*`,

@@ -36,7 +36,7 @@ The **Codex**, **Claude** or **Cursor** label in the account window, selected de
 
 [Download for Windows](https://github.com/frozenvoice/cyclearc/releases/latest) · [Multi-account examples](#accounts) · [한국어](README.ko.md) · [Quick start](../README.md) · [Report an issue](https://github.com/frozenvoice/cyclearc/issues)
 
-Previews use synthetic accounts. The overview and account detail previews show **0.14.1**.
+Previews use synthetic accounts. The overview and account detail previews show **0.14.2**.
 The [image guide](images/README.md) records the source versions for other previews and historical comparisons.
 
 <table>
@@ -365,6 +365,7 @@ Display period & tray guide**.
 <p><img src="images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two synthetic accounts as dots" width="285"></p>
 <p><img src="images/mini-widget-preview-en-dark.png" alt="Dark mini widget with a preview above its orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></p>
 <p><img src="images/mini-widget-preview-open-en-dark.png" alt="Dark mini widget with the same preview above its open account: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="282"></p>
+<p><img src="images/tray-preview-en-dark.png" alt="Dark card for the tray icon: Claude has 94% of its 5-hour and 59% of its weekly limit left, the icon shows 5-hour used 6%, Main has 4% left and Cursor 99.53%" width="306"></p>
 <p><img src="images/tray-menu-en-dark.png" alt="Dark tray menu with Open, Show widget, Refresh all, Accounts and Widget submenus, Settings and Exit" width="265"></p>
 
 </details>
