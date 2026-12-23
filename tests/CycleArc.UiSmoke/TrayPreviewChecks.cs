@@ -83,7 +83,10 @@ internal static class TrayPreviewChecks
             preview.Leave();
             Check(icon.Text.Length > 0 && icon.Text != native && !preview.IsHovering && !preview.IsOpen,
                 "Leaving did not restore the current native text or left a timer running.");
-            Check(TrayPreview.IconBounds(icon) is not null, "The icon's position is unavailable, so the card cannot tell when the pointer left.");
+            // The position comes from fields Windows Forms keeps private. A desktop without a taskbar has none to report.
+            Check(typeof(Forms.NotifyIcon).GetField("_window", PrivateInstance) is not null && typeof(Forms.NotifyIcon).GetField("_id", PrivateInstance) is not null
+                && (TrayPreview.IconBounds(icon) is not null || FindWindow("Shell_TrayWnd", null) == 0),
+                "The icon's position is unavailable, so the card cannot tell when the pointer left.");
         }
         finally
         {
@@ -133,5 +136,6 @@ internal static class TrayPreviewChecks
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string type, string? title);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
 }

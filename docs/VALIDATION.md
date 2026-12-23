@@ -2,6 +2,15 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.14.2 release preparation (2026-12-23 Asia/Seoul): the full local gate
+  `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 125% host DPI.
+  The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
+  - UiSmoke was also run as a DPI-unaware process (96 DPI) without animation effects. Its suites passed except
+    the injected-DPI check in `--widget-motion`, which fails the same way there for the 0.14.1 source that
+    passed hosted; it passes in the normal per-monitor mode. That run stopped at the failure; most later
+    suites were run one by one, not every one.
+  - Real use on one PC: the tray card opened above the taskbar with real accounts and no native tooltip beside it.
+  - Not verified: the card for an icon in the hidden-icons panel or on another monitor, and the opt-in native pointer modes.
 - CycleArc 0.14.1 release preparation (2026-12-22 Asia/Seoul): the full local gate
   `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 125% host DPI.
   The argument-free UiSmoke also completed (exit 0) with `CYCLEARC_UISMOKE_NO_ANIMATION=1`.
