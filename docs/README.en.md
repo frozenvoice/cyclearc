@@ -298,6 +298,7 @@ Usage comes from the Desktop live profile/usage check when available, then the o
 
 | Action | Result |
 | --- | --- |
+| Point at the tray icon | Show a card with every limit of the selected account, when it was last checked, the usage the icon stands for and what each other account has left |
 | Click the tray icon | Open the detail card; hide it while you are using it, or bring it forward when another window covers it |
 | Refresh button | Check account limits immediately |
 | Period name beside the ring | Choose **Auto / 5 hours / Weekly**, the period shared by the detail ring, tray and widget; saved across restarts |
