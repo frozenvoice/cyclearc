@@ -2,6 +2,15 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.14.3 release preparation (2026-12-23 Asia/Seoul): the full local gate
+  `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 125% host DPI.
+  The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
+  - While the Claude reset fix was checked, one of three default UiSmoke runs stopped in the widget motion check
+    ("The switch left the widget faded or took the foreground"). It passed three times alone and in this gate;
+    the cause was not found.
+  - Real use on one PC, with a build of the fix still labelled 0.14.2: the startup check recorded a signed-out
+    Claude Code and the saved server reset times stayed valid; the next live check succeeded. The screen itself
+    was not inspected, and a rate limit at that moment was covered only by synthetic tests.
 - CycleArc 0.14.2 release preparation (2026-12-23 Asia/Seoul): the full local gate
   `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 125% host DPI.
   The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
