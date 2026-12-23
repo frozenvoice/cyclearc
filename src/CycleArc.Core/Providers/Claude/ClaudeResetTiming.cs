@@ -32,6 +32,9 @@ internal sealed class ClaudeResetTimingTracker(ClaudeResetTimingStore? store)
     private bool _urgent;
     private DateTimeOffset? _lastPersistAt;
     private DateTimeOffset? _retryAt;
+    // Not saved: the failure receipt supplies it again while it is active, and every Code
+    // reading it rejected stays in the saved Seen entries.
+    private DateTimeOffset? _codeBlockedThrough;
 
     public void Bind(ClaudeConnectionBinding? binding, DateTimeOffset now)
     {
@@ -39,6 +42,7 @@ internal sealed class ClaudeResetTimingTracker(ClaudeResetTimingStore? store)
         _binding = binding;
         _lastPersistAt = null;
         _retryAt = null;
+        _codeBlockedThrough = null;
         var saved = binding is { Disconnected: false } ? store?.Read(binding, now) : null;
         _state = saved?.State ?? ClaudeResetTimingState.Empty;
         // A previous backup cannot prove that a later invalidation was not committed.
@@ -99,6 +103,19 @@ internal sealed class ClaudeResetTimingTracker(ClaudeResetTimingStore? store)
             Set(CodexWindowKind.Weekly, Invalidate(_state.SevenDay, at));
     }
 
+    /// <summary>A signed-out Claude Code withholds only the dates Claude Code supplied. The server
+    /// check signs in through Claude Desktop and verifies the account itself on every request.</summary>
+    public void BlockCodeThrough(DateTimeOffset at, DateTimeOffset now)
+    {
+        if (_binding is not { Disconnected: false } binding || at < binding.ConnectedAt || at > now
+            || _codeBlockedThrough >= at) return;
+        _codeBlockedThrough = at;
+        if (_state.FiveHour.ResetSource == ClaudeResetSource.StatusLine && _state.FiveHour.ResetObservedAt <= at)
+            Set(CodexWindowKind.FiveHour, Invalidate(_state.FiveHour, at));
+        if (_state.SevenDay.ResetSource == ClaudeResetSource.StatusLine && _state.SevenDay.ResetObservedAt <= at)
+            Set(CodexWindowKind.Weekly, Invalidate(_state.SevenDay, at));
+    }
+
     private ClaudeResetWindowEvidence Observe(ClaudeResetWindowEvidence state, ClaudeResetSource source,
         DateTimeOffset at, ClaudeLiveUsageWindow? value, int minutes, DateTimeOffset now)
     {
@@ -134,6 +151,7 @@ internal sealed class ClaudeResetTimingTracker(ClaudeResetTimingStore? store)
         if (value?.ResetsAt is { } reset && !conflict && reset > DateTimeOffset.UnixEpoch
             && reset <= at.AddMinutes(minutes).AddMinutes(5)
             && (_state.BlockedThrough is null || at > _state.BlockedThrough)
+            && (source != ClaudeResetSource.StatusLine || _codeBlockedThrough is null || at > _codeBlockedThrough)
             && (!state.Invalidated || source == ClaudeResetSource.Server && at >= state.InvalidatedAt
                 || reset != state.ResetAt && at >= state.InvalidatedAt))
             state = state with { ResetAt = reset, ResetObservedAt = at, ResetSource = source,
@@ -172,7 +190,8 @@ internal sealed class ClaudeResetTimingTracker(ClaudeResetTimingStore? store)
             && state.ResetObservedAt is { } origin && at is { } usageAt
             && usageAt > origin && usageAt <= now && usageAt >= state.ProgressAt && now - usageAt <= ContinuityGap
             && candidate > now + BoundaryMargin && window.UsedPercent is { } used && used >= state.Used
-            && failure is not "claude-live-auth-required" and not "claude-auth-required"
+            && failure != "claude-live-auth-required"
+            && (failure != "claude-auth-required" || state.ResetSource == ClaudeResetSource.Server)
             && (_state.BlockedThrough is null || origin > _state.BlockedThrough)
             && (state.ResetSource != ClaudeResetSource.StatusLine || origin > binding.ConnectedAt))
             reset = candidate;
