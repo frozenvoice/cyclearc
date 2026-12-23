@@ -1,7 +1,7 @@
 # Documentation previews
 
-On **2026-12-23** every current preview was generated again from the 0.14.2 release's app source.
-The 29 that show a version or a date changed; the other 56 came out identical. New
+On **2026-12-23** every current preview was generated again from the 0.14.3 release's app source.
+The 29 that show a version or a date changed; the other 60 came out identical. The
 `tray-preview-{en,ko}-{dark,light}.png` show the card for the pointed-at tray icon. They replace the
 set of 2026-12-22, made when the popup, widget, Settings and account window took the mini widget's
 look and the dark theme became neutral: `overview-*`, `accounts-*`, `claude-live-*`, `claude-waiting-*`, `claude-overview-*`,
