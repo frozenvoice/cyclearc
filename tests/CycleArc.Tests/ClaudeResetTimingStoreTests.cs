@@ -74,7 +74,6 @@ public class ClaudeResetTimingStoreTests
     [Theory]
     [InlineData("live-auth")]
     [InlineData("live-identity")]
-    [InlineData("hook-auth")]
     [InlineData("hook-identity")]
     public async Task AuthenticationBoundarySurvivesRecoveryAndRestartUntilANewDateIsSupplied(string failure)
     {
@@ -91,7 +90,7 @@ public class ClaudeResetTimingStoreTests
         else
         {
             await failures.RecordAsync(data.Profile.Id, data.Binding.BindingGeneration!,
-                failure == "hook-auth" ? ClaudeFailureKind.AuthRequired : ClaudeFailureKind.IdentityMismatch, data.Clock.UtcNow);
+                ClaudeFailureKind.IdentityMismatch, data.Clock.UtcNow);
             await service.RefreshAsync(default);
         }
         var invalidatedBytes = File.ReadAllBytes(data.Timing.PathName);
@@ -123,6 +122,108 @@ public class ClaudeResetTimingStoreTests
         Assert.Equal(newFive, Five(restarted).ResetsAt);
         Assert.Equal(newWeek, Week(restarted).ResetsAt);
         Assert.Equal(ClaudeResetObservationState.Direct, Five(restarted).ResetObservation!.State);
+    }
+
+    // The live check signs in through Claude Desktop and verifies the account itself, so a
+    // signed-out Claude Code says nothing about a date the server supplied.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClaudeCodeSignOutKeepsTheServerDatesThroughARateLimitAndRestart(bool recordedBeforeProjection)
+    {
+        using var data = new Data();
+        var service = data.Service();
+        if (!recordedBeforeProjection) await service.RefreshLiveAsync(default);
+        // The startup sign-in check can finish just after the server reply, before or after
+        // that reply is projected.
+        data.Clock.UtcNow = Now.AddMilliseconds(200);
+        await SignOutOfClaudeCode(data);
+        if (recordedBeforeProjection) await service.RefreshLiveAsync(default);
+        else await service.RefreshAsync(default);
+        AssertServerDates(service, ClaudeResetObservationState.Direct);
+
+        data.Clock.UtcNow = Now.AddSeconds(30);
+        data.Client.Next = new(null, "claude-live-rate-limited", data.Clock.UtcNow.AddSeconds(5));
+        await service.RefreshLiveAsync(default);
+        Assert.Equal("claude-live-rate-limited", service.Snapshot.TechnicalDetail);
+        AssertServerDates(service, ClaudeResetObservationState.Direct);
+
+        var restarted = data.Service();
+        await restarted.RefreshAsync(default);
+        AssertServerDates(restarted, ClaudeResetObservationState.Direct);
+
+        // Newer Desktop percentages carry no date and still borrow the server's.
+        data.Clock.UtcNow = Now.AddMinutes(1);
+        data.Desktop.Next = new(new(data.Clock.UtcNow, 51, 20));
+        await restarted.RefreshAsync(default);
+        AssertServerDates(restarted, ClaudeResetObservationState.Preserved);
+    }
+
+    [Fact]
+    public async Task ClaudeCodeSignOutLetsDesktopPercentagesBorrowTheServerDateWithoutALiveFailure()
+    {
+        using var data = new Data();
+        var service = data.Service();
+        await service.RefreshLiveAsync(default);
+        data.Clock.UtcNow = Now.AddMinutes(1);
+        await SignOutOfClaudeCode(data);
+        data.Desktop.Next = new(new(data.Clock.UtcNow, 51, 20));
+        await service.RefreshAsync(default);
+        Assert.Equal("claude-auth-required", service.Snapshot.TechnicalDetail);
+        AssertServerDates(service, ClaudeResetObservationState.Preserved);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClaudeCodeSignOutWithholdsItsOwnDatesUntilANewOneIsSupplied(bool recordedBeforeProjection)
+    {
+        using var data = new Data();
+        var service = data.Service();
+        await RecordCode(data, 46, Now.AddHours(2));
+        if (!recordedBeforeProjection)
+        {
+            await service.RefreshAsync(default);
+            Assert.Equal(Now.AddHours(2), Five(service).ResetsAt);
+        }
+        data.Clock.UtcNow = Now.AddMinutes(1);
+        await SignOutOfClaudeCode(data);
+        await service.RefreshAsync(default);
+        Assert.Equal(46, Five(service).UsedPercent);
+        Assert.Null(Five(service).ResetsAt);
+
+        data.Clock.UtcNow = Now.AddMinutes(2);
+        await new ClaudeFailureStore(data.Accounts).RecordAsync(data.Profile.Id, data.Binding.BindingGeneration!,
+            ClaudeFailureKind.None, data.Clock.UtcNow);
+        await service.RefreshAsync(default);
+        Assert.Null(Five(service).ResetsAt);
+        var restarted = data.Service();
+        await restarted.RefreshAsync(default);
+        Assert.Null(Five(restarted).ResetsAt);
+
+        data.Clock.UtcNow = Now.AddMinutes(3);
+        await RecordCode(data, 47, Now.AddHours(4));
+        await restarted.RefreshAsync(default);
+        Assert.Equal(Now.AddHours(4), Five(restarted).ResetsAt);
+        Assert.Equal(ClaudeResetSource.StatusLine, Five(restarted).ResetObservation!.Source);
+    }
+
+    private static Task SignOutOfClaudeCode(Data data) => new ClaudeFailureStore(data.Accounts).RecordAsync(
+        data.Profile.Id, data.Binding.BindingGeneration!, ClaudeFailureKind.AuthRequired, data.Clock.UtcNow);
+
+    private static Task RecordCode(Data data, double used, DateTimeOffset reset) => data.Inbox.RecordAsync(
+        new(ClaudeInputStatus.Available, new(used, reset.ToUnixTimeSeconds()), null), data.Clock.UtcNow, default);
+
+    private static void AssertServerDates(ClaudeQuotaService service, ClaudeResetObservationState state)
+    {
+        Assert.Equal(Now.AddHours(2), Five(service).ResetsAt);
+        Assert.Equal(Now.AddDays(3), Week(service).ResetsAt);
+        Assert.All(service.Snapshot.Windows, window =>
+        {
+            Assert.Equal(state, window.ResetObservation!.State);
+            Assert.Equal(ClaudeResetSource.Server, window.ResetObservation.Source);
+            Assert.Equal(Now, window.ResetObservation.ObservedAt);
+        });
     }
 
     [Fact]
@@ -480,7 +581,7 @@ public class ClaudeResetTimingStoreTests
         public ClaudeConnectionBinding Binding { get; }
         public ClaudeConnectionStore Connections { get; }
         public ClaudeResetTimingStore Timing { get; }
-        private ClaudeStatusLineStore Inbox { get; }
+        public ClaudeStatusLineStore Inbox { get; }
 
         public Data()
         {
