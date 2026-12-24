@@ -95,7 +95,7 @@ public static class UsageAlerts
                 if (!UsagePercentFormatting.IsValid(window.UsedPercent)
                     || window.IsEnabled == false || window.IsUnlimited)
                     continue;
-                var used = window.UsedPercent!.Value;
+                var used = UsagePercentFormatting.EffectiveUsedPercent(window, snapshot)!.Value;
                 var key = account.Profile.Id + "|" + WindowKey(window);
                 var level = LevelFor(used, options.NearLimitPercent);
                 var (period, marked) = previous.TryGetValue(key, out var value) ? Parse(value) : (null, UsageAlertLevel.None);

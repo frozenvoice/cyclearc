@@ -139,10 +139,11 @@ internal static class AccountSummary
     private static QuotaRowView QuotaRowFor(CodexQuotaWindow window, CodexQuotaSnapshot snapshot)
     {
         var provider = snapshot.Provider;
-        var remaining = IsValidPercent(window.UsedPercent) ? window.RemainingPercent : null;
+        var remaining = UsagePercentFormatting.EffectiveRemainingPercent(window, snapshot);
+        var used = UsagePercentFormatting.EffectiveUsedPercent(window, snapshot);
         return new(QuotaLabel(window, provider), QuotaValue(window, snapshot), CursorUsagePresentation.IsCursor(provider),
             UsageDisplay.Fill(remaining), UsageRingBands.ArcBrushKey(UsagePercentFormatting.IsApproximateZero(window, snapshot)
-                ? UsageRingBand.NearLimit : UsageRingBands.From(window.UsedPercent)),
+                ? UsageRingBand.NearLimit : UsageRingBands.From(used)),
             QuotaLabel(window, provider) + " · " + CodexDisplayFormatting.QuotaSummaryText(window, snapshot))
         {
             Number = CursorUsagePresentation.IsCursor(provider) ? CursorUsagePresentation.ShownDetailText(window)
@@ -212,8 +213,6 @@ internal static class AccountSummary
         if (window.IsEnabled == false || window.IsUnlimited) return CursorUsagePresentation.ShownDetailText(window);
         return CursorUsagePresentation.ShownDetailSummary(window);
     }
-
-    private static bool IsValidPercent(double? value) => value is >= 0 and <= 100 && double.IsFinite(value.Value);
 
     private static readonly string[] AvatarColors = ["#167048", "#956000", "#3864B5", "#7952A5", "#A84268", "#227575"];
 

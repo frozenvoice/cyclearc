@@ -106,12 +106,13 @@ public static class CodexDisplayFormatting
                 continue;
             }
             var usedLabel = UsedLabel(window);
+            var effectiveUsed = UsagePercentFormatting.EffectiveUsedPercent(window, snapshot);
             var hasRemaining = window.RemainingPercent is not null;
             var label = hasRemaining ? $"{usedLabel} / {UiText.T("left", "남음")}" : usedLabel;
             var value = hasRemaining
-                ? $"{UsagePercentFormatting.Detail(window.UsedPercent)} / {UsagePercentFormatting.DetailRemaining(window, snapshot)}"
-                : UsagePercentFormatting.Detail(window.UsedPercent);
-            rows.Add(new CodexDisplayRow(label, value, window.UsedPercent >= 100));
+                ? $"{UsagePercentFormatting.Detail(effectiveUsed)} / {UsagePercentFormatting.DetailRemaining(window, snapshot)}"
+                : UsagePercentFormatting.Detail(effectiveUsed);
+            rows.Add(new CodexDisplayRow(label, value, effectiveUsed >= 100));
 
             if (WindowRowCount(snapshot, window) == 2)
                 rows.Add(new CodexDisplayRow(UiText.Reset,
@@ -325,11 +326,14 @@ public static class CodexDisplayFormatting
         || CursorUsagePresentation.HasKnownAmount(window)
         || window.LimitId?.StartsWith("cursor-", StringComparison.OrdinalIgnoreCase) == true;
 
-    public static string QuotaSummaryText(CodexQuotaWindow window, CodexQuotaSnapshot snapshot) =>
-        CursorUsagePresentation.IsCursor(snapshot.Provider)
+    public static string QuotaSummaryText(CodexQuotaWindow window, CodexQuotaSnapshot snapshot)
+    {
+        var effectiveUsed = UsagePercentFormatting.EffectiveUsedPercent(window, snapshot);
+        return CursorUsagePresentation.IsCursor(snapshot.Provider)
             ? CursorUsagePresentation.ShownDetailSummary(window)
-            : UiText.T($"Used {UsagePercentFormatting.Detail(window.UsedPercent)} · Left {UsagePercentFormatting.DetailRemaining(window, snapshot)}",
-                $"사용 {UsagePercentFormatting.Detail(window.UsedPercent)} · 남음 {UsagePercentFormatting.DetailRemaining(window, snapshot)}");
+            : UiText.T($"Used {UsagePercentFormatting.Detail(effectiveUsed)} · Left {UsagePercentFormatting.DetailRemaining(window, snapshot)}",
+                $"사용 {UsagePercentFormatting.Detail(effectiveUsed)} · 남음 {UsagePercentFormatting.DetailRemaining(window, snapshot)}");
+    }
 
     private static string SignInLabel(CodexQuotaSnapshot snapshot) => snapshot.Status switch
     {

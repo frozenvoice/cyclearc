@@ -58,7 +58,12 @@ public sealed record WidgetAccountModel(
     // Keep the full status for tooltips/accessibility even when the healthy footer is folded.
     public bool ShowStatusRow { get; init; } = !string.IsNullOrEmpty(StatusText);
     // Widget glyphs only: keep the shared ring's precise text, percentage and danger state.
-    public string RingValueText => UsagePercentFormatting.Widget(Ring.IsAvailable ? Ring.Window?.UsedPercent : null);
+    public string RingValueText
+    {
+        get => _ringValueText ?? UsagePercentFormatting.Widget(Ring.IsAvailable ? Ring.Window?.UsedPercent : null);
+        init => _ringValueText = value;
+    }
+    private readonly string? _ringValueText;
     // The ring's own number in the chosen basis at widget precision. What is left shares its
     // rounding with the used value above.
     public string RingShownValueText { get; init; } = "?";
@@ -139,8 +144,10 @@ public sealed record WidgetAccountModel(
             StatusPresentation = statusPresentation,
             IsRefreshing = refreshing,
             ShowStatusRow = statusPresentation.ShowRow,
+            RingValueText = ring.IsAvailable && ring.Window is { } usedWindow
+                ? UsagePercentFormatting.Widget(UsagePercentFormatting.EffectiveUsedPercent(usedWindow, ringSnapshot)) : "?",
             RingShownValueText = ring.IsApproximateZero ? ring.ShownValueText
-                : ring.IsAvailable && ring.Window is { } shown ? UsageDisplay.Widget(shown) : "?",
+                : ring.IsAvailable && ring.Window is { } shown ? UsageDisplay.Widget(shown, ringSnapshot) : "?",
             Tooltip = model.Tooltip + Environment.NewLine + statusPresentation.DetailText,
             RingTargetLabel = CursorUsagePresentation.IsCursor(snapshot) && !cursorProtected && ring.Window is not null
                 ? CursorUsagePresentation.QuotaLabel(ring.Window.LimitId)
@@ -184,9 +191,8 @@ public sealed record WidgetAccountModel(
         {
             ShownWidgetText = UsageDisplay.Labeled(UsageDisplay.Widget(window, snapshot)),
             ValueText = UsageDisplay.Widget(window, snapshot),
-            RemainingPercent = window.UsedPercent is >= 0 and <= 100 && double.IsFinite(window.UsedPercent.Value)
-                ? window.RemainingPercent : null,
-            BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
+            RemainingPercent = UsagePercentFormatting.EffectiveRemainingPercent(window, snapshot),
+            BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(UsagePercentFormatting.EffectiveUsedPercent(window, snapshot))),
             Band = LimitBand(window, snapshot),
             ShortResetText = window.ResetObservation is null ? CodexDeadlineFormatting.ShortReset(window.ResetsAt, at)
                 : ClaudeResetPresentation.ShortCountdown(window, at)
@@ -196,7 +202,7 @@ public sealed record WidgetAccountModel(
     private static UsageRingBand? LimitBand(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
         window.IsEnabled == false || window.IsUnlimited || !UsagePercentFormatting.IsValid(window.UsedPercent) ? null
             : UsagePercentFormatting.IsApproximateZero(window, snapshot) ? UsageRingBand.NearLimit
-            : UsageRingBands.From(window.UsedPercent);
+            : UsageRingBands.From(UsagePercentFormatting.EffectiveUsedPercent(window, snapshot));
 
     private static WidgetPeriodLine CursorLine(CodexQuotaWindow window, CodexRingPresentation ring, DateTimeOffset at)
     {

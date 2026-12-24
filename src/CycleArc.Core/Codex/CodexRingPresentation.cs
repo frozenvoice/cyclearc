@@ -46,7 +46,8 @@ public sealed record CodexRingPresentation(
         return ring with
         {
             // Format the original value, not the clamped geometry or widget glyph.
-            CenterValueText = UsagePercentFormatting.Detail(ring.IsAvailable ? ring.Window?.UsedPercent : null)
+            CenterValueText = UsagePercentFormatting.Detail(ring.IsAvailable && ring.Window is not null
+                ? UsagePercentFormatting.EffectiveUsedPercent(ring.Window, snapshot) : null)
         };
     }
 
@@ -61,9 +62,11 @@ public sealed record CodexRingPresentation(
         var window = representative is not null && snapshot.Windows.Any(candidate => ReferenceEquals(candidate, representative))
             ? representative
             : snapshot.DisplayWindow(preference);
-        var used = snapshot.Status is CodexQuotaStatus.Available or CodexQuotaStatus.Stale or CodexQuotaStatus.Refreshing
+        var rawUsed = snapshot.Status is CodexQuotaStatus.Available or CodexQuotaStatus.Stale or CodexQuotaStatus.Refreshing
             ? window?.UsedPercent : null;
-        if (used is double raw && !double.IsFinite(raw)) used = null;
+        if (rawUsed is double raw && !double.IsFinite(raw)) rawUsed = null;
+        var used = rawUsed is not null && window is not null
+            ? UsagePercentFormatting.EffectiveUsedPercent(window, snapshot) : rawUsed;
         var clamped = used is double value ? Math.Clamp(value, 0, 100) : (double?)null;
         var remaining = used is >= 0 and <= 100 ? 100 - used : null;
         var usedLabel = window is null ? UiText.CodexLegendUsed :

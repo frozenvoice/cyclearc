@@ -304,6 +304,154 @@ public class CodexRingPresentationTests
         }
     }
 
+    [Fact]
+    public void RedactedCodexFixtureWithOrdinaryUsageAllowedShowsOnePercentLeftAcrossAllSurfaces()
+    {
+        // Redacted account/rateLimits/read payload where App Server rounds 99.x% to 100
+        // while ordinaryUsageAllowed is still true (matching Codex Desktop's 1% floor).
+        var accountJson = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"id":2,"result":{"loggedIn":true,"account":{"planType":"pro"}}}
+            """);
+        var limitsJson = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"id":3,"result":{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":1798322333},"secondary":null,"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"planType":"pro","rateLimitReachedType":null},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":1798322333},"secondary":null,"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"planType":"pro","rateLimitReachedType":null}},"rateLimitResetCredits":{"availableCount":0,"credits":[]}}}
+            """);
+
+        var parsed = CodexRateLimitParser.Parse(accountJson, limitsJson);
+        Assert.Equal(CodexQuotaStatus.Available, parsed.Status);
+        Assert.True(parsed.OrdinaryUsageAllowed);
+        Assert.Null(parsed.RateLimitReachedType);
+        var window = Assert.Single(parsed.Windows);
+        Assert.Equal(100d, window.UsedPercent); // Raw protocol value stays unmodified.
+        Assert.Equal(CodexWindowKind.Weekly, window.Kind);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1798322333), window.ResetsAt);
+
+        var now = DateTimeOffset.FromUnixTimeSeconds(1798152000);
+        var snapshot = new CodexQuotaSnapshot(
+            parsed.Status, parsed.PlanType, now, now, parsed.OrdinaryUsageAllowed,
+            parsed.RateLimitReachedType, parsed.ResetCreditsAvailable, parsed.Windows, parsed.Detail)
+        {
+            Provider = UsageProviderId.Codex,
+            UsageCredits = parsed.UsageCredits
+        };
+        var account = new CodexAccountView(
+            new CodexAccountProfile("main", "", "Main") { Provider = UsageProviderId.Codex }, snapshot)
+        { IsConnected = true };
+
+        try
+        {
+            UsageDisplay.SetBasis(UsageDisplayBasis.Left);
+            UiText.SetLanguage(UiLanguage.English);
+
+            var ring = CodexRingPresentation.FromDetail(snapshot);
+            Assert.False(ring.IsApproximateZero);
+            Assert.False(ring.IsExhausted);
+            Assert.False(ring.IsDangerLevel);
+            Assert.Equal(1d, ring.RemainingPercent);
+            Assert.Equal(99d, ring.UsedPercent);
+            Assert.Equal(1d, ring.FillPercent);
+            Assert.Equal(UsageRingBand.NearLimit, ring.Band);
+            Assert.Equal(UsageRingBand.NearLimit, ring.ShownBand);
+            Assert.Equal("1%", ring.RemainingValueText);
+            Assert.Equal("1%", ring.ShownValueText);
+            Assert.Equal("99%", ring.CenterValueText);
+
+            var widget = WidgetAccountModel.From(account, selected: true, UsagePeriodPreference.Auto, now);
+            Assert.Equal("1%", widget.RingShownValueText);
+            Assert.Equal("99%", widget.RingValueText);
+            var period = Assert.Single(widget.Periods);
+            Assert.Equal("Left 1%", period.ShownText);
+            Assert.Equal("Left 1%", period.ShownWidgetText);
+            Assert.Equal("1%", period.ValueText);
+            Assert.Equal(1d, period.RemainingPercent);
+            Assert.Equal(UsageRingBand.NearLimit, period.Band);
+
+            var mini = WidgetMiniModel.From(widget);
+            Assert.Equal("1%", mini.ShownText);
+            Assert.Equal(1d, mini.FillPercent);
+            Assert.Equal(WidgetMiniDot.NearLimit, mini.Dot);
+            Assert.False(mini.IsExhausted);
+            Assert.Equal("Left 1%", Assert.Single(mini.Limits).ShownText);
+
+            var rows = CodexDisplayFormatting.Rows(snapshot, now);
+            Assert.Equal("99% / 1%", rows[0].Value);
+            Assert.False(rows[0].EmphasizeDanger);
+            Assert.Equal("Used 99% · Left 1%", CodexDisplayFormatting.QuotaSummaryText(window, snapshot));
+            Assert.Contains("Weekly left 1%", CycleArcPresentation.TrayTooltip(snapshot, "Main"));
+            Assert.Contains("99%", CycleArcPresentation.CompactText(snapshot));
+
+            var (alerts, _) = UsageAlerts.Evaluate([account], null);
+            var alert = Assert.Single(alerts);
+            Assert.Equal(UsageAlertLevel.NearLimit, alert.Level);
+            Assert.Contains("1% of Weekly left", alert.Body, StringComparison.Ordinal);
+
+            // Korean localization matches Codex Desktop's 1% remaining wording.
+            UiText.SetLanguage(UiLanguage.Korean);
+            Assert.Equal("1%", CodexRingPresentation.FromDetail(snapshot).RemainingValueText);
+            Assert.Equal("남음 1%", WidgetAccountModel.From(account, true, UsagePeriodPreference.Auto, now).Periods[0].ShownWidgetText);
+            Assert.Contains("주간 남음 1%", CycleArcPresentation.TrayTooltip(snapshot, "메인"));
+            Assert.Equal("사용 99% · 남음 1%", CodexDisplayFormatting.QuotaSummaryText(window, snapshot));
+
+            // Used basis shows 99% with near-limit color.
+            UiText.SetLanguage(UiLanguage.English);
+            UsageDisplay.SetBasis(UsageDisplayBasis.Used);
+            var usedRing = CodexRingPresentation.FromDetail(snapshot);
+            Assert.Equal("99%", usedRing.ShownValueText);
+            Assert.Equal(99d, usedRing.FillPercent);
+            Assert.Equal(UsageRingBand.NearLimit, usedRing.ShownBand);
+            Assert.Equal("99%", WidgetAccountModel.From(account, true, UsagePeriodPreference.Auto, now).RingShownValueText);
+
+            // Stale refresh keeps 1%, while a failed refresh with no prior cache stays unknown (never 0% or 1%).
+            UsageDisplay.SetBasis(UsageDisplayBasis.Left);
+            var staleRing = CodexRingPresentation.FromDetail(snapshot.AsStale(now.AddMinutes(5), "timed-out"));
+            Assert.Equal("1%", staleRing.RemainingValueText);
+            Assert.Equal(1d, staleRing.RemainingPercent);
+
+            var failedEmpty = CodexQuotaSnapshot.Empty(CodexQuotaStatus.Unavailable, "timed-out") with
+            {
+                OrdinaryUsageAllowed = true
+            };
+            var unknownRing = CodexRingPresentation.FromDetail(failedEmpty);
+            Assert.False(unknownRing.IsAvailable);
+            Assert.Null(unknownRing.RemainingPercent);
+            Assert.Equal("?", unknownRing.RemainingValueText);
+        }
+        finally
+        {
+            UsageDisplay.SetBasis(UsageDisplayBasis.Left);
+            UiText.SetLanguage(UiLanguage.English);
+        }
+    }
+
+    [Fact]
+    public void OrdinaryUsageAllowedAppliesOnlyToCodexHundredWithoutReachedSignal()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var fiveHour = new CodexQuotaWindow("codex", 40, 300, now.AddHours(2), CodexWindowKind.FiveHour);
+        var weekly = new CodexQuotaWindow("codex", 100, 10080, now.AddDays(2), CodexWindowKind.Weekly);
+        var multi = Available(100) with
+        {
+            OrdinaryUsageAllowed = true,
+            RateLimitReachedType = null,
+            Windows = [fiveHour, weekly]
+        };
+
+        var otherRow = Assert.Single(FlyoutLimitPresentation.Others(multi, fiveHour, now));
+        Assert.Equal("1%", otherRow.ShownText);
+        Assert.Equal(1d, otherRow.FillPercent);
+        Assert.False(otherRow.IsExhausted);
+        Assert.Equal(UsageRingBands.ArcBrushKey(UsageRingBand.NearLimit), otherRow.BarBrushKey);
+
+        // Claude and Cursor never get the Codex rounding floor even if OrdinaryUsageAllowed were set.
+        foreach (var provider in new[] { UsageProviderId.Claude, UsageProviderId.Cursor })
+        {
+            var exact = Available(100) with { Provider = provider, OrdinaryUsageAllowed = true };
+            var ring = CodexRingPresentation.FromDetail(exact);
+            Assert.True(ring.IsExhausted);
+            Assert.Equal("0%", ring.RemainingValueText);
+            Assert.Equal(0d, ring.RemainingPercent);
+        }
+    }
+
     private static CodexQuotaSnapshot Available(double percent) => new(
         CodexQuotaStatus.Available,
         null,

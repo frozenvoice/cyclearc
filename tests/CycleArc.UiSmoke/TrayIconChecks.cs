@@ -84,6 +84,7 @@ internal static class TrayIconChecks
 
         CheckUnknownIsNotZero();
         CheckRoundedNearLimitIsNotExhausted();
+        CheckCodexAllowedRemainderTray();
         CheckNaturalProportions();
         count += CheckCursorPixelRegression();
         CheckCursorProjectionText();
@@ -412,6 +413,30 @@ internal static class TrayIconChecks
             "Cursor widget shared ring metadata lost the fractional percentage.");
         Check(WidgetAccountModel.From(account, selected: false).RingValueText == "77%",
             "Cursor widget visible ring text did not use whole percentages.");
+    }
+
+    private static void CheckCodexAllowedRemainderTray()
+    {
+        var allowed = Snapshot(CodexQuotaStatus.Available, 100) with { OrdinaryUsageAllowed = true, RateLimitReachedType = null };
+        var ninetyNine = Snapshot(CodexQuotaStatus.Available, 99);
+        var leftView = TrayIconRenderer.Describe(allowed, TrayIconStyle.ProgressRing, 32);
+        Check(leftView.Text == "1" && !leftView.NothingLeft && Math.Abs(leftView.SweepDegrees - 3.6f) < 0.01f
+            && leftView.FillArgb == TrayIconRenderer.BandColor(UsageRingBand.NearLimit).ToArgb(),
+            $"Codex 100% with ordinaryUsageAllowed=true did not render as 1% left ({leftView.Text}, sweep={leftView.SweepDegrees}).");
+        using var allowedIcon = TrayIconRenderer.Render(allowed, TrayIconStyle.Number, 32);
+        using var ninetyNineIcon = TrayIconRenderer.Render(ninetyNine, TrayIconStyle.Number, 32);
+        using var allowedBitmap = allowedIcon.ToBitmap();
+        using var ninetyNineBitmap = ninetyNineIcon.ToBitmap();
+        CheckEquivalent(allowedBitmap, ninetyNineBitmap, "Codex allowed-remainder tray number did not match 1 left");
+
+        UsageDisplay.SetBasis(UsageDisplayBasis.Used);
+        try
+        {
+            var usedView = TrayIconRenderer.Describe(allowed, TrayIconStyle.ProgressRing, 32);
+            Check(usedView.Text == "99" && !usedView.NothingLeft && Math.Abs(usedView.SweepDegrees - 356.4f) < 0.05f,
+                $"Codex allowed-remainder tray in used basis did not render as 99 ({usedView.Text}, sweep={usedView.SweepDegrees}).");
+        }
+        finally { UsageDisplay.SetBasis(UsageDisplayBasis.Left); }
     }
 
     private static void CheckEquivalent(Bitmap actual, Bitmap expected, string message)

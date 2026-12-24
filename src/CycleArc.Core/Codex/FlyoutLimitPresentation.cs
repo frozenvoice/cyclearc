@@ -45,11 +45,13 @@ public static class FlyoutLimitPresentation
                 && window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null;
             // A rounded Codex 100% is not a confirmed stop, so it reads as close to the limit, like the ring.
             var approximate = UsagePercentFormatting.IsApproximateZero(window, snapshot);
+            var effectiveUsed = UsagePercentFormatting.EffectiveUsedPercent(window, snapshot);
+            var effectiveRemaining = UsagePercentFormatting.EffectiveRemainingPercent(window, snapshot);
             rows.Add(new(Label(snapshot, window), null,
                 cursor ? CursorUsagePresentation.ShownDetailText(window) : UsageDisplay.Detail(window, snapshot),
-                Countdown(window, now), ResetTooltip(snapshot, window, now), known ? UsageDisplay.Fill(window.RemainingPercent) : null,
-                UsageRingBands.ArcBrushKey(approximate ? UsageRingBand.NearLimit : UsageRingBands.From(window.UsedPercent)),
-                !approximate && (cursor && window.RemainingAmount is { } amount ? amount == 0 : window.UsedPercent >= 100)));
+                Countdown(window, now), ResetTooltip(snapshot, window, now), known ? UsageDisplay.Fill(effectiveRemaining) : null,
+                UsageRingBands.ArcBrushKey(approximate ? UsageRingBand.NearLimit : UsageRingBands.From(effectiveUsed)),
+                !approximate && (cursor && window.RemainingAmount is { } amount ? amount == 0 : effectiveUsed >= 100)));
         }
         // Same rule as the detail rows: a model limit whose reset has passed is out of date.
         if (snapshot.Provider == UsageProviderId.Claude && snapshot.ClaudeModelLimits is { } models)

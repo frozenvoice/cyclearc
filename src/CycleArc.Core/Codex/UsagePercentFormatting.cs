@@ -26,10 +26,25 @@ public static class UsagePercentFormatting
         return value!.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%";
     }
 
+    // Codex App Server rounds used_percent to whole numbers, so 99.6% arrives as 100 while
+    // ordinaryUsageAllowed is still true. Match the official Codex app's 1% floor while
+    // ordinary usage is explicitly allowed without a limit-reached signal.
+    public static bool HasCodexAllowedRemainder(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
+        window.UsedPercent == 100 && snapshot?.Provider == UsageProviderId.Codex
+        && snapshot.OrdinaryUsageAllowed == true
+        && string.IsNullOrEmpty(snapshot.RateLimitReachedType);
+
+    public static double? EffectiveUsedPercent(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
+        HasCodexAllowedRemainder(window, snapshot) ? 99d : window.UsedPercent;
+
+    public static double? EffectiveRemainingPercent(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
+        HasCodexAllowedRemainder(window, snapshot) ? 1d : DisplayableRemaining(window);
+
     // The App Server rounds usage to whole percentages. Its reached reason identifies
     // a bucket, so it can confirm a particular period only in a single-window bucket.
     public static bool IsApproximateZero(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
         window.UsedPercent == 100 && snapshot?.Provider == UsageProviderId.Codex
+        && !HasCodexAllowedRemainder(window, snapshot)
         && !(snapshot.RateLimitReachedType == "rate_limit_reached" && snapshot.OrdinaryUsageAllowed != true
             && snapshot.Windows.Count == 1 && ReferenceEquals(snapshot.Windows[0], window));
 
@@ -38,16 +53,17 @@ public static class UsagePercentFormatting
 
     // The same rounded 100% as above, counted from the other side.
     public static string WidgetUsed(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
-        IsApproximateZero(window, snapshot) ? ApproximateFull : Widget(window.UsedPercent);
+        IsApproximateZero(window, snapshot) ? ApproximateFull : Widget(EffectiveUsedPercent(window, snapshot));
 
     public static string DetailUsed(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
-        IsApproximateZero(window, snapshot) ? ApproximateFull : Detail(window.UsedPercent);
+        IsApproximateZero(window, snapshot) ? ApproximateFull : Detail(EffectiveUsedPercent(window, snapshot));
 
     public static string WidgetRemaining(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
-        IsApproximateZero(window, snapshot) ? ApproximateZero : WidgetRemaining(window.UsedPercent, DisplayableRemaining(window));
+        IsApproximateZero(window, snapshot) ? ApproximateZero
+            : WidgetRemaining(EffectiveUsedPercent(window, snapshot), EffectiveRemainingPercent(window, snapshot));
 
     public static string DetailRemaining(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
-        IsApproximateZero(window, snapshot) ? ApproximateZero : Detail(DisplayableRemaining(window));
+        IsApproximateZero(window, snapshot) ? ApproximateZero : Detail(EffectiveRemainingPercent(window, snapshot));
 
     // The model's derived remainder is clamped. Do not let an invalid source usage
     // masquerade as a valid endpoint on these surfaces; leave the model untouched.
