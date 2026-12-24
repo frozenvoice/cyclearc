@@ -142,20 +142,24 @@ public static class CursorUsagePresentation
         };
     }
 
-    public static string RemainingText(CodexQuotaWindow window) =>
-        RemainingText(window, percent => CodexDisplayFormatting.PercentText(percent, UsageProviderId.Cursor));
+    public static string ShownText(CodexQuotaWindow window) =>
+        ShownText(window, percent => CodexDisplayFormatting.PercentText(percent, UsageProviderId.Cursor));
 
-    public static string DetailRemainingText(CodexQuotaWindow window) =>
-        RemainingText(window, _ => UsagePercentFormatting.DetailRemaining(window));
+    public static string ShownDetailText(CodexQuotaWindow window) =>
+        ShownText(window, _ => UsageDisplay.Detail(window));
 
-    private static string RemainingText(CodexQuotaWindow window, Func<double?, string> percentText)
+    /// <summary>What <see cref="ShownText(CodexQuotaWindow)"/> counts. A money or request balance is always what is left.</summary>
+    public static string ShownLabel(CodexQuotaWindow window) =>
+        window.RemainingAmount is null ? UsageDisplay.Caption : UiText.CodexLegendRemaining;
+
+    private static string ShownText(CodexQuotaWindow window, Func<double?, string> percentText)
     {
         if (window.IsEnabled == false) return UiText.T("Off", "꺼짐");
         if (window.IsUnlimited == true) return UiText.T("Unlimited", "무제한");
         if (window.RemainingAmount is { } remaining)
             return AmountText(remaining, window.Unit);
         if (window.RemainingPercent is { } percent && double.IsFinite(percent))
-            return percentText(percent);
+            return percentText(UsageDisplay.ShowsUsed ? Math.Clamp(window.UsedPercent!.Value, 0, 100) : percent);
         return "?";
     }
 
@@ -163,11 +167,7 @@ public static class CursorUsagePresentation
         window.IsEnabled == false || window.IsUnlimited == true || window.RemainingAmount is not null
         || window.UsedAmount is not null || window.LimitAmount is not null;
 
-    public static string RemainingSummary(CodexQuotaWindow window) => window.IsEnabled == false
-        ? RemainingText(window)
-        : UiText.T($"Left {RemainingText(window)}", $"남음 {RemainingText(window)}");
-
-    public static string DetailRemainingSummary(CodexQuotaWindow window) => window.IsEnabled == false
-        ? DetailRemainingText(window)
-        : UiText.T($"Left {DetailRemainingText(window)}", $"남음 {DetailRemainingText(window)}");
+    public static string ShownDetailSummary(CodexQuotaWindow window) => window.IsEnabled == false
+        ? ShownDetailText(window)
+        : ShownLabel(window) + " " + ShownDetailText(window);
 }

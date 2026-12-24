@@ -89,7 +89,7 @@ public sealed class CursorPartialPresentationTests
             Assert.Single(model.Periods);
             Assert.Contains(UiText.T("Updated", "업데이트됨"), model.StatusText);
             Assert.DoesNotContain(UiText.T("Stale data", "오래된 데이터"), model.StatusText);
-            Assert.Contains("$27.5", model.Periods[0].RemainingText);
+            Assert.Contains("$27.5", model.Periods[0].ShownText);
         }
         finally
         {

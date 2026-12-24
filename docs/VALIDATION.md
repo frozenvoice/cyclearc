@@ -2,6 +2,20 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- One display basis everywhere, and small rings in the mini widget (2026-12-24 Asia/Seoul), development source:
+  - Change: collapsed mini-widget accounts are small rings filled like the opened one instead of solid dots.
+    **Settings → General → Show usage as** switches every number, ring, bar, tooltip and alert text between
+    what is left (default) and what is used. The tray icon choice is now Number or Ring. Settings is 16 px taller
+    so the General tab still opens without scrolling. A Codex 100% that may be rounded is orange, not red,
+    in the tray ring, as it already was in the mini widget.
+  - Checked with synthetic accounts at 125% host DPI: all 1,909 unit tests; the new `--usage-basis`, which changes the
+    basis in open windows and compares number, caption and fill on the widget, mini widget, popup, hover cards, pace mark,
+    account window, tray card, tooltip and icon in EN/KO and Dark/Light; `--widget-mini`, `--ring-bands`, `--tray-icons`, `--tray-preview`,
+    `--settings-window`, `--usage-percent`; and the argument-free UiSmoke, exit 0 to `COMPLETE`.
+    Pictures of each surface in both bases were inspected. The new check found an open account window keeping
+    the old numbers until the next refresh; it now follows the choice at once.
+  - Not verified: an installed build, a real settings file being updated, the choice saved in a running app with real
+    accounts, and a delivered Windows notification.
 - What is left everywhere, and one popup toggle (2026-12-24 Asia/Seoul), development source:
   - Change: the tray number (new default, moved once by settings version 3), the tray ring, the
     native tooltips and the usage-alert text now count what is left. The tray icon, the shortcut and

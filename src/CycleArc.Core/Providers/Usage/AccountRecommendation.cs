@@ -13,8 +13,10 @@ namespace CycleArc.Providers.Usage;
 public sealed record AccountRecommendation(CodexAccountView Account, double RemainingPercent)
 {
     public string Text => UiText.T(
-        $"Most room now: {Account.DisplayName} ({UsagePercentFormatting.Detail(RemainingPercent)} left)",
-        $"지금 여유가 가장 많은 계정: {Account.DisplayName} ({UsagePercentFormatting.Detail(RemainingPercent)} 남음)");
+        $"Most room now: {Account.DisplayName} ({Amount})",
+        $"지금 여유가 가장 많은 계정: {Account.DisplayName} ({Amount})");
+
+    private string Amount => UsageDisplay.Phrase(UsagePercentFormatting.Detail(UsageDisplay.Fill(RemainingPercent)));
 
     public static AccountRecommendation? For(UsageAccountOverview overview)
     {

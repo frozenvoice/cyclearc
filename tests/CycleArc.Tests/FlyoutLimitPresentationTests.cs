@@ -26,8 +26,8 @@ public class FlyoutLimitPresentationTests
         var row = Assert.Single(FlyoutLimitPresentation.Others(Snapshot(UsageProviderId.Codex, ring, Weekly(20)), ring, Now));
 
         Assert.Equal("Weekly", row.Label);
-        Assert.Equal("80%", row.RemainingText);
-        Assert.Equal(80, row.RemainingPercent);
+        Assert.Equal("80%", row.ShownText);
+        Assert.Equal(80, row.FillPercent);
         Assert.False(row.IsExhausted);
     }
 
@@ -37,8 +37,8 @@ public class FlyoutLimitPresentationTests
         var ring = FiveHour(30);
         var row = Assert.Single(FlyoutLimitPresentation.Others(Snapshot(UsageProviderId.Codex, ring, Weekly(null)), ring, Now));
 
-        Assert.Equal("?", row.RemainingText);
-        Assert.Null(row.RemainingPercent);
+        Assert.Equal("?", row.ShownText);
+        Assert.Null(row.FillPercent);
         Assert.False(row.IsExhausted);
     }
 
@@ -49,7 +49,7 @@ public class FlyoutLimitPresentationTests
         var row = Assert.Single(FlyoutLimitPresentation.Others(Snapshot(UsageProviderId.Claude, ring, Weekly(100)), ring, Now));
 
         Assert.True(row.IsExhausted);
-        Assert.Equal(0, row.RemainingPercent);
+        Assert.Equal(0, row.FillPercent);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class FlyoutLimitPresentationTests
         var ring = FiveHour(30);
         var row = Assert.Single(FlyoutLimitPresentation.Others(Snapshot(UsageProviderId.Codex, ring, Weekly(100)), ring, Now));
 
-        Assert.Equal("≈0%", row.RemainingText);
+        Assert.Equal("≈0%", row.ShownText);
         Assert.False(row.IsExhausted);
         Assert.Equal(UsageRingBands.ArcBrushKey(UsageRingBand.NearLimit), row.BarBrushKey);
     }
@@ -93,7 +93,7 @@ public class FlyoutLimitPresentationTests
         var row = Assert.Single(FlyoutLimitPresentation.Others(snapshot, ring, Now));
 
         Assert.Contains("Fable", row.Label, StringComparison.Ordinal);
-        Assert.Equal("98%", row.RemainingText);
+        Assert.Equal("98%", row.ShownText);
         Assert.Equal(UiText.ModelWeeklyShare(50), row.Note);
     }
 

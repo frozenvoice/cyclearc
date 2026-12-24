@@ -69,13 +69,13 @@ public static class CycleArcPresentation
             var quotas = snapshot.Windows.Count == 0
                 ? CursorUsagePresentation.StatusText(snapshot)
                 : string.Join(Environment.NewLine, snapshot.Windows.Select(window =>
-                    $"{CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)}: {CursorUsagePresentation.RemainingText(window)}"));
+                    $"{CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)}: {CursorUsagePresentation.ShownText(window)}"));
             return UiText.ProductName + " · " + CursorUsagePresentation.Title + Environment.NewLine
                 + quotas + Environment.NewLine + CursorUsagePresentation.UpdatedText(snapshot);
         }
         var ring = CodexRingPresentation.From(snapshot, preference);
         var usage = ring.IsAvailable
-            ? ring.RemainingSubLabel + " " + ring.RemainingValueText
+            ? ring.ShownSubLabel + " " + ring.ShownValueText
             : CodexDisplayFormatting.StatusText(snapshot);
         var title = snapshot.Provider == UsageProviderId.Claude ? ClaudeUsagePresentation.Title : snapshot.Provider.Name();
         var context = snapshot.Provider == UsageProviderId.Claude
@@ -109,7 +109,7 @@ public static class CycleArcPresentation
             {
                 var window = windows[index];
                 var quota = CursorUsagePresentation.QuotaDisplayLabel(window.LimitId) + " "
-                    + CursorUsagePresentation.RemainingText(window);
+                    + CursorUsagePresentation.ShownText(window);
                 var candidate = text + "\n" + quota;
                 if (candidate.Length > NotifyIconText.MaximumLength)
                 {
@@ -137,7 +137,7 @@ public static class CycleArcPresentation
         var ring = CodexRingPresentation.From(snapshot, preference);
         return NotifyIconText.Safe(string.Join("\n",
             "Claude · " + StatusLabel(snapshot),
-            ring.RemainingSubLabel + " " + ring.RemainingValueText,
+            ring.ShownSubLabel + " " + ring.ShownValueText,
             ClaudeUsagePresentation.LastReceivedText(snapshot),
             UiText.T("Web·Desktop·Code shared quota", "Web·Desktop·Code 공유 한도"),
             ClaudeUsagePresentation.SourceShortText(snapshot))

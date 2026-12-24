@@ -269,10 +269,17 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   (`SyncOutsideChanges`), so saving there does not take them back. Account management opened from
   Settings outlives it. The Claude connection step stays modal over account management.
 
-- Every surface shows what is left: rings, widget, tray, native tooltips and usage-alert text.
-  Percentages used stay in Details, Observed trends, the ring tooltip (beside what is left) and the
-  optional usage-number tray style. Bands, alert thresholds and alert marks are still stored as
-  percentages used. Settings version 3 moves the former usage-number default to the left number once.
+- Every surface counts one way, chosen by `AppSettings.UsageDisplayBasis` (left by default):
+  numbers, captions, ring and bar fills, the pace mark, tray icon and tooltips, and usage-alert text.
+  `UsageDisplay` in Core is the only place that turns a limit into a number, a caption or a fill, so
+  they cannot disagree; the app sets its basis with the language, before anything is presented.
+  Details and the ring tooltip name both values, Observed trends plots usage, and money keeps its
+  own labels. Bands, exhaustion, comparisons, alert thresholds and marks never depend on the basis
+  and are still stored as percentages used. The retired used-number tray style loads as Number.
+
+- A collapsed account in the mini widget is the opened account's ring at 14 instead of 18 px, with
+  the same share filled, so nothing seems to change in amount when it opens. While counting what is
+  left, a limit near its end tints the empty track, because the arc alone is almost invisible there.
 
 - Product branding is **CycleArc**. The solution, project paths, namespaces, assemblies,
   shipped executable, window titles, menus, startup entry and App Server identity use CycleArc.

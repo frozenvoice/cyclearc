@@ -427,7 +427,7 @@ internal static class WidgetStatusRowChecks
             ? snapshot.Windows.Count : 0;
         Check(module.Periods.Count == expectedPeriods,
             label + " changed the reported quota row count.");
-        Check(module.Periods.All(line => line.RemainingText.Text.Length > 0),
+        Check(module.Periods.All(line => line.ShownText.Text.Length > 0),
             label + " lost a visible quota value.");
         var content = (FrameworkElement)widget.Content;
         ObservationRemovalUiChecks.AssertNoTrend(module, label);

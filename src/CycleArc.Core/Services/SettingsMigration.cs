@@ -40,12 +40,10 @@ public static class SettingsMigration
             settings.ChromeExtensionId = settings.CompanionExtensionId;
         }
 
-        // Up to version 2 the usage number was the default and was written out on every save, so
-        // it cannot be told from a choice. It moves once to what is left, which every other
-        // surface shows; a usage number chosen from version 3 on stays.
-        var storedVersion = HasProperty(node, "version", "Version") ? settings.Version : 0;
-        if (storedVersion < 3 && settings.TrayIconStyle == TrayIconStyle.RemainingNumber)
-            settings.TrayIconStyle = TrayIconStyle.LeftNumber;
+        // The usage number was the default for a long time and was written out on every save, so it
+        // cannot be told from a choice; it says nothing about the basis for the other surfaces.
+        if (settings.TrayIconStyle != TrayIconStyle.ProgressRing) settings.TrayIconStyle = TrayIconStyle.Number;
+        if (!Enum.IsDefined(settings.UsageDisplayBasis)) settings.UsageDisplayBasis = UsageDisplayBasis.Left;
 
         settings.Version = AppSettings.CurrentVersion;
         // Each window's own value, normalised separately: one must never overwrite the other.

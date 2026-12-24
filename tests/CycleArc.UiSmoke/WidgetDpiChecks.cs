@@ -170,10 +170,10 @@ internal static class WidgetDpiChecks
             foreach (var line in module.Periods)
             {
                 var periodRight = line.PeriodText.TranslatePoint(new Point(line.PeriodText.ActualWidth, 0), module).X;
-                var remainingLeft = line.RemainingText.TranslatePoint(new Point(), module).X;
+                var remainingLeft = line.ShownText.TranslatePoint(new Point(), module).X;
                 if (periodRight > remainingLeft + 0.01)
                     throw new InvalidOperationException($"Period label overlaps its remaining value ({context}).");
-                if (line.RemainingText.ActualWidth + line.RemainingText.Margin.Left + 0.5 < line.RemainingText.DesiredSize.Width
+                if (line.ShownText.ActualWidth + line.ShownText.Margin.Left + 0.5 < line.ShownText.DesiredSize.Width
                     || line.ResetText.ActualWidth + line.ResetText.Margin.Left + 0.5 < line.ResetText.DesiredSize.Width)
                     throw new InvalidOperationException($"A quota or reset value is clipped ({context}).");
             }

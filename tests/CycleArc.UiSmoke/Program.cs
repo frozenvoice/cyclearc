@@ -180,6 +180,11 @@ internal static class Program
                 WidgetMiniChecks.Run(args.Length == 2 ? args[1] : null);
                 return 0;
             }
+            if (args is ["--usage-basis"] or ["--usage-basis", _])
+            {
+                UsageBasisUiChecks.Run(args.Length == 2 ? args[1] : null);
+                return 0;
+            }
             if (args is ["--widget-mini-native"])
             {
                 WidgetMiniChecks.RunNative();
@@ -482,6 +487,8 @@ internal static class Program
             AccountFeatureUiChecks.Run();
             Begin("widget-mini");
             WidgetMiniChecks.Run();
+            Begin("usage-basis");
+            UsageBasisUiChecks.Run();
             Begin("widget-motion");
             WidgetMotionChecks.Run();
             Begin("tray-widget");
@@ -713,7 +720,7 @@ internal static class Program
         var module = WidgetFixture.Module(widget);
         System.Windows.Controls.TextBlock[] texts =
             [module.NameText,
-             module.RingValueText, module.Periods[0].RemainingText, module.Periods[0].ResetText];
+             module.RingValueText, module.Periods[0].ShownText, module.Periods[0].ResetText];
         foreach (var text in texts)
         {
             if (!text.UseLayoutRounding || !text.SnapsToDevicePixels

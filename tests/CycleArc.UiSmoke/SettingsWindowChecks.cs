@@ -155,6 +155,7 @@ internal static class SettingsWindowChecks
             CheckSavingSnapOption();
             checks += 9;
             CheckCancelPreservesSettings();
+            CheckUsageBasis();
             checks++;
             CheckApplyKeepsWindowOpen();
             checks++;
@@ -556,6 +557,31 @@ internal static class SettingsWindowChecks
         finally { window.Close(); }
     }
 
+    // One choice for every surface. The alert thresholds are reworded at once, keep their level,
+    // and Apply saves the basis without touching the tray icon.
+    private static void CheckUsageBasis()
+    {
+        var settings = new AppSettings { TrayIconStyle = TrayIconStyle.ProgressRing, UsageAlertNearLimitPercent = 90 };
+        var window = new SettingsWindow(settings);
+        try
+        {
+            var basis = (Selector)window.FindName("UsageBasisBox");
+            var thresholds = (Selector)window.FindName("UsageAlertThresholdBox");
+            var apply = (Button)window.FindName("ApplyButton");
+            Check(basis.SelectedIndex == 0 && ((Selector)window.FindName("IconBox")).SelectedIndex == 1 && !apply.IsEnabled,
+                "Settings do not open on the saved basis and icon.");
+            Check((string)thresholds.SelectedItem == UiText.T("10% left", "10% 남음"), $"The alert threshold reads {thresholds.SelectedItem}.");
+            basis.SelectedIndex = 1;
+            Check((string)thresholds.SelectedItem == UiText.T("90% used", "90% 사용") && apply.IsEnabled, $"The alert threshold still reads {thresholds.SelectedItem}.");
+            AppSettings? saved = null;
+            window.Saved += value => saved = value;
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(saved is { UsageDisplayBasis: UsageDisplayBasis.Used, TrayIconStyle: TrayIconStyle.ProgressRing, UsageAlertNearLimitPercent: 90 } && !apply.IsEnabled,
+                "Apply did not save the basis alone.");
+        }
+        finally { window.Close(); }
+    }
+
     private static void CheckCancelPreservesSettings()
     {
         var settings = new AppSettings
@@ -585,7 +611,8 @@ internal static class SettingsWindowChecks
         {
             ((Selector)window.FindName("ThemeBox")).SelectedIndex = (int)AppTheme.Dark;
             ((Selector)window.FindName("LanguageBox")).SelectedIndex = 1;
-            ((Selector)window.FindName("IconBox")).SelectedIndex = (int)TrayIconStyle.RemainingNumber;
+            ((Selector)window.FindName("IconBox")).SelectedIndex = 0;
+            ((Selector)window.FindName("UsageBasisBox")).SelectedIndex = 1;
             ((CheckBox)window.FindName("StartupBox")).IsChecked = true;
             ((CheckBox)window.FindName("EdgeSnapBox")).IsChecked = false;
             ((CheckBox)window.FindName("WidgetBox")).IsChecked = false;
@@ -601,6 +628,7 @@ internal static class SettingsWindowChecks
             Check(settings.Theme == AppTheme.Light
                 && settings.UiLanguage == UiLanguage.Korean
                 && settings.TrayIconStyle == TrayIconStyle.ProgressRing
+                && settings.UsageDisplayBasis == UsageDisplayBasis.Left
                 && !settings.StartWithWindows
                 && settings.SnapWindowsToScreenEdges
                 && settings.FloatingWidgetEnabled

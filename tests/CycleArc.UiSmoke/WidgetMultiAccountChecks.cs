@@ -114,7 +114,7 @@ internal static class WidgetMultiAccountChecks
             Check(module.Periods.Count == model.Periods.Count, $"{name}: a period line is missing.");
             foreach (var line in module.Periods)
             {
-                Check(line.RemainingText.ActualWidth + line.RemainingText.Margin.Left + 0.5 >= line.RemainingText.DesiredSize.Width
+                Check(line.ShownText.ActualWidth + line.ShownText.Margin.Left + 0.5 >= line.ShownText.DesiredSize.Width
                     && line.ResetText.ActualWidth + line.ResetText.Margin.Left + 0.5 >= line.ResetText.DesiredSize.Width,
                     $"{name}: a quota or reset value is clipped.");
                 Check(!line.ResetText.Text.Contains('-'), $"{name}: a reset countdown went negative.");
@@ -164,17 +164,17 @@ internal static class WidgetMultiAccountChecks
                 Check(Math.Abs(Bounds(line.PeriodText).Left - labelStart) <= tolerance,
                     $"{name}: the representative marker shifts a period label out of its column.");
                 var labelBaseline = line.PeriodText.TranslatePoint(new Point(0, line.PeriodText.BaselineOffset), content).Y;
-                var remainingBaseline = line.RemainingText.TranslatePoint(new Point(0, line.RemainingText.BaselineOffset), content).Y;
+                var remainingBaseline = line.ShownText.TranslatePoint(new Point(0, line.ShownText.BaselineOffset), content).Y;
                 Check(Math.Abs(labelBaseline - remainingBaseline) <= tolerance,
                     $"{name}: a period label and remaining value have different baselines.");
                 if (!cursor)
                 {
-                    Check(Math.Abs(Bounds(line.RemainingText).Right - Bounds(module.Periods[0].RemainingText).Right) <= tolerance,
+                    Check(Math.Abs(Bounds(line.ShownText).Right - Bounds(module.Periods[0].ShownText).Right) <= tolerance,
                         $"{name}: remaining values have different right edges.");
                     // Name, countdown, value: three columns on one row, unless a long state took its own.
                     if (line.ResetText.IsVisible && Grid.GetRow(line.ResetText) == 0)
                         Check(Bounds(line.PeriodText).Right <= Bounds(line.ResetText).Left + tolerance
-                            && Bounds(line.ResetText).Right <= Bounds(line.RemainingText).Left + tolerance,
+                            && Bounds(line.ResetText).Right <= Bounds(line.ShownText).Left + tolerance,
                             $"{name}: a countdown is not between its name and value.");
                 }
             }

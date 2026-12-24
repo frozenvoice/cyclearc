@@ -86,7 +86,7 @@ public partial class FlyoutWindow
     private void ApplyPace(UsagePace? pace)
     {
         Pace = pace;
-        var tick = pace is null ? null : RingGeometry.ComputeTick(pace.EvenRemainingPercent,
+        var tick = pace is null ? null : RingGeometry.ComputeTick(UsageDisplay.Fill(pace.EvenRemainingPercent),
             CodexRingCenter, CodexRingCenter, CodexRingRadius - 7, CodexRingRadius + 7);
         CodexRingPaceTick.Visibility = tick is null ? Visibility.Collapsed : Visibility.Visible;
         if (tick is { } line)
@@ -394,22 +394,22 @@ One credit will be consumed.",
     {
         var ring = CodexRingPresentation.FromDetail(snapshot, UsagePeriod, representative);
         UpdatePeriodControls(snapshot, ring);
-        // The ring fills with what is left. Its color is still the usage band of the unrounded
-        // value, and an exhausted limit names itself rather than relying on an empty ring.
-        CodexRingValueText.Text = ring.RemainingValueText;
+        // The ring, its number and its caption share one basis (UsageDisplay). Its color is still the
+        // usage band of the unrounded value, and an exhausted limit names itself in either basis.
+        CodexRingValueText.Text = ring.ShownValueText;
         CodexRingSubLabel.Text = ring.IsExhausted ? UsageRingBands.Label(UsageRingBand.Exhausted)
-            : ring.IsAvailable ? UiText.CodexLegendRemaining : UiText.T("Unknown", "알 수 없음");
+            : ring.IsAvailable ? UsageDisplay.Caption : UiText.T("Unknown", "알 수 없음");
         CodexRingSubLabel.SetResourceReference(TextBlock.ForegroundProperty,
             ring.IsExhausted ? "RingExhaustedBrush" : "MutedBrush");
         CodexRingSubLabel.FontWeight = ring.IsExhausted ? FontWeights.SemiBold : FontWeights.Normal;
 
         CodexRingValueText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var arcColor = (Brush)FindResource(UsageRingBands.ArcBrushKey(ring.Band));
+        var arcColor = (Brush)FindResource(UsageRingBands.ArcBrushKey(ring.ShownBand));
         CodexRingArcPath.Stroke = arcColor;
         CodexRingFullCircle.Stroke = arcColor;
         CodexRingTrack.Stroke = (Brush)FindResource(ring.IsAvailable ? "LineBrush" : "DisabledBrush");
 
-        var arc = RingGeometry.ComputeFillArc(ring.RemainingPercent, CodexRingCenter, CodexRingCenter, CodexRingRadius);
+        var arc = RingGeometry.ComputeFillArc(ring.FillPercent, CodexRingCenter, CodexRingCenter, CodexRingRadius);
         CodexRingArcPath.Visibility = arc.Visible ? Visibility.Visible : Visibility.Collapsed;
         CodexRingFullCircle.Visibility = arc.IsFullCircle ? Visibility.Visible : Visibility.Collapsed;
         if (arc.Visible)
@@ -446,7 +446,7 @@ One credit will be consumed.",
         {
             CodexWindowKind.FiveHour => UiText.T("5-hour", "5시간"),
             CodexWindowKind.Weekly => UiText.T("Weekly", "주간"),
-            _ => ring.Window is null ? UiText.T("Unavailable", "미제공") : ring.RemainingSubLabel
+            _ => ring.Window is null ? UiText.T("Unavailable", "미제공") : ring.ShownSubLabel
         };
         UsagePeriodHint.Text = UiText.T($"Showing {shownPeriod}", $"{shownPeriod} 표시")
             + (ring.Window is not null && !ring.IsAvailable ? UiText.T(" · Unknown", " · 알 수 없음") : "")
@@ -455,8 +455,8 @@ One credit will be consumed.",
             : UsagePeriod == UsagePeriodPreference.Weekly ? CodexWindowKind.Weekly : (CodexWindowKind?)null;
         UsagePeriodFallback.Text = requested is not null && ring.IsAvailable && ring.Window?.Kind != requested
             ? UiText.T(
-                $"{(requested == CodexWindowKind.FiveHour ? "5-hour" : "Weekly")} value unavailable. Showing {ring.RemainingSubLabel.ToLowerInvariant()}.",
-                $"{(requested == CodexWindowKind.FiveHour ? "5시간" : "주간")} 값이 없어 {ring.RemainingSubLabel}을 표시합니다.")
+                $"{(requested == CodexWindowKind.FiveHour ? "5-hour" : "Weekly")} value unavailable. Showing {ring.ShownSubLabel.ToLowerInvariant()}.",
+                $"{(requested == CodexWindowKind.FiveHour ? "5시간" : "주간")} 값이 없어 {ring.ShownSubLabel}을 표시합니다.")
             : "";
         UsagePeriodFallback.Visibility = UsagePeriodFallback.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AutoPeriodButton.Visibility = cursor ? Visibility.Collapsed : Visibility.Visible;
@@ -470,7 +470,7 @@ One credit will be consumed.",
             ? UiText.T("Show weekly usage", "주간 사용량 표시") : UiText.T("Show 5-hour usage", "5시간 사용량 표시");
         CyclePeriodButton.ToolTip = switchText;
         System.Windows.Automation.AutomationProperties.SetName(CyclePeriodButton,
-            UsageRingBands.WithLabel($"{ring.RemainingValueText} {ring.RemainingSubLabel.Replace(Environment.NewLine, " ")}", ring)
+            UsageRingBands.WithLabel($"{ring.ShownValueText} {ring.ShownSubLabel.Replace(Environment.NewLine, " ")}", ring)
                 + $". {switchText}");
     }
 

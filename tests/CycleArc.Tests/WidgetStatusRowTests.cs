@@ -69,7 +69,7 @@ public sealed class WidgetStatusRowTests
 
             Assert.False(model.ShowStatusRow);
             Assert.Equal("?", model.Ring.CenterValueText);
-            Assert.Equal("?", Assert.Single(model.Periods).RemainingText);
+            Assert.Equal("?", Assert.Single(model.Periods).ShownText);
             Assert.Contains("?", model.Tooltip, StringComparison.Ordinal);
         }
         finally { UiText.SetLanguage(UiLanguage.English); }

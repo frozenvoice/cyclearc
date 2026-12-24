@@ -30,7 +30,7 @@ public class WidgetAccountModelTests
     {
         var lines = WidgetAccountModel.From(Account("a", "Work", provider, Both(provider)), selected: true, UsagePeriodPreference.Auto, Now).Periods;
         Assert.Equal(["15%", "77%"], lines.Select(line => line.ValueText));
-        Assert.All(lines, line => Assert.Equal(UiText.WidgetLeft(line.ValueText), line.DisplayRemainingText));
+        Assert.All(lines, line => Assert.Equal(UiText.WidgetLeft(line.ValueText), line.ShownWidgetText));
     }
 
     [Fact]
@@ -40,9 +40,9 @@ public class WidgetAccountModelTests
             selected: true, UsagePeriodPreference.Auto, Now);
         Assert.Equal(2, model.Periods.Count);
         Assert.Equal(new[] { CodexWindowKind.FiveHour, CodexWindowKind.Weekly }, model.Periods.Select(p => p.Kind));
-        Assert.Equal("Left 15%", model.Periods[0].RemainingText);
+        Assert.Equal("Left 15%", model.Periods[0].ShownText);
         Assert.Equal("in 35m", model.Periods[0].ResetText);
-        Assert.Equal("Left 77%", model.Periods[1].RemainingText);
+        Assert.Equal("Left 77%", model.Periods[1].ShownText);
         Assert.Equal("in 12h 45m", model.Periods[1].ResetText);
     }
 
@@ -53,7 +53,7 @@ public class WidgetAccountModelTests
             selected: false, UsagePeriodPreference.Auto, Now);
         Assert.Equal("85%", model.Ring.CenterValueText);
         Assert.Contains("used", model.Ring.CenterSubLabel, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Left 15%", model.Periods.Single(p => p.IsRepresentative).RemainingText);
+        Assert.Equal("Left 15%", model.Periods.Single(p => p.IsRepresentative).ShownText);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class WidgetAccountModelTests
         var model = WidgetAccountModel.From(Account("a", "Lab", UsageProviderId.Codex, unknown), false, UsagePeriodPreference.Auto, Now);
         Assert.Equal("?", model.Ring.CenterValueText);
         Assert.False(model.Ring.IsAvailable);
-        Assert.Equal("Left ?", model.Periods[0].RemainingText);
+        Assert.Equal("Left ?", model.Periods[0].ShownText);
         Assert.Equal(UiText.ResetNotProvided, model.Periods[0].ResetText);
         Assert.Null(model.Periods[0].ResetTooltip);
     }
@@ -208,7 +208,7 @@ public class WidgetAccountModelTests
         var later = WidgetAccountModel.From(account, false, UsagePeriodPreference.Auto, Now.AddMinutes(10));
         Assert.Equal("in 35m", first.Periods[0].ResetText);
         Assert.Equal("in 25m", later.Periods[0].ResetText);
-        Assert.Equal(first.Periods[0].RemainingText, later.Periods[0].RemainingText);
+        Assert.Equal(first.Periods[0].ShownText, later.Periods[0].ShownText);
         Assert.Equal(first.Ring.CenterValueText, later.Ring.CenterValueText);
     }
 
@@ -218,7 +218,7 @@ public class WidgetAccountModelTests
         var account = Account("a", "Main", UsageProviderId.Codex, Both());
         var after = WidgetAccountModel.From(account, false, UsagePeriodPreference.Auto, Now.AddHours(1));
         Assert.Equal("Awaiting refresh", after.Periods[0].ResetText);
-        Assert.Equal("Left 15%", after.Periods[0].RemainingText);
+        Assert.Equal("Left 15%", after.Periods[0].ShownText);
         Assert.Equal("85%", after.Ring.CenterValueText);
     }
 

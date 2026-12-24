@@ -99,7 +99,7 @@ public static class CodexDisplayFormatting
             {
                 rows.Add(new CodexDisplayRow(
                     CursorUsagePresentation.QuotaDisplayLabel(window.LimitId),
-                    CursorUsagePresentation.DetailRemainingSummary(window),
+                    CursorUsagePresentation.ShownDetailSummary(window),
                     window.RemainingAmount is 0,
                     window.ResetsAt is { } cursorReset ? CursorResetDetail(cursorReset, at) : null,
                     window.ResetsAt is { } cursorResetTooltip ? CodexDeadlineFormatting.ResetStampTooltip(cursorResetTooltip) : null));
@@ -325,14 +325,9 @@ public static class CodexDisplayFormatting
         || CursorUsagePresentation.HasKnownAmount(window)
         || window.LimitId?.StartsWith("cursor-", StringComparison.OrdinalIgnoreCase) == true;
 
-    public static string RemainingText(CodexQuotaWindow window, UsageProviderId provider = UsageProviderId.Codex) =>
-        CursorUsagePresentation.IsCursor(provider)
-            ? CursorUsagePresentation.RemainingText(window)
-            : PercentText(window.RemainingPercent, provider);
-
     public static string QuotaSummaryText(CodexQuotaWindow window, CodexQuotaSnapshot snapshot) =>
         CursorUsagePresentation.IsCursor(snapshot.Provider)
-            ? CursorUsagePresentation.DetailRemainingSummary(window)
+            ? CursorUsagePresentation.ShownDetailSummary(window)
             : UiText.T($"Used {UsagePercentFormatting.Detail(window.UsedPercent)} · Left {UsagePercentFormatting.DetailRemaining(window, snapshot)}",
                 $"사용 {UsagePercentFormatting.Detail(window.UsedPercent)} · 남음 {UsagePercentFormatting.DetailRemaining(window, snapshot)}");
 

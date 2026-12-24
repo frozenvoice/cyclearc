@@ -465,8 +465,8 @@ public sealed class CursorActivityTests : IDisposable
                 new CursorRecentActivity(CursorActivityKind.Request, "gpt-5", null, null, null, Now.AddMinutes(-1)))
         }, true, UsagePeriodPreference.Auto, Now);
 
-        Assert.Equal(plain.Periods.Select(p => (p.PeriodLabel, p.RemainingText)),
-            withActivity.Periods.Select(p => (p.PeriodLabel, p.RemainingText)));
+        Assert.Equal(plain.Periods.Select(p => (p.PeriodLabel, p.ShownText)),
+            withActivity.Periods.Select(p => (p.PeriodLabel, p.ShownText)));
         Assert.Equal(plain.StatusText, withActivity.StatusText);
         Assert.DoesNotContain("gpt-5", plain.Tooltip, StringComparison.Ordinal);
         Assert.Contains("Last request · this PC: gpt-5", withActivity.Tooltip, StringComparison.Ordinal);

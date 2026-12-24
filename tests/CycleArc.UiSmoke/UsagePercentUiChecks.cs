@@ -121,7 +121,7 @@ internal static class UsagePercentUiChecks
         // Rings show what is left; the used value keeps its own widget-precision model text.
         Check(module.RingValueText.Text == widgetLeft && module.Model!.RingValueText == sample.WidgetUsed,
             label + ": widget ring.");
-        Check(module.Periods.Single().RemainingText.Text == widgetLeft,
+        Check(module.Periods.Single().ShownText.Text == widgetLeft,
             label + ": widget remaining.");
         Check(module.StatusText.Visibility == Visibility.Collapsed, label + ": healthy footer reappeared.");
         Check(module.Model!.Ring.UsedPercent == sample.Used && module.Model.Ring.IsDangerLevel == (sample.Used >= 100),
@@ -135,13 +135,13 @@ internal static class UsagePercentUiChecks
         if (expectedArc.Visible)
             Check(Math.Abs(actualSegment.Point.X - expectedArc.End.X) < 0.0001
                 && Math.Abs(actualSegment.Point.Y - expectedArc.End.Y) < 0.0001, label + ": fractional arc.");
-        var bandBrush = module.FindResource(UsageRingBands.ArcBrushKey(UsageRingBands.From(sample.Used)));
+        var bandBrush = module.FindResource(UsageRingBands.ArcBrushKey(approximateZero ? UsageRingBand.NearLimit : UsageRingBands.From(sample.Used)));
         Check(ReferenceEquals(arc.Stroke, bandBrush), label + ": widget ring band color.");
 
         var ringText = (TextBlock)flyout.FindName("CodexRingValueText");
         var detailArc = (System.Windows.Shapes.Path)flyout.FindName("CodexRingArcPath");
         Check(ReferenceEquals(detailArc.Stroke, flyout.FindResource(
-            UsageRingBands.ArcBrushKey(UsageRingBands.From(sample.Used)))), label + ": detail ring band color.");
+            UsageRingBands.ArcBrushKey(approximateZero ? UsageRingBand.NearLimit : UsageRingBands.From(sample.Used)))), label + ": detail ring band color.");
         Check(ringText.Text == detailLeft, label + ": detail ring.");
         CheckFits(ringText, (FrameworkElement)flyout.FindName("CodexRingHost"), 10, label + ": detail ring text");
         var expectedLabel = cursor ? CursorUsagePresentation.QuotaDisplayLabel("cursor-auto")

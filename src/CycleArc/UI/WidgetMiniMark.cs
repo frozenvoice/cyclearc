@@ -6,12 +6,13 @@ using Size = System.Windows.Size;
 namespace CycleArc.UI;
 
 /// <summary>
-/// One account's mark in the mini widget, drawn between a dot (0) and a remaining-usage ring (1)
-/// so a switch grows one into the other instead of swapping two pictures.
+/// One account's mark in the mini widget, a small ring that grows from its collapsed (0) to its open size (1)
+/// with the same share filled, so a switch never seems to change the amount.
 /// </summary>
 public sealed class WidgetMiniMark : FrameworkElement
 {
     private const double MiniRing = 18;
+    private const double MinimumArc = 2;
     private readonly double _ring;
     private readonly double _cell;
     private WidgetMiniModel? _model;
@@ -27,7 +28,7 @@ public sealed class WidgetMiniMark : FrameworkElement
     private static DependencyProperty Register(string name, Type type, object? value) => DependencyProperty.Register(
         name, type, typeof(WidgetMiniMark), new FrameworkPropertyMetadata(value, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// 0 is the collapsed dot, 1 the expanded ring.
+    /// 0 is a collapsed account's small ring, 1 the expanded one. Both fill the same share.
     public double Open { get => (double)GetValue(OpenProperty); set => SetValue(OpenProperty, value); }
 
     public WidgetMiniMark() : this(MiniRing) { }
@@ -54,8 +55,8 @@ public sealed class WidgetMiniMark : FrameworkElement
         _model = model;
         SetResourceReference(DotBrushProperty, model.DotBrushKey);
         SetResourceReference(ArcBrushProperty, UsageRingBands.ArcBrushKey(model.RingBand));
-        SetResourceReference(TrackBrushProperty,
-            model.IsExhausted ? "RingExhaustedBrush" : model.IsAvailable ? _trackKey : "DisabledBrush");
+        SetResourceReference(TrackBrushProperty, model.TintsTrack ? UsageRingBands.ArcBrushKey(model.RingBand)
+            : model.IsAvailable ? _trackKey : "DisabledBrush");
         InvalidateVisual();
     }
 
@@ -64,40 +65,35 @@ public sealed class WidgetMiniMark : FrameworkElement
         if (_model is not { } model) return;
         var open = Math.Clamp(Open, 0, 1);
         var centre = new Point(_cell / 2, Height / 2);
-        var diameter = model.DotDiameter + (_ring - model.DotDiameter) * open;
-        if (open < 1)
+        var diameter = WidgetMiniLayout.CollapsedRing + (_ring - WidgetMiniLayout.CollapsedRing) * open;
+        // A collapsed account has no room for the warning triangle, so numbers that could not be
+        // checked again turn gray there. Opening it brings their color back beside the triangle.
+        if (model.IsWarning && open < 1)
         {
             drawing.PushOpacity(1 - open);
-            DrawDot(drawing, model, centre, diameter);
+            DrawRing(drawing, model, centre, diameter, muted: true);
+            drawing.Pop();
+            if (open <= 0) return;
+            drawing.PushOpacity(open);
+            DrawRing(drawing, model, centre, diameter, muted: false);
             drawing.Pop();
         }
-        if (open <= 0) return;
-        drawing.PushOpacity(open);
-        DrawRing(drawing, model, centre, diameter);
-        drawing.Pop();
+        else DrawRing(drawing, model, centre, diameter, muted: false);
     }
 
-    private void DrawDot(DrawingContext drawing, WidgetMiniModel model, Point centre, double diameter)
-    {
-        const double stroke = 2;
-        var brush = Themed(DotBrushProperty);
-        if (model.IsHollow)
-            drawing.DrawEllipse(null, new Pen(brush, stroke), centre, (diameter - stroke) / 2, (diameter - stroke) / 2);
-        else
-            drawing.DrawEllipse(brush, null, centre, diameter / 2, diameter / 2);
-    }
-
-    private void DrawRing(DrawingContext drawing, WidgetMiniModel model, Point centre, double diameter)
+    private void DrawRing(DrawingContext drawing, WidgetMiniModel model, Point centre, double diameter, bool muted)
     {
         // A larger ring keeps a slimmer band, as the full widget does.
         var thickness = diameter * (_ring > MiniRing ? 5 : 7) / 32;
         var radius = (diameter - thickness) / 2;
-        drawing.PushOpacity(model.IsExhausted ? 0.5 : 1);
-        drawing.DrawEllipse(null, new Pen(Themed(TrackBrushProperty), thickness), centre, radius, radius);
+        drawing.PushOpacity(!model.TintsTrack ? 1 : model.IsExhausted ? 0.45 : 0.35);
+        drawing.DrawEllipse(null, new Pen(Themed(muted && model.TintsTrack ? DotBrushProperty : TrackBrushProperty), thickness), centre, radius, radius);
         drawing.Pop();
 
-        var pen = new Pen(Themed(ArcBrushProperty), thickness);
-        var arc = RingGeometry.ComputeFillArc(model.RemainingPercent, centre.X, centre.Y, radius);
+        var pen = new Pen(Themed(muted ? DotBrushProperty : ArcBrushProperty), thickness);
+        // One percent is a fraction of a pixel here; anything above zero stays visible.
+        var fill = model.FillPercent is > 0 and { } share ? Math.Max(share, MinimumArc / (Math.PI * 2 * radius) * 100) : model.FillPercent;
+        var arc = RingGeometry.ComputeFillArc(fill, centre.X, centre.Y, radius);
         if (arc.IsFullCircle) drawing.DrawEllipse(null, pen, centre, radius, radius);
         else if (arc.Visible)
         {
@@ -108,8 +104,8 @@ public sealed class WidgetMiniMark : FrameworkElement
         }
 
         if (!model.HasWorseLimit) return;
-        // The color this account's dot would have, with a gap so it stays apart from the ring.
-        var badge = new Point(_cell - 4.5, 5.5);
+        // The most urgent limit's color, with a gap so it stays apart from the ring it sits on.
+        var badge = new Point(centre.X + diameter / 2 - 1.5, centre.Y - diameter / 2 + 1.5);
         drawing.DrawEllipse(Themed(GroundBrushProperty), null, badge, 4.5, 4.5);
         drawing.DrawEllipse(Themed(DotBrushProperty), null, badge, 3, 3);
     }

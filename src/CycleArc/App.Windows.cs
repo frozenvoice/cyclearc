@@ -188,6 +188,7 @@ public partial class App
             _flyout?.ApplyEdgeSnapSettings(settings);
             _widgetController?.CurrentWindow?.ApplyEdgeSnapSettings(settings);
             UiText.SetLanguage(settings.UiLanguage);
+            UsageDisplay.SetBasis(settings.UsageDisplayBasis);
             ApplyTheme(settings.Theme);
             StartupConsent.ApplyIfPermitted(new WindowsStartupService(), settings);
             ApplyHotkey();

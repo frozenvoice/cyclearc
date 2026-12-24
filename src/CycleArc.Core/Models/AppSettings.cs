@@ -62,7 +62,7 @@ public sealed class AppSettings
     public bool WidgetClickThrough { get; set; }
     // Compact modules show each account's name and ring only; details stay in the popup.
     public bool WidgetCompact { get; set; }
-    // One slim pill: the selected account in full, every other account as a dot.
+    // One slim pill: the selected account in full, every other account as a small ring.
     public bool WidgetMini { get; set; }
     public bool SnapWindowsToScreenEdges { get; set; } = true;
     // Opt-in: Ctrl + Alt + U opens the detail popup from any application.
@@ -72,7 +72,9 @@ public sealed class AppSettings
     public Codex.HorizontalEdgeAnchor FlyoutHorizontalAnchor { get; set; }
     public Codex.VerticalEdgeAnchor FlyoutVerticalAnchor { get; set; }
     public UiLanguage UiLanguage { get; set; } = UiLanguage.English;
-    public TrayIconStyle TrayIconStyle { get; set; } = TrayIconStyle.LeftNumber;
+    public TrayIconStyle TrayIconStyle { get; set; } = TrayIconStyle.Number;
+    // One basis for the widgets, popup, tray, tooltips and alerts together.
+    public UsageDisplayBasis UsageDisplayBasis { get; set; } = UsageDisplayBasis.Left;
     // Deprecated: retained only for settings JSON compatibility. Detail Flyout no longer auto-hides on focus loss.
     public bool FlyoutCloseOnDeactivate { get; set; } = true;
     public bool FlyoutPinned { get; set; }

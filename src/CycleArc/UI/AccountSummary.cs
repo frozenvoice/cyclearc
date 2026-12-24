@@ -8,10 +8,10 @@ namespace CycleArc.UI;
 
 internal static class AccountSummary
 {
-    internal sealed record QuotaRowView(string Label, string Value, bool Cursor, double? Remaining, string FillBrush, string Tooltip)
+    internal sealed record QuotaRowView(string Label, string Value, bool Cursor, double? Fill, string FillBrush, string Tooltip)
     {
         /// The remainder alone, where the ring beside it already says it is what is left.
-        public required string Remainder { get; init; }
+        public required string Number { get; init; }
     }
 
     internal sealed record QuotaRowViews(QuotaRowView[] Items)
@@ -141,21 +141,22 @@ internal static class AccountSummary
         var provider = snapshot.Provider;
         var remaining = IsValidPercent(window.UsedPercent) ? window.RemainingPercent : null;
         return new(QuotaLabel(window, provider), QuotaValue(window, snapshot), CursorUsagePresentation.IsCursor(provider),
-            remaining, UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
+            UsageDisplay.Fill(remaining), UsageRingBands.ArcBrushKey(UsagePercentFormatting.IsApproximateZero(window, snapshot)
+                ? UsageRingBand.NearLimit : UsageRingBands.From(window.UsedPercent)),
             QuotaLabel(window, provider) + " · " + CodexDisplayFormatting.QuotaSummaryText(window, snapshot))
         {
-            Remainder = CursorUsagePresentation.IsCursor(provider) ? CursorUsagePresentation.DetailRemainingText(window)
-                : UsagePercentFormatting.DetailRemaining(window, snapshot)
+            Number = CursorUsagePresentation.IsCursor(provider) ? CursorUsagePresentation.ShownDetailText(window)
+                : UsageDisplay.Detail(window, snapshot)
         };
     }
 
-    // One limit: name, what is left at popup precision, and a bar filled with that remainder.
+    // One limit: name, its value at popup precision, and a bar filled with that same share.
     // The bar color is the limit's usage band from the unrounded value, as on the rings.
     private static Grid QuotaRow(QuotaRowView view)
     {
         var row = new Grid { Tag = "AccountQuotaRow", Margin = new Thickness(0, 6, 0, 0) };
         // Shared across the card, so every bar starts and ends at the same x and equal
-        // remainders draw equal lengths.
+        // values draw equal lengths.
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 64, SharedSizeGroup = "AccountQuotaLabel" });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 40 });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "AccountQuotaValue" });
@@ -178,10 +179,10 @@ internal static class AccountSummary
         var track = new Border { CornerRadius = new CornerRadius(2.5) };
         track.SetResourceReference(Border.BackgroundProperty, "LineBrush");
         bar.Children.Add(track);
-        if (view.Remaining is { } left)
+        if (view.Fill is { } filled)
         {
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(left, GridUnitType.Star) });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - left, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(filled, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - filled, GridUnitType.Star) });
             Grid.SetColumnSpan(track, 2);
             var fill = new Border { CornerRadius = new CornerRadius(2.5), Tag = "AccountQuotaBarFill" };
             fill.SetResourceReference(Border.BackgroundProperty, view.FillBrush);
@@ -207,9 +208,9 @@ internal static class AccountSummary
     internal static string QuotaValue(CodexQuotaWindow window, CodexQuotaSnapshot snapshot)
     {
         if (!CursorUsagePresentation.IsCursor(snapshot.Provider))
-            return UiText.WidgetLeft(UsagePercentFormatting.DetailRemaining(window, snapshot));
-        if (window.IsEnabled == false || window.IsUnlimited) return CursorUsagePresentation.DetailRemainingText(window);
-        return UiText.WidgetLeft(CursorUsagePresentation.DetailRemainingText(window));
+            return UsageDisplay.Labeled(UsageDisplay.Detail(window, snapshot));
+        if (window.IsEnabled == false || window.IsUnlimited) return CursorUsagePresentation.ShownDetailText(window);
+        return CursorUsagePresentation.ShownDetailSummary(window);
     }
 
     private static bool IsValidPercent(double? value) => value is >= 0 and <= 100 && double.IsFinite(value.Value);

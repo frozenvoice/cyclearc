@@ -2,6 +2,8 @@
 
 On **2026-12-24** `tray-preview-*`, `ring-bands-tray.png`, `cursor-tray-icons.png`, `settings.png` and
 `settings-ko-dark.png` were generated again from development source, where the tray counts what is left.
+Later that day the same files, `mini-widget-*` and `ring-bands-comparison.png` were generated once more:
+collapsed accounts are small rings and Settings has **Show usage as**. All show the default, what is left.
 
 On **2026-12-23** every current preview was generated again from the 0.14.3 release's app source.
 The 29 that show a version or a date changed; the other 60 came out identical. The
