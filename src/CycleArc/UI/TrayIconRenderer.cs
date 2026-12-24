@@ -18,7 +18,7 @@ namespace CycleArc.UI;
 /// keep its current icon for an equal view while still updating the tooltip and account.
 /// </summary>
 public readonly record struct TrayIconView(TrayIconStyle Style, int Size, string Text, bool Exact,
-    float SweepDegrees, int FillArgb, bool LightTaskbar);
+    float SweepDegrees, bool NothingLeft, int FillArgb, bool LightTaskbar);
 
 public static class TrayIconRenderer
 {
@@ -31,18 +31,13 @@ public static class TrayIconRenderer
         size = Math.Max(8, size);
         var ring = CodexRingPresentation.From(snapshot, preference, representative);
         var exact = ring.IsAvailable;
-        // The ring fills with what is left, like the popup and widget rings.
-        var left = exact ? (100 - ring.UsedPercent!.Value) / 100 : 0;
-        var palette = Palette(snapshot, exact, ring.Band, claudeAwaitingUsage);
-        var text = exact ? CodexDisplayFormatting.PercentText(ring.UsedPercent, snapshot.Provider).TrimEnd('%') : "?";
-        // Keep Cursor's tiny tray glyph to whole digits; the source value, arc and
-        // detailed views retain their precision. Match Codex's whole-percent rounding.
-        if (snapshot.Provider == UsageProviderId.Cursor && ring.UsedPercent is { } cursorUsed)
-            text = Math.Round(cursorUsed, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
-        // What is left complements the whole-percent usage digits, so 67 used reads 33 left.
-        if (style != TrayIconStyle.RemainingNumber && exact && ring.UsedPercent is { } used)
-            text = (100 - Math.Round(Math.Clamp(used, 0, 100), MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
-        return new(style, size, text, exact, (float)(360 * left), palette.Fill.ToArgb(), lightTaskbar);
+        var used = ring.UsedPercent ?? 0;
+        var palette = Palette(snapshot, exact, ring.ShownBand, claudeAwaitingUsage);
+        // Whole digits only: the tiny glyph has no room for more, and the arc keeps the precision.
+        // Both bases round the usage, so 67 used is always 33 left.
+        var text = exact ? UsageDisplay.Fill(100 - Math.Round(used, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture) : "?";
+        var fill = exact ? UsageDisplay.Fill(100 - used) / 100 : 0;
+        return new(style, size, text, exact, (float)(360 * fill), exact && used >= 100, palette.Fill.ToArgb(), lightTaskbar);
     }
 
     public static Icon Render(TrayIconView view)
@@ -70,9 +65,9 @@ public static class TrayIconRenderer
             var rect = new RectangleF(pad, pad, size - pad * 2, size - pad * 2);
             graphics.DrawArc(bg, rect, -90, 360);
             if (view.Exact && view.SweepDegrees > 0) graphics.DrawArc(fg, rect, -90, view.SweepDegrees);
-            else if (view.Exact)
+            else if (view.NothingLeft)
             {
-                // Nothing left: a thin outline in the state's color, like the mini widget's hollow dot.
+                // An empty ring of a used-up limit: a thin outline in the state's color.
                 using var empty = new Pen(DrawingColor.FromArgb(view.FillArgb), Math.Max(1.5f, size / 14f));
                 graphics.DrawArc(empty, rect, -90, 360);
             }

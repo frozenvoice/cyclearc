@@ -85,7 +85,7 @@ internal static class CursorUiChecks
                     Check(line.CadenceText.Visibility == (startsGroup ? Visibility.Visible : Visibility.Collapsed)
                         && (!startsGroup || line.CadenceText.Text == expectedCadence),
                         "Cursor widget does not render the cadence group label: " + label);
-                    Check(line.RemainingText.Text == modelLine.ValueText,
+                    Check(line.ShownText.Text == modelLine.ValueText,
                         "Cursor widget changed the compact remaining value: " + label);
                     Check(line.ResetText.Text == modelLine.ResetText
                         && line.ResetText.Visibility == (startsGroup ? Visibility.Visible : Visibility.Collapsed)
@@ -434,7 +434,7 @@ internal static class CursorUiChecks
                         Check(widgetRow is not null,
                             $"Cursor {name} widget allowance lost its measured row at {zoom}%.");
                         var widgetValue = widgetRow?.Children.OfType<TextBlock>()
-                            .FirstOrDefault(text => ReferenceEquals(text, widgetLabel.RemainingText));
+                            .FirstOrDefault(text => ReferenceEquals(text, widgetLabel.ShownText));
                         Check(widgetValue is not null,
                             $"Cursor {name} widget allowance lost its value column at {zoom}%.");
                         if (widgetRow is not null && widgetValue is not null)
@@ -442,7 +442,7 @@ internal static class CursorUiChecks
                                 $"Cursor {name} widget allowance overlaps its value at {zoom}%.");
                         Check(widgetLabel.PeriodText.Text == selectedLabel
                             && widgetLabel.PeriodText.ActualWidth + 1 >= widgetLabel.PeriodText.DesiredSize.Width
-                            && widgetLabel.RemainingText.ActualWidth + widgetLabel.RemainingText.Margin.Left + 1 >= widgetLabel.RemainingText.DesiredSize.Width,
+                            && widgetLabel.ShownText.ActualWidth + widgetLabel.ShownText.Margin.Left + 1 >= widgetLabel.ShownText.DesiredSize.Width,
                             $"Cursor {name} widget full allowance name or value is clipped at {zoom}%.");
                     }
 
@@ -665,7 +665,7 @@ internal static class CursorUiChecks
                 WidgetFixture.BindOne(widget, plain);
                 WidgetFixture.RenderWidget(widget, null);
                 var baseSize = ((FrameworkElement)widget.Content).DesiredSize;
-                var basePeriods = WidgetFixture.Module(widget).Periods.Select(line => line.RemainingText.Text).ToArray();
+                var basePeriods = WidgetFixture.Module(widget).Periods.Select(line => line.ShownText.Text).ToArray();
                 foreach (var (model, limit) in steps)
                 {
                     WidgetFixture.BindOne(widget, With(model));
@@ -680,7 +680,7 @@ internal static class CursorUiChecks
                         $"Cursor widget ring did not follow {model} to {limit} at {zoom}% (compact {compact}).");
                     Check(Math.Abs(size.Width - baseSize.Width) < 0.5 && Math.Abs(size.Height - baseSize.Height) < 0.5,
                         $"Cursor widget resized when the ring followed {model} at {zoom}% (compact {compact}).");
-                    Check(module.Periods.Select(line => line.RemainingText.Text).SequenceEqual(basePeriods)
+                    Check(module.Periods.Select(line => line.ShownText.Text).SequenceEqual(basePeriods)
                         && module.Model.Periods.Count(line => line.IsRepresentative) == 1
                         && module.Model.Periods.Single(line => line.IsRepresentative).PeriodLabel
                             == CursorUsagePresentation.QuotaLabel(limit),
@@ -726,7 +726,7 @@ internal static class CursorUiChecks
                 Check(module.RingValueText.Text == (used == 76.91 ? "23%" : "<1%")
                     && module.Model!.RingValueText == (used == 76.91 ? "77%" : ">99%"),
                     "Cursor widget ring did not round only its visible percent.");
-                Check(module.Periods.Select(line => line.RemainingText.Text)
+                Check(module.Periods.Select(line => line.ShownText.Text)
                     .SequenceEqual(used == 76.91 ? new[] { "23%", "97%", "87%" } : new[] { "<1%", "97%", "87%" }),
                     "Cursor widget remaining percentages did not apply the boundary and complement rules.");
 
@@ -800,16 +800,16 @@ internal static class CursorUiChecks
             WidgetFixture.RenderWidget(widget, null);
             var module = WidgetFixture.Module(widget);
             var auto = module.Periods.Single(period => period.PeriodText.Text == "Cursor Models");
-            Check(auto.RemainingText.Text == "$123456.78",
+            Check(auto.ShownText.Text == "$123456.78",
                 "Cursor widget lost a large monetary remaining value.");
             Check(auto.PeriodText.ActualWidth + 1 >= auto.PeriodText.DesiredSize.Width
-                && auto.RemainingText.ActualWidth + auto.RemainingText.Margin.Left + 1 >= auto.RemainingText.DesiredSize.Width,
+                && auto.ShownText.ActualWidth + auto.ShownText.Margin.Left + 1 >= auto.ShownText.DesiredSize.Width,
                 "Cursor widget clipped a full monetary allowance name or value.");
             var row = Ancestor<Grid>(auto.PeriodText);
             Check(row is not null, "Cursor monetary allowance lost its measured row.");
             if (row is not null)
             {
-                CheckNoOverlap(auto.PeriodText, auto.RemainingText, row,
+                CheckNoOverlap(auto.PeriodText, auto.ShownText, row,
                     "Cursor monetary allowance overlaps its value.");
             }
             Check((module.ToolTip as string ?? "").Contains("$123456.78", StringComparison.Ordinal),
@@ -829,7 +829,7 @@ internal static class CursorUiChecks
         {
             var label = CursorUsagePresentation.QuotaDisplayLabel(window.LimitId);
             Check(rows.Any(row => row.Label == label
-                && row.Value.Contains(CursorUsagePresentation.RemainingText(window), StringComparison.Ordinal)),
+                && row.Value.Contains(CursorUsagePresentation.ShownText(window), StringComparison.Ordinal)),
                 "Cursor popup row lost a named remaining value: " + label);
         }
         var disabled = snapshot.Windows.Single(window => window.LimitId == "cursor-on-demand");

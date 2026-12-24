@@ -42,9 +42,15 @@ public partial class SettingsWindow : Window
         LanguageLabel.Text = UiText.T("Language", "언어");
         LanguageBox.ItemsSource = new[] { "한국어", "English" };
         LanguageBox.SelectedIndex = settings.UiLanguage == UiLanguage.Korean ? 0 : 1;
+        UsageBasisLabel.Text = UiText.T("Show usage as", "표시 기준");
+        UsageBasisHint.Text = UiText.T("Every number, ring, bar and alert follows this.",
+            "모든 화면의 숫자·링·막대와 알림에 함께 적용합니다.");
+        UsageBasisBox.ItemsSource = new[] { UiText.T("What is left (default)", "남은 양 (기본값)"), UiText.T("What is used", "사용한 양") };
+        UsageBasisBox.SelectedIndex = (int)settings.UsageDisplayBasis;
+        SetName(UsageBasisBox, UsageBasisLabel.Text);
         IconLabel.Text = UiText.T("Tray icon", "트레이 아이콘");
-        IconBox.ItemsSource = new[] { UiText.T("Usage number", "사용률 숫자"), UiText.T("Left ring", "남은 양 링"), UiText.T("Left number", "남은 양 숫자") };
-        IconBox.SelectedIndex = (int)settings.TrayIconStyle;
+        IconBox.ItemsSource = new[] { UiText.T("Number", "숫자"), UiText.T("Ring", "링") };
+        IconBox.SelectedIndex = settings.TrayIconStyle == TrayIconStyle.ProgressRing ? 1 : 0;
         TrayDetails.Header = UiText.T("Display period & tray guide", "표시 기간·트레이 안내");
         StartupLabel.Text = UiText.StartWithWindows;
         StartupBox.IsChecked = settings.StartWithWindows;
@@ -60,13 +66,12 @@ public partial class SettingsWindow : Window
         SetName(HotkeyBox, HotkeyLabel.Text);
         UsageAlertsLabel.Text = UiText.T("Usage alerts", "사용량 알림");
         UsageAlertsBox.IsChecked = settings.UsageAlertsEnabled;
-        UsageAlertsHint.Text = UiText.T("Notify once when a limit falls to the level below and again when it is used up, per account and period.",
-            "계정·기간마다 한도가 아래 기준까지 줄었을 때와 모두 썼을 때 한 번씩 알립니다.");
+        UsageAlertsHint.Text = UiText.T("Notify once when a limit reaches the level below and again when it is used up, per account and period.",
+            "계정·기간마다 한도가 아래 기준에 도달했을 때와 모두 썼을 때 한 번씩 알립니다.");
         UsageAlertThresholdLabel.Text = UiText.T("Near-limit alert at", "한도 임박 알림 기준");
-        UsageAlertThresholdBox.ItemsSource = UsageAlertOptions.NearLimitChoices.Select(percent =>
-            percent == (int)UsageRingBands.NearLimitPercent ? UiText.T($"{100 - percent}% left (default)", $"{100 - percent}% 남음 (기본값)")
-                : UiText.T($"{100 - percent}% left", $"{100 - percent}% 남음")).ToArray();
-        UsageAlertThresholdBox.SelectedIndex = UsageAlertOptions.NearLimitChoices.ToList().IndexOf(settings.UsageAlertNearLimitPercent);
+        ShowAlertThresholds(UsageAlertOptions.NearLimitChoices.ToList().IndexOf(settings.UsageAlertNearLimitPercent));
+        // The same thresholds, worded in the basis chosen above before it is even applied.
+        UsageBasisBox.SelectionChanged += (_, _) => ShowAlertThresholds(UsageAlertThresholdBox.SelectedIndex);
         UsageAlertRestoredLabel.Text = UiText.T("When a used-up limit is available again", "다 쓴 한도를 다시 쓸 수 있을 때");
         UsageAlertRestoredHint.Text = UiText.T("After a used-up alert, notify once when the next period has room.",
             "모두 썼다는 알림 후 다음 기간에 여유가 생기면 한 번 알립니다.");
@@ -82,8 +87,8 @@ public partial class SettingsWindow : Window
             "위젯과 상세 팝업에 적용합니다. Shift를 누른 채 드래그를 끝내면 이번 정렬을 생략합니다.");
         EdgeSnapHint.Text = UiText.T("Widget and detail popup. Hold Shift to skip a snap.", "위젯과 상세 팝업에 적용합니다. Shift를 누르고 놓으면 생략합니다.");
         TrayHint.Text = UiText.T(
-            "The tray shows what is left as large digits without the % sign (33 means 33% left), like the popup and widget; the background is transparent. Text follows your Windows taskbar theme. Unknown usage shows ?. Check the tooltip or detail card for status. The left ring shows the same value and empties as you use it. The usage number shows what is used instead (67 means 67% used).",
-            "트레이는 팝업·위젯처럼 남은 양을 % 기호 없이 큰 숫자로 표시합니다(33은 33% 남음). 배경은 투명합니다. 글자색은 Windows 작업표시줄 테마에 맞춰 바뀌며, 알 수 없는 값은 ?로 표시합니다. 상태는 툴팁이나 상세 카드에서 확인하세요. 남은 양 링은 같은 값을 표시하며 쓸수록 비워집니다. 사용률 숫자는 반대로 쓴 양을 표시합니다(67은 67% 사용).");
+            "The tray counts the same way as the popup and widget, as large digits without the % sign: 33 means 33% left, or 33% used if you show what is used. The background is transparent and text follows your Windows taskbar theme. The ring adds the same value as an arc. Unknown usage shows ?. Check the tooltip or detail card for status.",
+            "트레이는 팝업·위젯과 같은 기준의 값을 % 기호 없이 큰 숫자로 표시합니다. 33은 33% 남음이며, 표시 기준이 사용한 양이면 33% 사용입니다. 배경은 투명하고 글자색은 Windows 작업표시줄 테마에 맞춰 바뀝니다. 링은 같은 값을 원호로도 표시합니다. 알 수 없는 값은 ?로 표시합니다. 상태는 툴팁이나 상세 카드에서 확인하세요.");
         TrayHint.Text += Environment.NewLine + Environment.NewLine + UiText.T(
             "Choose Auto, 5 hours or Weekly in the detail popup. Auto prefers a known 5-hour limit, then weekly. If the requested period is unavailable, the popup identifies the period shown instead. The same preference applies to detail, tray and widget. Selecting an account changes only the account displayed in CycleArc.",
             "상세 팝업에서 자동·5시간·주간을 선택하세요. 자동은 확인된 5시간 한도를 우선하고 다음으로 주간을 표시합니다. 선택한 기간이 미제공이면 대신 표시하는 기간을 팝업에서 안내합니다. 상세·트레이·위젯에 같은 기준이 적용됩니다. 계정 선택은 CycleArc에 표시할 계정만 변경합니다.");
@@ -105,8 +110,8 @@ public partial class SettingsWindow : Window
         WidgetClickThroughBox.ToolTip = UiText.T("Mouse clicks pass to the window behind the widget.", "마우스 클릭이 위젯 뒤의 창에 전달됩니다.");
         WidgetClickThroughHint.Text = (string)WidgetClickThroughBox.ToolTip;
         WidgetMiniLabel.Text = UiText.T("Mini widget", "미니 위젯");
-        WidgetMiniHint.Text = UiText.T("One slim pill: numbers for the selected account, a dot for each of the others.",
-            "선택한 계정은 숫자로, 나머지 계정은 점으로 보여 주는 얇은 위젯입니다.");
+        WidgetMiniHint.Text = UiText.T("One slim pill: numbers for the selected account, a small ring for each of the others.",
+            "선택한 계정은 숫자로, 나머지 계정은 작은 링으로 보여 주는 얇은 위젯입니다.");
         WidgetMiniBox.IsChecked = settings.WidgetMini;
         SetName(WidgetMiniBox, WidgetMiniLabel.Text);
         WidgetCompactLabel.Text = UiText.T("Compact accounts", "간단히 표시");
@@ -181,7 +186,8 @@ public partial class SettingsWindow : Window
         Math.Clamp(RefreshIntervalBox.SelectedIndex, 0, AppSettings.CodexRefreshIntervals.Count - 1)];
     private AppTheme EditedTheme => (AppTheme)Math.Clamp(ThemeBox.SelectedIndex, 0, 2);
     private UiLanguage EditedLanguage => LanguageBox.SelectedIndex == 0 ? UiLanguage.Korean : UiLanguage.English;
-    private TrayIconStyle EditedTrayIconStyle => (TrayIconStyle)Math.Clamp(IconBox.SelectedIndex, 0, 2);
+    private TrayIconStyle EditedTrayIconStyle => IconBox.SelectedIndex == 1 ? TrayIconStyle.ProgressRing : TrayIconStyle.Number;
+    private UsageDisplayBasis EditedUsageBasis => UsageBasisBox.SelectedIndex == 1 ? UsageDisplayBasis.Used : UsageDisplayBasis.Left;
     private int EditedAlertThreshold => UsageAlertOptions.NearLimitChoices[
         Math.Clamp(UsageAlertThresholdBox.SelectedIndex, 0, UsageAlertOptions.NearLimitChoices.Count - 1)];
 
@@ -193,6 +199,7 @@ public partial class SettingsWindow : Window
         || EditedTheme != _settings.Theme
         || EditedLanguage != _settings.UiLanguage
         || EditedTrayIconStyle != _settings.TrayIconStyle
+        || EditedUsageBasis != _settings.UsageDisplayBasis
         || (StartupBox.IsChecked == true) != _settings.StartWithWindows
         || (WidgetBox.IsChecked == true) != _settings.FloatingWidgetEnabled
         // The slider cannot go below the applied floor, so an older lower value is not an edit.
@@ -207,6 +214,17 @@ public partial class SettingsWindow : Window
         || EditedAlertThreshold != _settings.UsageAlertNearLimitPercent
         || (UsageAlertRestoredBox.IsChecked == true) != _settings.UsageAlertRestoredEnabled
         || (CursorActivityBox.IsChecked == true) != _settings.CursorActivityEnabled;
+
+    private void ShowAlertThresholds(int selected)
+    {
+        UsageAlertThresholdBox.ItemsSource = UsageAlertOptions.NearLimitChoices.Select(used =>
+        {
+            var text = EditedUsageBasis == UsageDisplayBasis.Used
+                ? UiText.T($"{used}% used", $"{used}% 사용") : UiText.T($"{100 - used}% left", $"{100 - used}% 남음");
+            return used == (int)UsageRingBands.NearLimitPercent ? text + UiText.T(" (default)", " (기본값)") : text;
+        }).ToArray();
+        UsageAlertThresholdBox.SelectedIndex = selected;
+    }
 
     private void UpdateApplyState()
     {
@@ -279,6 +297,7 @@ public partial class SettingsWindow : Window
         _settings.Theme = EditedTheme;
         _settings.UiLanguage = EditedLanguage;
         _settings.TrayIconStyle = EditedTrayIconStyle;
+        _settings.UsageDisplayBasis = EditedUsageBasis;
         if (!InstalledApp.IsPortable) _settings.StartWithWindows = StartupBox.IsChecked == true;
         _settings.TaskbarStatusEnabled = false;
         _settings.FloatingWidgetEnabled = WidgetBox.IsChecked == true;

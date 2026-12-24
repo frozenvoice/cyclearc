@@ -26,10 +26,18 @@ public sealed record CodexRingPresentation(
     // clamped usage for the tray, but draws no fill here, matching its "?" text.
     public double? RemainingPercent { get; init; }
     public bool IsApproximateZero { get; init; }
+    // A rounded Codex 100% is not a confirmed stop, so its arc keeps the near-limit color.
+    public UsageRingBand ShownBand => IsApproximateZero ? UsageRingBand.NearLimit : Band;
     public bool IsExhausted => RemainingPercent == 0 && !IsApproximateZero;
     // Remaining text uses the shared validation: invalid or absent usage stays unknown.
     public string RemainingValueText { get; init; } = "?";
     public string RemainingSubLabel { get; init; } = UiText.CodexLegendRemaining;
+
+    // The same limit in the basis the person chose (UsageDisplay): what the ring fills, its
+    // number and its caption. The remainder above stays what exhaustion and comparisons use.
+    public double? FillPercent { get; init; }
+    public string ShownValueText { get; init; } = "?";
+    public string ShownSubLabel { get; init; } = UsageDisplay.Caption;
 
     public static CodexRingPresentation FromDetail(CodexQuotaSnapshot snapshot,
         UsagePeriodPreference preference = UsagePeriodPreference.Auto, CodexQuotaWindow? representative = null)
@@ -57,24 +65,30 @@ public sealed record CodexRingPresentation(
             ? window?.UsedPercent : null;
         if (used is double raw && !double.IsFinite(raw)) used = null;
         var clamped = used is double value ? Math.Clamp(value, 0, 100) : (double?)null;
+        var remaining = used is >= 0 and <= 100 ? 100 - used : null;
+        var usedLabel = window is null ? UiText.CodexLegendUsed :
+            CursorUsagePresentation.IsCursor(snapshot.Provider) ? CursorUsagePresentation.RingLabel(window.LimitId) :
+            window.Kind == CodexWindowKind.Weekly ? UiText.T("Weekly used", "주간 사용") :
+            UiText.T($"{CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes)} used",
+                $"{CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes)} 사용");
+        var remainingLabel = RemainingLabel(window, snapshot.Provider);
         return new CodexRingPresentation(
             UsedPercent: clamped,
             IsAvailable: clamped is not null,
             IsDangerLevel: clamped is >= 100,
             CenterValueText: CodexDisplayFormatting.PercentText(used, snapshot.Provider),
-            CenterSubLabel: window is null ? UiText.CodexLegendUsed :
-                CursorUsagePresentation.IsCursor(snapshot.Provider) ? CursorUsagePresentation.RingLabel(window.LimitId) :
-                window.Kind == CodexWindowKind.Weekly ? UiText.T("Weekly used", "주간 사용") :
-                UiText.T($"{CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes)} used",
-                    $"{CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes)} 사용"))
+            CenterSubLabel: usedLabel)
         {
             Window = window,
             Band = clamped is null ? UsageRingBand.Normal : UsageRingBands.From(used),
-            RemainingPercent = used is >= 0 and <= 100 ? 100 - used : null,
+            RemainingPercent = remaining,
             IsApproximateZero = used.HasValue && window is not null && UsagePercentFormatting.IsApproximateZero(window, snapshot),
             RemainingValueText = clamped is not null && window is not null
                 ? UsagePercentFormatting.DetailRemaining(window, snapshot) : "?",
-            RemainingSubLabel = RemainingLabel(window, snapshot.Provider)
+            RemainingSubLabel = remainingLabel,
+            FillPercent = UsageDisplay.Fill(remaining),
+            ShownValueText = clamped is not null && window is not null ? UsageDisplay.Detail(window, snapshot) : "?",
+            ShownSubLabel = UsageDisplay.ShowsUsed ? usedLabel : remainingLabel
         };
     }
 

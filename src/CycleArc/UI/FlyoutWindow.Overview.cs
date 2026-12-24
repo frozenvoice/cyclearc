@@ -52,7 +52,7 @@ public partial class FlyoutWindow
         reset.TextWrapping = TextWrapping.NoWrap;
         Grid.SetColumn(reset, 1);
         grid.Children.Add(reset);
-        var value = Caption(row.RemainingText, 14, row.IsExhausted ? "DangerBrush" : "TextBrush");
+        var value = Caption(row.ShownText, 14, row.IsExhausted ? "DangerBrush" : "TextBrush");
         value.FontWeight = FontWeights.SemiBold;
         value.TextWrapping = TextWrapping.NoWrap;
         value.TextAlignment = TextAlignment.Right;
@@ -63,11 +63,11 @@ public partial class FlyoutWindow
         grid.Children.Add(value);
 
         // Unknown usage and amount-only allowances get no invented bar.
-        if (row.RemainingPercent is { } left)
+        if (row.FillPercent is { } filled)
         {
             var bar = new Grid { Height = 4, Margin = new Thickness(0, 7, 0, 0), Tag = "LimitBar" };
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(left, GridUnitType.Star) });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - left, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(filled, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - filled, GridUnitType.Star) });
             var track = new Border { CornerRadius = new CornerRadius(2) };
             track.SetResourceReference(Border.BackgroundProperty, "LineBrush");
             Grid.SetColumnSpan(track, 2);
@@ -87,7 +87,7 @@ public partial class FlyoutWindow
         };
         border.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         AutomationProperties.SetName(border, string.Join(" · ", new[] { row.Label, row.Note,
-            row.RemainingPercent is null ? row.RemainingText : UiText.WidgetLeft(row.RemainingText), row.ResetText }.Where(text => !string.IsNullOrEmpty(text))));
+            row.FillPercent is null ? row.ShownText : UsageDisplay.Labeled(row.ShownText), row.ResetText }.Where(text => !string.IsNullOrEmpty(text))));
         return border;
     }
 

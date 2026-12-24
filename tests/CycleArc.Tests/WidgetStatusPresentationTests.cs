@@ -152,7 +152,7 @@ public sealed class WidgetStatusPresentationTests
         var after = WidgetAccountModel.From(Account(stale), false, now: Now);
         Assert.Equal(before.Ring, after.Ring);
         Assert.Equal(before.Periods, after.Periods);
-        Assert.Equal(before.RingRemainingValueText, after.RingRemainingValueText);
+        Assert.Equal(before.RingShownValueText, after.RingShownValueText);
         Assert.True(after.StatusPresentation!.IsWarning);
     }
 

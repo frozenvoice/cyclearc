@@ -34,6 +34,7 @@ public sealed class WidgetAccountModuleView : Border
     // The name and two period lines share the ring's vertical extent.
     internal const double RingDiameter = 64;
     private const double RingStroke = 6;
+    private const double RingValueSize = 15;
     private const double RingRadius = (RingDiameter - RingStroke) / 2;
     private const double RingCenter = RingDiameter / 2;
 
@@ -78,7 +79,7 @@ public sealed class WidgetAccountModuleView : Border
 
     public TextBlock RingValueText { get; } = new()
     {
-        FontSize = 15, FontWeight = FontWeights.Bold,
+        FontSize = RingValueSize, FontWeight = FontWeights.Bold,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
     };
 
@@ -532,14 +533,14 @@ public sealed class WidgetAccountModuleView : Border
     private static string AutomationText(WidgetAccountModel model)
     {
         var periods = model.Periods.Select(period =>
-            $"{period.PeriodLabel} {period.CadenceLabel} {period.RemainingText}"
+            $"{period.PeriodLabel} {period.CadenceLabel} {period.ShownText}"
             + (string.IsNullOrEmpty(period.ResetText) ? "" : $" · {UiText.WidgetReset} {period.ResetText}"));
         return string.Join(" · ", new[]
         {
             model.DisplayName,
             model.Provider.Name(),
-            UsageRingBands.WithLabel(model.Ring.RemainingSubLabel.Replace(Environment.NewLine, " ")
-                + " " + model.Ring.RemainingValueText, model.Ring)
+            UsageRingBands.WithLabel(model.Ring.ShownSubLabel.Replace(Environment.NewLine, " ")
+                + " " + model.Ring.ShownValueText, model.Ring)
         }.Concat(periods)
             .Append(model.IsRefreshing && model.StatusText != UiText.T("Checking…", "확인 중…")
                 ? UiText.T("Checking…", "확인 중…") : null)
@@ -551,13 +552,15 @@ public sealed class WidgetAccountModuleView : Border
     private void ApplyRing(WidgetAccountModel model, bool animate = false)
     {
         var ring = model.Ring;
-        // The ring fills with what is left of the represented limit, so its value is the
-        // widget-precision remainder. An exhausted limit names itself instead of an empty ring.
-        RingValueText.Text = model.RingRemainingValueText;
-        RingUsedLabel.Text = ring.IsExhausted ? UsageRingBands.Label(UsageRingBand.Exhausted) : UiText.CodexLegendRemaining;
+        // The number, its caption and the fill share one basis (UsageDisplay). An exhausted
+        // limit names itself instead of relying on an empty or full ring.
+        RingValueText.Text = model.RingShownValueText;
+        // About 100% is the only number too long for the hole at the usual size.
+        RingValueText.FontSize = UsageDisplay.ShowsUsed && ring.IsApproximateZero ? 11 : RingValueSize;
+        RingUsedLabel.Text = ring.IsExhausted ? UsageRingBands.Label(UsageRingBand.Exhausted) : UsageDisplay.Caption;
         RingUsedLabel.SetResourceReference(TextBlock.ForegroundProperty, ring.IsExhausted ? "RingExhaustedBrush" : "MutedBrush");
         RingUsedLabel.FontWeight = ring.IsExhausted ? FontWeights.SemiBold : FontWeights.Normal;
-        // The short "Left" caption can be read at 10; the longer limit-reached label keeps the
+        // The short "Left" or "Used" caption can be read at 10; the longer limit-reached label keeps the
         // smaller size that fits inside the ring.
         RingUsedLabel.FontSize = ring.IsExhausted ? 8.5 : 10;
         // Only the ring's repeated caption is shortened. The adjacent allowance rows,
@@ -572,26 +575,27 @@ public sealed class WidgetAccountModuleView : Border
         if (IsCompact && RingTargetText.Text.Length == 0 && ring.Window is { } compactWindow)
             RingTargetText.Text = CodexDisplayFormatting.DurationLabel(compactWindow.WindowDurationMinutes);
         RingTargetText.Visibility = RingTargetText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        RingTargetText.ToolTip = ring.RemainingSubLabel;
-        // The tooltip keeps both precise values: what is left (the fill) and what was used.
+        RingTargetText.ToolTip = ring.ShownSubLabel;
+        // The tooltip keeps both precise values: the one the ring fills, then the other.
         _ringHost.ToolTip = UsageRingBands.WithLabel(
-            ring.RemainingSubLabel.Replace(Environment.NewLine, " ") + " " + ring.RemainingValueText
-                + " · " + UiText.CodexLegendUsed + " " + ring.CenterValueText, ring);
+            ring.ShownSubLabel.Replace(Environment.NewLine, " ") + " " + ring.ShownValueText + " · "
+                + (UsageDisplay.ShowsUsed ? UiText.WidgetLeft(ring.RemainingValueText)
+                    : UiText.CodexLegendUsed + " " + ring.CenterValueText), ring);
         // Quota colors describe the last received values. Freshness has its own header icon.
         RingValueText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var arcBrushKey = UsageRingBands.ArcBrushKey(ring.Band);
+        var arcBrushKey = UsageRingBands.ArcBrushKey(ring.ShownBand);
         _ringArc.SetResourceReference(Shape.StrokeProperty, arcBrushKey);
         _ringFull.SetResourceReference(Shape.StrokeProperty, arcBrushKey);
         _ringTrack.SetResourceReference(Shape.StrokeProperty, ring.IsAvailable ? "SwitcherTrackBrush" : "DisabledBrush");
 
-        WidgetMotion.Move(this, RingPercentProperty, ring.IsAvailable ? ring.RemainingPercent ?? 0 : 0, ValueTime,
+        WidgetMotion.Move(this, RingPercentProperty, ring.IsAvailable ? ring.FillPercent ?? 0 : 0, ValueTime,
             animate && ring.IsAvailable);
         DrawRing();
     }
 
     private void DrawRing()
     {
-        var known = Model?.Ring.RemainingPercent is not null;
+        var known = Model?.Ring.FillPercent is not null;
         var arc = RingGeometry.ComputeFillArc(known ? (double)GetValue(RingPercentProperty) : null, RingCenter, RingCenter, RingRadius);
         _ringArc.Visibility = arc.Visible ? Visibility.Visible : Visibility.Collapsed;
         _ringFull.Visibility = arc.IsFullCircle ? Visibility.Visible : Visibility.Collapsed;
@@ -644,7 +648,7 @@ public sealed class WidgetPeriodLineView : StackPanel
     {
         FontSize = 12, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight
     };
-    public TextBlock RemainingText { get; } = new()
+    public TextBlock ShownText { get; } = new()
     {
         FontSize = 12, LineHeight = 16, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
         FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Right
@@ -666,9 +670,9 @@ public sealed class WidgetPeriodLineView : StackPanel
         ResetText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         _head.Children.Add(CadenceText);
         _line.Children.Add(PeriodText);
-        _line.Children.Add(RemainingText);
+        _line.Children.Add(ShownText);
         _line.Children.Add(ResetText);
-        Grid.SetColumn(RemainingText, 2);
+        Grid.SetColumn(ShownText, 2);
         Children.Add(_head);
         Children.Add(_line);
     }
@@ -690,10 +694,10 @@ public sealed class WidgetPeriodLineView : StackPanel
             ((WrapLine)ResetText.Parent).Children.Remove(ResetText);
             resetParent.Children.Add(ResetText);
         }
-        RemainingText.Text = line.ValueText;
-        RemainingText.MinWidth = isCursor ? 0 : ValueWidth;
-        RemainingText.Margin = new Thickness(4, 0, 0, 0);
-        RemainingText.SetResourceReference(TextBlock.ForegroundProperty, line.Band switch
+        ShownText.Text = line.ValueText;
+        ShownText.MinWidth = isCursor ? 0 : ValueWidth;
+        ShownText.Margin = new Thickness(4, 0, 0, 0);
+        ShownText.SetResourceReference(TextBlock.ForegroundProperty, line.Band switch
         {
             UsageRingBand.Exhausted => "DangerBrush",
             UsageRingBand.NearLimit => "NearLimitTextBrush",

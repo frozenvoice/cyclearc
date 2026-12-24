@@ -162,12 +162,18 @@ public enum ServerResetConfidence
 
 public enum TrayIconStyle
 {
-    // Saved by value: RemainingNumber is the historical name of the usage-number style, the
-    // only one that still counts what is used.
-    RemainingNumber,
-    // The two others show what is left of the shown limit, like the popup and widget rings.
+    // Saved by value. The first was a number that always counted what is used; UsageDisplayBasis
+    // decides that for every surface now, so a stored one is read as Number.
+    RetiredUsageNumber,
     ProgressRing,
-    LeftNumber
+    Number
+}
+
+/// <summary>What every usage number, ring and bar counts.</summary>
+public enum UsageDisplayBasis
+{
+    Left,
+    Used
 }
 
 public enum UsagePeriodPreference

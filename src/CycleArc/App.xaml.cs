@@ -75,6 +75,7 @@ public partial class App : Application
         _settings = _settingsStore.Load();
         var firstUse = !_settings.FirstRunCompleted;
         UiText.SetLanguage(_settings.UiLanguage);
+        UsageDisplay.SetBasis(_settings.UsageDisplayBasis);
         DisplayFormatting.Use12HourClock = DisplayFormatting.CultureUses12HourClock(System.Globalization.CultureInfo.CurrentCulture);
         _log = new AppLog();
         if (_settingsStore.RecoveredFromBackup) _log.Warn("Settings restored from backup");

@@ -11,6 +11,9 @@ namespace CycleArc.UiSmoke;
 
 internal static class TrayIconChecks
 {
+    // The retired used-number value is migrated away before anything is drawn.
+    private static readonly TrayIconStyle[] Styles = [TrayIconStyle.ProgressRing, TrayIconStyle.Number];
+
     public static void Run(string? directory = null)
     {
         var cases = new[]
@@ -19,7 +22,8 @@ internal static class TrayIconChecks
             ("refreshing", Snapshot(CodexQuotaStatus.Refreshing, 63), Color.FromArgb(37, 99, 235), false),
             ("stale", Snapshot(CodexQuotaStatus.Stale, 63, "codex-refresh-failed"), Color.FromArgb(251, 191, 36), false),
             ("unknown", Snapshot(CodexQuotaStatus.Unavailable, null), Color.FromArgb(251, 191, 36), false),
-            ("danger", Snapshot(CodexQuotaStatus.Available, 100), Color.FromArgb(220, 38, 38), false),
+            ("danger", Snapshot(CodexQuotaStatus.Available, 100, "claude-live", UsageProviderId.Claude), Color.FromArgb(220, 38, 38), false),
+            ("codex-rounded-zero", Snapshot(CodexQuotaStatus.Available, 100), Color.FromArgb(234, 88, 12), false),
             ("caution", Snapshot(CodexQuotaStatus.Available, 70), Color.FromArgb(245, 158, 11), false),
             ("caution-edge", Snapshot(CodexQuotaStatus.Available, 84.99), Color.FromArgb(245, 158, 11), false),
             ("near-limit", Snapshot(CodexQuotaStatus.Available, 85), Color.FromArgb(234, 88, 12), false),
@@ -38,7 +42,7 @@ internal static class TrayIconChecks
 
         foreach (var size in new[] { 16, 24, 32 })
         {
-            foreach (var style in Enum.GetValues<TrayIconStyle>())
+            foreach (var style in Styles)
             {
                 foreach (var (name, snapshot, expected, awaiting) in cases)
                 foreach (var lightTaskbar in style != TrayIconStyle.ProgressRing ? new[] { false, true } : new[] { false })
@@ -230,13 +234,20 @@ internal static class TrayIconChecks
         return pixel.R <= 100 && Math.Abs(pixel.R - pixel.G) <= 8 && Math.Abs(pixel.R - pixel.B) <= 8;
     }
 
+    // The tray icon as it is drawn once Settings counts what is used. Claude's 100% is a confirmed one.
+    private static Icon Used(double value, TrayIconStyle style, int size)
+    {
+        UsageDisplay.SetBasis(UsageDisplayBasis.Used);
+        try { return TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, value, "claude-live", UsageProviderId.Claude), style, size); }
+        finally { UsageDisplay.SetBasis(UsageDisplayBasis.Left); }
+    }
+
     private static void CheckNaturalProportions()
     {
         // Bounds catch squeezed digits or a percent suffix taking their space again.
         foreach (var (value, minimum, maximum) in new[] { (0d, 0.55, 0.85), (9d, 0.55, 0.85), (70d, 1.3, 1.65), (99d, 1.3, 1.65), (100d, 1.95, 2.4) })
         {
-            using var icon = TrayIconRenderer.Render(
-                Snapshot(CodexQuotaStatus.Available, value), TrayIconStyle.RemainingNumber, 32);
+            using var icon = Used(value, TrayIconStyle.Number, 32);
             using var bitmap = icon.ToBitmap();
             var left = bitmap.Width;
             var top = bitmap.Height;
@@ -260,8 +271,8 @@ internal static class TrayIconChecks
 
     private static void CheckUnknownIsNotZero()
     {
-        using var unknown = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Unavailable, null), TrayIconStyle.RemainingNumber, 32, lightTaskbar: false);
-        using var zero = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Stale, 0), TrayIconStyle.RemainingNumber, 32, lightTaskbar: false);
+        using var unknown = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Unavailable, null), TrayIconStyle.Number, 32, lightTaskbar: false);
+        using var zero = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Stale, 0), TrayIconStyle.Number, 32, lightTaskbar: false);
         using var unknownBitmap = unknown.ToBitmap();
         using var zeroBitmap = zero.ToBitmap();
         var difference = 0;
@@ -271,10 +282,11 @@ internal static class TrayIconChecks
         if (difference < 8)
             throw new InvalidOperationException("Unknown tray value rendered like zero.");
 
-        // The left number draws what is left: 9% used reads 91, the same glyph as 91% used.
-        using var left = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, 9), TrayIconStyle.LeftNumber, 32);
-        using var usedMirror = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, 91), TrayIconStyle.RemainingNumber, 32);
-        using var usedSame = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, 9), TrayIconStyle.RemainingNumber, 32);
+        // The number draws what is left, or what is used once that is the basis: 9% used reads 91
+        // by default, the same glyph 91% used gets in the other basis.
+        using var left = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, 9), TrayIconStyle.Number, 32);
+        using var usedMirror = Used(91, TrayIconStyle.Number, 32);
+        using var usedSame = Used(9, TrayIconStyle.Number, 32);
         using var leftBitmap = left.ToBitmap();
         using var mirrorBitmap = usedMirror.ToBitmap();
         using var sameBitmap = usedSame.ToBitmap();
@@ -295,11 +307,15 @@ internal static class TrayIconChecks
             var empty = RingPixels(100, size);
             if (fresh <= used * 1.5) throw new InvalidOperationException($"The tray ring does not fill with what is left at {size}px ({fresh}/{used}).");
             if (empty == 0 || empty >= fresh * 0.8) throw new InvalidOperationException($"A used-up tray ring is not a thin outline at {size}px ({empty}/{fresh}).");
+            // Counting what is used, the ring starts empty, without that outline, and fills up.
+            var (none, some, all) = (RingPixels(0, size, used: true), RingPixels(30, size, used: true), RingPixels(100, size, used: true));
+            if (none != 0 || some == 0 || all <= some * 1.5) throw new InvalidOperationException($"The tray ring does not fill with what is used at {size}px ({none}/{some}/{all}).");
         }
 
-        static int RingPixels(double value, int size)
+        static int RingPixels(double value, int size, bool used = false)
         {
-            using var icon = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, value), TrayIconStyle.ProgressRing, size);
+            using var icon = used ? Used(value, TrayIconStyle.ProgressRing, size)
+                : TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, value, "claude-live", UsageProviderId.Claude), TrayIconStyle.ProgressRing, size);
             using var bitmap = icon.ToBitmap();
             var color = TrayIconRenderer.BandColor(UsageRingBands.From(value));
             return Enumerable.Range(0, size * size).Count(i => bitmap.GetPixel(i % size, i / size) is { A: > 120 } pixel && Distance(pixel, color) <= 60);
@@ -311,7 +327,7 @@ internal static class TrayIconChecks
         var count = 0;
         var values = new[] { 76.4, 76.5, 76.9, 0d, 99.6, 100d };
         foreach (var size in new[] { 16, 24, 32 })
-        foreach (var style in Enum.GetValues<TrayIconStyle>())
+        foreach (var style in Styles)
         foreach (var value in values)
         foreach (var lightTaskbar in new[] { false, true })
         {
@@ -320,10 +336,11 @@ internal static class TrayIconChecks
                 style, size, lightTaskbar: lightTaskbar);
             using var cursorBitmap = cursor.ToBitmap();
             CheckBitmap(cursorBitmap, size, style, $"cursor/{value:0.0}/{(lightTaskbar ? "light" : "dark")}");
-            using var codexFractional = TrayIconRenderer.Render(
-                Snapshot(CodexQuotaStatus.Available, value), style, size, lightTaskbar: lightTaskbar);
-            using var codexFractionalBitmap = codexFractional.ToBitmap();
-            CheckEquivalent(cursorBitmap, codexFractionalBitmap,
+            // Claude, whose 100% is as certain as Cursor's; Codex may have rounded its own up.
+            using var shared = TrayIconRenderer.Render(
+                Snapshot(CodexQuotaStatus.Available, value, "claude-live", UsageProviderId.Claude), style, size, lightTaskbar: lightTaskbar);
+            using var sharedBitmap = shared.ToBitmap();
+            CheckEquivalent(cursorBitmap, sharedBitmap,
                 $"Cursor {value.ToString("0.0", CultureInfo.InvariantCulture)} changed the shared tray rendering");
             if (style != TrayIconStyle.ProgressRing)
             {
@@ -346,7 +363,7 @@ internal static class TrayIconChecks
 
         // Unknown remains a question mark, including for Cursor and both taskbar tones.
         foreach (var size in new[] { 16, 24, 32 })
-        foreach (var style in Enum.GetValues<TrayIconStyle>())
+        foreach (var style in Styles)
         foreach (var lightTaskbar in new[] { false, true })
         {
             using var unknown = TrayIconRenderer.Render(
@@ -442,7 +459,7 @@ internal static class TrayIconChecks
         var row = 0;
         foreach (var dark in new[] { true, false })
         foreach (var size in new[] { 16, 24, 32 })
-        foreach (var style in Enum.GetValues<TrayIconStyle>())
+        foreach (var style in Styles)
         {
             var y = 32 + row++ * 52;
             using var background = new SolidBrush(dark ? Color.FromArgb(30, 30, 30) : Color.FromArgb(245, 247, 250));
@@ -516,7 +533,7 @@ internal static class TrayIconChecks
         var row = 0;
         foreach (var dark in new[] { true, false })
         foreach (var size in new[] { 16, 24, 32 })
-        foreach (var style in Enum.GetValues<TrayIconStyle>())
+        foreach (var style in Styles)
         {
             var y = 32 + row++ * 52;
             using var background = new SolidBrush(dark ? Color.FromArgb(30, 30, 30) : Color.FromArgb(245, 247, 250));

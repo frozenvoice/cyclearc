@@ -24,17 +24,29 @@ public class WidgetMiniModelTests
     }
 
     [Theory]
-    [InlineData(10, 20, WidgetMiniDot.Normal, 7)]
-    [InlineData(10, 70, WidgetMiniDot.Caution, 8)]
-    [InlineData(85, 10, WidgetMiniDot.NearLimit, 10)]
-    [InlineData(10, 99.6, WidgetMiniDot.NearLimit, 10)]
-    [InlineData(10, 100, WidgetMiniDot.Exhausted, 10)]
-    public void DotFollowsTheMostUrgentLimit(double five, double week, WidgetMiniDot dot, double size)
+    [InlineData(10, 20, WidgetMiniDot.Normal)]
+    [InlineData(10, 70, WidgetMiniDot.Caution)]
+    [InlineData(85, 10, WidgetMiniDot.NearLimit)]
+    [InlineData(10, 99.6, WidgetMiniDot.NearLimit)]
+    [InlineData(10, 100, WidgetMiniDot.Exhausted)]
+    public void UrgencyFollowsTheMostUrgentLimit(double five, double week, WidgetMiniDot dot)
     {
         var model = Mini(five, week);
         Assert.Equal(dot, model.Dot);
-        Assert.Equal(size, model.DotDiameter);
-        Assert.Equal(dot == WidgetMiniDot.Exhausted, model.IsHollow);
+    }
+
+    [Fact]
+    public void ACollapsedAccountFillsTheSameShareAsTheOpenOne()
+    {
+        var collapsed = Mini(98, 20);
+        var open = Mini(98, 20, selected: true);
+        Assert.Equal(2, collapsed.FillPercent);
+        Assert.Equal(open.FillPercent, collapsed.FillPercent);
+        Assert.Equal(open.RingBand, collapsed.RingBand);
+        // Two percent is hardly visible, so the empty part carries the color.
+        Assert.True(collapsed.TintsTrack);
+        Assert.False(Mini(84, 20).TintsTrack);
+        Assert.False(Mini(null, null).TintsTrack);
     }
 
     [Fact]
@@ -49,21 +61,21 @@ public class WidgetMiniModelTests
     public void ApproximateZeroIsNearTheLimitAndNeverExhausted()
     {
         var approximate = Mini(100, 10, UsageProviderId.Codex);
-        Assert.Equal("≈0%", approximate.RemainingText);
+        Assert.Equal("≈0%", approximate.ShownText);
         Assert.Equal(WidgetMiniDot.NearLimit, approximate.Dot);
         Assert.False(approximate.IsExhausted);
         var almost = Mini(99.6, 10);
-        Assert.Equal("<1%", almost.RemainingText);
+        Assert.Equal("<1%", almost.ShownText);
         Assert.False(almost.IsExhausted);
         Assert.True(Mini(100, 10).IsExhausted);
     }
 
     [Fact]
-    public void UnknownUsageIsAQuestionMarkAndAHollowDot()
+    public void UnknownUsageIsAQuestionMarkAndAnEmptyRing()
     {
         var model = Mini(null, null);
-        Assert.Equal("?", model.RemainingText);
-        Assert.Null(model.RemainingPercent);
+        Assert.Equal("?", model.ShownText);
+        Assert.Null(model.FillPercent);
         Assert.Equal(WidgetMiniDot.Unverified, model.Dot);
         Assert.False(model.IsExhausted);
     }
@@ -72,7 +84,7 @@ public class WidgetMiniModelTests
     public void AFailedRefreshKeepsTheLastNumbersAndIsMarked()
     {
         var model = Mini(41, 20, status: CodexQuotaStatus.Stale);
-        Assert.Equal("59%", model.RemainingText);
+        Assert.Equal("59%", model.ShownText);
         Assert.True(model.IsWarning);
         Assert.Equal(WidgetMiniDot.Unverified, model.Dot);
         Assert.Equal("MutedBrush", model.DotBrushKey);
@@ -82,7 +94,7 @@ public class WidgetMiniModelTests
     public void AnUnverifiedIdentityNeverShowsThePreviousNumbers()
     {
         var model = Mini(41, 20, detail: "claude-identity-mismatch");
-        Assert.Equal("?", model.RemainingText);
+        Assert.Equal("?", model.ShownText);
         Assert.DoesNotContain("59%", model.AccessibleName, StringComparison.Ordinal);
         Assert.Equal(CodexDeadlineFormatting.NoShortReset, model.ResetText);
     }
@@ -99,14 +111,14 @@ public class WidgetMiniModelTests
     }
 
     [Fact]
-    public void ThePreviewListsTheLimitThatColorsTheDot_AndAFailedCheckHasNoUrgency()
+    public void ThePreviewListsTheMostUrgentLimit_AndAFailedCheckHasNoUrgency()
     {
         var model = Mini(41, 88);
-        Assert.Equal(["Left 59%", "Left 12%"], model.Limits.Select(limit => limit.RemainingText));
+        Assert.Equal(["Left 59%", "Left 12%"], model.Limits.Select(limit => limit.ShownText));
         Assert.Equal(model.DotBrushKey, model.Limits[1].BrushKey);
         Assert.NotEqual(model.DotBrushKey, model.Limits[0].BrushKey);
         Assert.All(Mini(41, 88, status: CodexQuotaStatus.Stale).Limits, limit => Assert.Equal("MutedBrush", limit.BrushKey));
-        Assert.DoesNotContain(Mini(41, 20, detail: "claude-identity-mismatch").Limits, limit => limit.RemainingText.Contains("59%"));
+        Assert.DoesNotContain(Mini(41, 20, detail: "claude-identity-mismatch").Limits, limit => limit.ShownText.Contains("59%"));
     }
 
     [Fact]

@@ -49,10 +49,10 @@ public sealed class SurfacePercentPresentationTests
             Assert.Equal(expectedDetailUsed, model.Ring.CenterValueText);
             Assert.Equal(expectedDetailUsed, CodexRingPresentation.FromDetail(snapshot).CenterValueText);
             Assert.Equal(WidgetRemainingText(provider, widgetRemaining),
-                period.DisplayRemainingText);
+                period.ShownWidgetText);
 
-            var expectedDetailRemainingText = DetailRemainingText(provider, detailRemaining);
-            Assert.Equal(expectedDetailRemainingText, period.RemainingText);
+            var expectedDetailRemainingText = ShownDetailText(provider, detailRemaining);
+            Assert.Equal(expectedDetailRemainingText, period.ShownText);
             Assert.Equal(detailRemaining, model.Ring.RemainingValueText);
 
             var row = Assert.Single(CodexDisplayFormatting.Rows(snapshot),
@@ -89,7 +89,7 @@ public sealed class SurfacePercentPresentationTests
 
             Assert.Equal("?", model.RingValueText);
             Assert.Equal("?", model.Ring.CenterValueText);
-            Assert.Equal(WidgetRemainingText(provider, "?"), period.DisplayRemainingText);
+            Assert.Equal(WidgetRemainingText(provider, "?"), period.ShownWidgetText);
 
             var row = Assert.Single(CodexDisplayFormatting.Rows(snapshot),
                 candidate => candidate.Label == RowLabel(provider, window));
@@ -133,8 +133,8 @@ public sealed class SurfacePercentPresentationTests
         var nonRepresentative = Assert.Single(model.Periods, period => !period.IsRepresentative);
         var expectedNonRepresentative = provider == UsageProviderId.Cursor ? "87%" : "23%";
         var expectedRepresentative = provider == UsageProviderId.Cursor ? "23%" : "87%";
-        Assert.Equal(WidgetRemainingText(provider, expectedNonRepresentative), nonRepresentative.DisplayRemainingText);
-        Assert.Equal(WidgetRemainingText(provider, expectedRepresentative), representative.DisplayRemainingText);
+        Assert.Equal(WidgetRemainingText(provider, expectedNonRepresentative), nonRepresentative.ShownWidgetText);
+        Assert.Equal(WidgetRemainingText(provider, expectedRepresentative), representative.ShownWidgetText);
         Assert.Same(provider == UsageProviderId.Cursor ? first : second, model.Ring.Window);
         Assert.Equal(provider == UsageProviderId.Cursor ? "Cursor Models" : "Weekly",
             representative.PeriodLabel);
@@ -153,8 +153,8 @@ public sealed class SurfacePercentPresentationTests
 
         Assert.Equal("77%", first.RingValueText);
         Assert.Equal("13%", second.RingValueText);
-        Assert.Equal(WidgetRemainingText(provider, "23%"), first.Periods[0].DisplayRemainingText);
-        Assert.Equal(WidgetRemainingText(provider, "87%"), second.Periods[0].DisplayRemainingText);
+        Assert.Equal(WidgetRemainingText(provider, "23%"), first.Periods[0].ShownWidgetText);
+        Assert.Equal(WidgetRemainingText(provider, "87%"), second.Periods[0].ShownWidgetText);
         Assert.Equal(76.5, first.Ring.UsedPercent);
         Assert.Equal(12.5, second.Ring.UsedPercent);
     }
@@ -171,8 +171,8 @@ public sealed class SurfacePercentPresentationTests
         };
         var amountSnapshot = Snapshot(UsageProviderId.Cursor, amountWindow);
         var amountModel = WidgetAccountModel.From(Account(UsageProviderId.Cursor, amountSnapshot), false, now: Now);
-        Assert.Equal("$23.09", Assert.Single(amountModel.Periods).RemainingText);
-        Assert.Equal("$23.09", Assert.Single(amountModel.Periods).DisplayRemainingText);
+        Assert.Equal("$23.09", Assert.Single(amountModel.Periods).ShownText);
+        Assert.Equal("$23.09", Assert.Single(amountModel.Periods).ShownWidgetText);
         Assert.Equal("Left $23.09",
             Assert.Single(CodexDisplayFormatting.Rows(amountSnapshot)).Value);
         Assert.Equal("Left $23.09",
@@ -182,14 +182,14 @@ public sealed class SurfacePercentPresentationTests
         var disabledModel = WidgetAccountModel.From(
             Account(UsageProviderId.Cursor, Snapshot(UsageProviderId.Cursor, disabled)), false, now: Now);
         Assert.Empty(disabledModel.Periods);
-        Assert.Equal("Off", CursorUsagePresentation.RemainingText(disabled));
+        Assert.Equal("Off", CursorUsagePresentation.ShownText(disabled));
         Assert.Equal("Off", Assert.Single(CodexDisplayFormatting.Rows(Snapshot(UsageProviderId.Cursor, disabled))).Value);
 
         var unlimited = Window(UsageProviderId.Cursor, null, "cursor-auto") with { IsUnlimited = true };
         var unlimitedModel = WidgetAccountModel.From(
             Account(UsageProviderId.Cursor, Snapshot(UsageProviderId.Cursor, unlimited)), false, now: Now);
-        Assert.Equal("Unlimited", Assert.Single(unlimitedModel.Periods).RemainingText);
-        Assert.Equal("Unlimited", Assert.Single(unlimitedModel.Periods).DisplayRemainingText);
+        Assert.Equal("Unlimited", Assert.Single(unlimitedModel.Periods).ShownText);
+        Assert.Equal("Unlimited", Assert.Single(unlimitedModel.Periods).ShownWidgetText);
     }
 
     [Theory]
@@ -212,7 +212,7 @@ public sealed class SurfacePercentPresentationTests
         var tray = CycleArcPresentation.TrayTooltip(snapshot);
         // The native tray text names what is left, like the icon and the rings.
         Assert.Contains(provider == UsageProviderId.Cursor
-            ? CursorUsagePresentation.RemainingText(window)
+            ? CursorUsagePresentation.ShownText(window)
             : ring.RemainingSubLabel + " " + ring.RemainingValueText, tray, StringComparison.Ordinal);
         Assert.DoesNotContain(expectedDefault, tray, StringComparison.Ordinal);
         Assert.Equal(expectedPrecise, UsagePercentFormatting.Detail(used));
@@ -225,7 +225,7 @@ public sealed class SurfacePercentPresentationTests
     private static string WidgetRemainingText(UsageProviderId provider, string value) =>
         provider == UsageProviderId.Cursor ? value : "Left " + value;
 
-    private static string DetailRemainingText(UsageProviderId provider, string value) =>
+    private static string ShownDetailText(UsageProviderId provider, string value) =>
         provider == UsageProviderId.Cursor ? value : "Left " + value;
 
     private static string RowLabel(UsageProviderId provider, CodexQuotaWindow window) =>

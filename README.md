@@ -17,13 +17,13 @@ A native Windows tray app for checking each account's usage, credit balance, ext
     <td><strong>Desktop widget</strong><br>Every account side by side.<br><br><img src="docs/images/widget.png" alt="Dark desktop widget comparing three synthetic accounts, each with a ring, its limits and reset countdowns" width="500"></td>
   </tr>
   <tr>
-    <td><strong>Mini widget</strong><br>One slim pill: the selected account, and a dot for each of the others.<br><br><img src="docs/images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two other accounts as dots" width="285"></td>
+    <td><strong>Mini widget</strong><br>One slim pill: the selected account, and a small ring for each of the others.<br><br><img src="docs/images/mini-widget-en-dark.png" alt="Dark mini widget: Claude with 12% left and 23 hours to its reset, and two other accounts as small rings" width="285"></td>
   </tr>
   <tr>
-    <td><strong>A look without switching</strong><br>Rest the pointer on any account, even a dot, to see all its limits.<br><br><img src="docs/images/mini-widget-preview-en-dark.png" alt="Mini widget with a preview above the orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></td>
+    <td><strong>A look without switching</strong><br>Rest the pointer on any account, even a small ring, to see all its limits.<br><br><img src="docs/images/mini-widget-preview-en-dark.png" alt="Mini widget with a preview above a small ring that carries an orange dot: Claude has 76% of its 5-hour and 12% of its weekly limit left" width="362"></td>
   </tr>
   <tr>
-    <td><strong>Tray icon</strong><br>Point at it for the selected account's limits and what the others have left.<br><br><img src="docs/images/tray-preview-en-dark.png" alt="Dark card for the tray icon: Claude has 94% of its 5-hour and 59% of its weekly limit left, the icon shows 5-hour used 6%, Main has 4% left and Cursor 99.53%" width="306"></td>
+    <td><strong>Tray icon</strong><br>Point at it for the selected account's limits and what the others have left.<br><br><img src="docs/images/tray-preview-en-dark.png" alt="Dark card for the tray icon: Claude has 94% of its 5-hour and 59% of its weekly limit left, Main has 4% left and Cursor 99.53%" width="306"></td>
   </tr>
 </table>
 
@@ -35,9 +35,9 @@ Switch with the inward-arrows button that appears when you point at the widget, 
 
 | Do this | To |
 | --- | --- |
-| Read a dot's color | See how urgent that account's tightest limit is |
-| Rest the pointer on an account or a dot | Preview its limits and reset times without switching |
-| Click a dot | Switch CycleArc to that account |
+| Read a small ring | See how much that account has left; an orange dot on it means another limit is tighter |
+| Rest the pointer on an account | Preview its limits and reset times without switching |
+| Click a small ring | Switch CycleArc to that account |
 | Click the open account | Show or hide its detail popup |
 | Point at the pill | Bring up zoom, refresh and full-widget buttons beside it |
 | Drag the pill | Move it; it attaches to screen edges like the full widget |

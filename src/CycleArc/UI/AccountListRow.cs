@@ -106,7 +106,7 @@ internal static class AccountListRow
             if (index > 0) line.Inlines.Add(new Run(", "));
             // No-break spaces and hyphens keep a limit's name and value on one line.
             line.Inlines.Add(new Run(NoBreak(quota.Label) + "\u00a0"));
-            var value = new Run(NoBreak(quota.Remainder));
+            var value = new Run(NoBreak(quota.Number));
             value.SetResourceReference(TextElement.ForegroundProperty, "TextBrush");
             line.Inlines.Add(value);
         }

@@ -16,7 +16,7 @@ public sealed record UsageAccountOverview(IReadOnlyList<CodexAccountView> Accoun
 
     /// <summary>
     /// The selected account's text keeps its full priority within the native 127 characters;
-    /// the other accounts' remaining share is added after it only as far as it fits.
+    /// the other accounts' shares are added after it only as far as it fits.
     /// </summary>
     private string WithOtherAccounts(string selected)
     {
@@ -27,7 +27,7 @@ public sealed record UsageAccountOverview(IReadOnlyList<CodexAccountView> Accoun
             if (account.Profile.Id == Selected.Profile.Id) continue;
             var ring = CodexRingPresentation.For(account, Preference, DateTimeOffset.Now);
             var name = account.DisplayName.Length > 14 ? account.DisplayName[..13] + "…" : account.DisplayName;
-            var entry = name + " " + (ring.RemainingPercent is null ? "?" : ring.RemainingValueText);
+            var entry = name + " " + (ring.RemainingPercent is null ? "?" : ring.ShownValueText);
             var next = line.Length == 0 ? UiText.T("Others: ", "다른 계정: ") + entry : line + " · " + entry;
             if (selected.Length + 1 + next.Length > NotifyIconText.MaximumLength) break;
             line = next;

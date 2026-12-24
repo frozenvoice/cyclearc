@@ -141,7 +141,10 @@ internal static class RingBandUiChecks
     }
 
     private static string ExpectedKey(Case sample) =>
-        UsageRingBands.ArcBrushKey(sample.Unknown ? UsageRingBand.Normal : UsageRingBands.From(sample.Used));
+        UsageRingBands.ArcBrushKey(sample.Unknown ? UsageRingBand.Normal
+            // Codex may round 99.6% up: until the server confirms the stop it is near the limit.
+            : sample is { Provider: UsageProviderId.Codex, Used: 100, Confirmed: false } ? UsageRingBand.NearLimit
+            : UsageRingBands.From(sample.Used));
 
     private static void CheckWidgetModule(WidgetAccountModuleView module, Case sample, bool selected, string label)
     {
@@ -176,7 +179,7 @@ internal static class RingBandUiChecks
                 label + ": widget observation warning is hidden.");
         foreach (var (line, index) in module.Periods.Select((line, index) => (line, index)))
         {
-            Check(ReferenceEquals(line.RemainingText.Foreground, module.FindResource(module.Model!.Periods[index].Band switch
+            Check(ReferenceEquals(line.ShownText.Foreground, module.FindResource(module.Model!.Periods[index].Band switch
                 {
                     UsageRingBand.Exhausted => "DangerBrush", UsageRingBand.NearLimit => "NearLimitTextBrush", _ => "TextBrush"
                 })), label + ": widget remaining quota does not follow its own limit.");
@@ -395,10 +398,10 @@ internal static class RingBandUiChecks
                     : Path.Combine(directory, $"claude-rate-limit-{(stale ? "failed" : "recovered")}-widget-{(language == UiLanguage.Korean ? "ko" : "en")}-{theme.ToString().ToLowerInvariant()}.png"));
                 var module = WidgetFixture.Module(widget);
                 Check(module.Periods.Count == 2
-                    && module.Periods[0].RemainingText.Text.Contains("100%", StringComparison.Ordinal)
-                    && module.Periods[1].RemainingText.Text.Contains("90%", StringComparison.Ordinal),
+                    && module.Periods[0].ShownText.Text.Contains("100%", StringComparison.Ordinal)
+                    && module.Periods[1].ShownText.Text.Contains("90%", StringComparison.Ordinal),
                     "Claude widget did not retain the 100% / 90% remaining values.");
-                Check(module.Periods.All(line => ReferenceEquals(line.RemainingText.Foreground,
+                Check(module.Periods.All(line => ReferenceEquals(line.ShownText.Foreground,
                     widget.FindResource("TextBrush"))),
                     "Claude widget remaining values inherited the freshness warning color.");
                 var expectedArc = widget.FindResource(UsageRingBands.ArcBrushKey(UsageRingBand.Normal));
@@ -466,7 +469,9 @@ internal static class RingBandUiChecks
                 for (var i = 0; i < values.Length; i++)
                 {
                     var window = new CodexQuotaWindow("smoke", values[i].Used, 300, null, CodexWindowKind.FiveHour);
-                    var snapshot = new CodexQuotaSnapshot(values[i].Status, "pro", Now, Now, null, null, null, [window],
+                    var snapshot = new CodexQuotaSnapshot(values[i].Status, "pro", Now, Now,
+                        // A confirmed stop: a Codex 100% alone may be 99.6% rounded up.
+                        values[i].Used == 100 ? false : null, values[i].Used == 100 ? "rate_limit_reached" : null, null, [window],
                         values[i].Status == CodexQuotaStatus.Stale ? "codex-refresh-failed" : null);
                     using var icon = TrayIconRenderer.Render(snapshot, TrayIconStyle.ProgressRing, size, lightTaskbar: !dark);
                     using var bitmap = icon.ToBitmap();

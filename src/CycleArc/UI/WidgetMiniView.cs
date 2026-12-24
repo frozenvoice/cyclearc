@@ -14,7 +14,7 @@ using Size = System.Windows.Size;
 namespace CycleArc.UI;
 
 /// <summary>
-/// The mini widget's pill: the selected account expanded, every other account as a dot in
+/// The mini widget's pill: the selected account expanded, every other account as a small ring in
 /// account-management order. Segments are rebound in place, so a switch animates between two
 /// widths whose sum is constant and the window never resizes for it.
 /// </summary>
@@ -81,7 +81,7 @@ public sealed class WidgetMiniView : Border
     }
 }
 
-/// <summary>One account in the pill, either expanded or a dot.</summary>
+/// <summary>One account in the pill, either expanded or its ring alone.</summary>
 public sealed class WidgetMiniSegment : Border
 {
     private static readonly TimeSpan SwitchTime = TimeSpan.FromSeconds(0.28);
@@ -100,7 +100,7 @@ public sealed class WidgetMiniSegment : Border
     private readonly RotateTransform _spin = new();
     private readonly System.Windows.Shapes.Ellipse _ping = new()
     {
-        Width = 10, Height = 10, StrokeThickness = 1.5, Opacity = 0, IsHitTestVisible = false,
+        Width = WidgetMiniLayout.CollapsedRing, Height = WidgetMiniLayout.CollapsedRing, StrokeThickness = 1.5, Opacity = 0, IsHitTestVisible = false,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         RenderTransformOrigin = new Point(0.5, 0.5)
     };
@@ -193,7 +193,7 @@ public sealed class WidgetMiniSegment : Border
             && previous.IsExpanded != model.IsExpanded && IsVisible && WidgetMotion.Animates;
         _refreshing = refreshing;
         NameText.Text = model.Name;
-        ValueText.Text = model.RemainingText;
+        ValueText.Text = model.ShownText;
         ValueText.SetResourceReference(TextBlock.ForegroundProperty, model.IsExhausted ? "DangerBrush" : "TextBrush");
         ApplySlot();
 
@@ -205,7 +205,7 @@ public sealed class WidgetMiniSegment : Border
         WidgetMotion.Move(_mark, WidgetMiniMark.OpenProperty, model.IsExpanded ? 1 : 0, SwitchTime, animate);
         WidgetMotion.Move(_text, OpacityProperty, model.IsExpanded ? 1 : 0, FadeTime, animate);
 
-        // The open account shows one limit, a dot none; the same preview lists them all for both.
+        // The ring shows one limit; the same preview lists them all, open or not.
         // A switch closes it, because it was opened for the other state.
         if (previous is not null && previous.IsExpanded != model.IsExpanded) _preview.Close();
         _preview.Bind(model);
@@ -240,7 +240,7 @@ public sealed class WidgetMiniSegment : Border
 
     /// <summary>
     /// Repeating clocks run only while a refresh is on and the pill is on screen. Without
-    /// animation the same state stays readable as a still arc and dimmed dots.
+    /// animation the same state stays readable as a still arc and dimmed rings.
     /// </summary>
     private void UpdateActivity()
     {
@@ -290,7 +290,7 @@ public sealed class WidgetMiniSegment : Border
         var fade = new DoubleAnimation(0.9, 0, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
         fade.Completed += (_, _) => IsPinging = false;
         IsPinging = true;
-        var grow = new DoubleAnimation(0.8, 2.1, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
+        var grow = new DoubleAnimation(0.8, 1.7, length) { RepeatBehavior = repeat, FillBehavior = FillBehavior.Stop };
         _pingScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         _pingScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
         _ping.BeginAnimation(OpacityProperty, fade);

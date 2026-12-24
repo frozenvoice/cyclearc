@@ -74,7 +74,7 @@ internal static class WidgetMotionChecks
                 sawRing |= Value(widget.Modules[0], "RingPercentProperty") is > 36 and < 79;
                 sawSurface |= widget.Modules[2].Background is SolidColorBrush { HasAnimatedProperties: true };
                 Check((widget.Left, widget.Top, widget.ActualWidth, widget.ActualHeight) == place && moved == 0,
-                    $"A value or selection change moved or resized the widget ({widget.ActualWidth}x{widget.ActualHeight}; {string.Join(" | ", widget.Modules.SelectMany(m => m.Periods).Select(l => $"{l.PeriodText.Text}/{l.ResetText.Text}/{l.RemainingText.Text} row {Grid.GetRow(l.ResetText)} {l.PeriodText.DesiredSize.Width}+{l.ResetText.DesiredSize.Width}+{l.RemainingText.DesiredSize.Width} in {l.ActualWidth}"))}).");
+                    $"A value or selection change moved or resized the widget ({widget.ActualWidth}x{widget.ActualHeight}; {string.Join(" | ", widget.Modules.SelectMany(m => m.Periods).Select(l => $"{l.PeriodText.Text}/{l.ResetText.Text}/{l.ShownText.Text} row {Grid.GetRow(l.ResetText)} {l.PeriodText.DesiredSize.Width}+{l.ResetText.DesiredSize.Width}+{l.ShownText.DesiredSize.Width} in {l.ActualWidth}"))}).");
                 if (directory is not null && !compact && sawRing && watch.Elapsed < TimeSpan.FromSeconds(0.1))
                     AccountUiChecks.RenderCurrent((FrameworkElement)widget.Content, Path.Combine(directory, $"widget-motion-middle-{suffix}.png"));
             }

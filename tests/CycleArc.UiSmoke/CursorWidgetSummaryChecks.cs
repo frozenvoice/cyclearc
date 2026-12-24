@@ -211,7 +211,7 @@ internal static class CursorWidgetSummaryChecks
                 Check(module.RingValueText.Text == "?"
                     && string.IsNullOrEmpty(module.RingTargetText.Text)
                     && !((module.ToolTip as string ?? "").Contains(
-                        CursorUsagePresentation.RemainingText(source.Windows[0]), StringComparison.Ordinal)),
+                        CursorUsagePresentation.ShownText(source.Windows[0]), StringComparison.Ordinal)),
                     $"{name}: Cursor identity mismatch exposed cached quota values.");
             return;
         }
@@ -246,11 +246,11 @@ internal static class CursorWidgetSummaryChecks
             .All(window => tooltip.Contains(CodexDeadlineFormatting.ResetStampTooltip(window.ResetsAt)!, StringComparison.Ordinal)),
             $"{name}: Cursor tooltip omitted an exact reset timestamp.");
         Check(source.Windows.Where(window => window.LimitId is "cursor-auto" or "cursor-api" or "cursor-sand")
-            .All(window => tooltip.Contains(CursorUsagePresentation.RemainingText(window), StringComparison.Ordinal)),
+            .All(window => tooltip.Contains(CursorUsagePresentation.ShownText(window), StringComparison.Ordinal)),
             $"{name}: Cursor tooltip omitted a raw remaining value.");
         if (source.Windows.Where(window => window.LimitId is "cursor-auto" or "cursor-api" or "cursor-sand")
             .All(window => window.UsedPercent is null))
-            Check(module.RingValueText.Text == "?" && module.Periods.All(period => period.RemainingText.Text == "?"),
+            Check(module.RingValueText.Text == "?" && module.Periods.All(period => period.ShownText.Text == "?"),
                 $"{name}: unknown Cursor values were hidden or replaced with zero.");
         if (source.Status == CodexQuotaStatus.Available
             && source.Windows.All(window => window.RemainingAmount is null))
@@ -280,11 +280,11 @@ internal static class CursorWidgetSummaryChecks
             var period = model.Periods[index];
             Check(view.PeriodText.Text == period.PeriodLabel,
                 $"{name}: period {index} changed its official name.");
-            Check(view.RemainingText.Text == period.ValueText,
+            Check(view.ShownText.Text == period.ValueText,
                 $"{name}: period {index} changed its widget remaining text.");
 
             var labelBounds = Bounds(view.PeriodText, content);
-            var valueBounds = Bounds(view.RemainingText, content);
+            var valueBounds = Bounds(view.ShownText, content);
             Check(labelBounds.Right <= valueBounds.Left + tolerance,
                 $"{name}: period {index} label and value overlap.");
             Check(valueBounds.Right <= Bounds(module, content).Right + tolerance,
@@ -295,12 +295,12 @@ internal static class CursorWidgetSummaryChecks
                 $"{name}: period {index} full name or value leaves its module.");
             Check(view.PeriodText.ActualWidth + tolerance >= view.PeriodText.DesiredSize.Width,
                 $"{name}: period {index} label is clipped.");
-            Check(view.RemainingText.ActualWidth + view.RemainingText.Margin.Left + tolerance >= view.RemainingText.DesiredSize.Width,
+            Check(view.ShownText.ActualWidth + view.ShownText.Margin.Left + tolerance >= view.ShownText.DesiredSize.Width,
                 $"{name}: period {index} value is clipped.");
 
             if (model.Provider == UsageProviderId.Cursor)
             {
-                Check(view.PeriodText.FontSize >= 12 && view.RemainingText.FontSize >= 12,
+                Check(view.PeriodText.FontSize >= 12 && view.ShownText.FontSize >= 12,
                     $"{name}: Cursor period {index} reduced its label or value font.");
                 Check(view.PeriodText.FontWeight == (period.IsRepresentative ? FontWeights.SemiBold : FontWeights.Normal),
                     $"{name}: Cursor period {index} does not identify the ring's full allowance name.");
@@ -313,8 +313,8 @@ internal static class CursorWidgetSummaryChecks
                 if (startsGroup)
                     Check(view.CadenceText.Text == cadence,
                         $"{name}: cadence caption is wrong for Cursor period {index}.");
-                Check(!view.RemainingText.Text.Contains("Left ", StringComparison.Ordinal)
-                    && !view.RemainingText.Text.Contains("남음 ", StringComparison.Ordinal),
+                Check(!view.ShownText.Text.Contains("Left ", StringComparison.Ordinal)
+                    && !view.ShownText.Text.Contains("남음 ", StringComparison.Ordinal),
                     $"{name}: Cursor period {index} embedded a Left label in its raw value.");
                 Check(view.ResetText.Text == period.ResetText
                     && view.ResetText.Visibility == (startsGroup ? Visibility.Visible : Visibility.Collapsed)

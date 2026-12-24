@@ -28,12 +28,20 @@ public static class UsagePercentFormatting
 
     // The App Server rounds usage to whole percentages. Its reached reason identifies
     // a bucket, so it can confirm a particular period only in a single-window bucket.
-    internal static bool IsApproximateZero(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
+    public static bool IsApproximateZero(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot) =>
         window.UsedPercent == 100 && snapshot?.Provider == UsageProviderId.Codex
         && !(snapshot.RateLimitReachedType == "rate_limit_reached" && snapshot.OrdinaryUsageAllowed != true
             && snapshot.Windows.Count == 1 && ReferenceEquals(snapshot.Windows[0], window));
 
     private static string ApproximateZero => UiText.T("≈0%", "약 0%");
+    private static string ApproximateFull => UiText.T("≈100%", "약 100%");
+
+    // The same rounded 100% as above, counted from the other side.
+    public static string WidgetUsed(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
+        IsApproximateZero(window, snapshot) ? ApproximateFull : Widget(window.UsedPercent);
+
+    public static string DetailUsed(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
+        IsApproximateZero(window, snapshot) ? ApproximateFull : Detail(window.UsedPercent);
 
     public static string WidgetRemaining(CodexQuotaWindow window, CodexQuotaSnapshot? snapshot = null) =>
         IsApproximateZero(window, snapshot) ? ApproximateZero : WidgetRemaining(window.UsedPercent, DisplayableRemaining(window));

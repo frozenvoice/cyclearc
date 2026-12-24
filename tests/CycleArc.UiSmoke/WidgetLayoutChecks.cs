@@ -877,7 +877,7 @@ internal static class WidgetLayoutChecks
         InsideElement(module.Badge, "provider badge");
         foreach (var line in module.Periods)
         {
-            InsideElement(line.RemainingText, "remaining");
+            InsideElement(line.ShownText, "remaining");
             InsideElement(line.ResetText, "reset");
         }
     }
@@ -999,7 +999,7 @@ internal static class WidgetLayoutChecks
         var badge = last.Badge.TransformToAncestor(content).TransformBounds(new Rect(last.Badge.RenderSize));
         var line = last.Periods.Count > 0 ? last.Periods[^1] : null;
         var remaining = line is null ? default(Rect?)
-            : line.RemainingText.TransformToAncestor(content).TransformBounds(new Rect(line.RemainingText.RenderSize));
+            : line.ShownText.TransformToAncestor(content).TransformBounds(new Rect(line.ShownText.RenderSize));
         var reset = line is null ? default(Rect?)
             : line.ResetText.TransformToAncestor(content).TransformBounds(new Rect(line.ResetText.RenderSize));
         var block =
@@ -1148,9 +1148,9 @@ internal static class WidgetLayoutChecks
             $"{name}: scrolling cannot reach the last period of the last account ({bounds.Bottom} > {scroller.ViewportHeight}).");
         foreach (var line in last.Periods)
         {
-            Check(line.RemainingText.ActualWidth + line.RemainingText.Margin.Left + 1 >= line.RemainingText.DesiredSize.Width
+            Check(line.ShownText.ActualWidth + line.ShownText.Margin.Left + 1 >= line.ShownText.DesiredSize.Width
                 && line.ResetText.ActualWidth + line.ResetText.Margin.Left + 1 >= line.ResetText.DesiredSize.Width,
-                $"{name}: a quota or reset value is clipped on the last account: {line.RemainingText.Text} {line.RemainingText.ActualWidth}/{line.RemainingText.DesiredSize.Width}, {line.ResetText.Text} {line.ResetText.ActualWidth}+{line.ResetText.Margin.Left}/{line.ResetText.DesiredSize.Width}, name {line.PeriodText.ActualWidth}, row {line.ActualWidth}.");
+                $"{name}: a quota or reset value is clipped on the last account: {line.ShownText.Text} {line.ShownText.ActualWidth}/{line.ShownText.DesiredSize.Width}, {line.ResetText.Text} {line.ResetText.ActualWidth}+{line.ResetText.Margin.Left}/{line.ResetText.DesiredSize.Width}, name {line.PeriodText.ActualWidth}, row {line.ActualWidth}.");
         }
     }
 

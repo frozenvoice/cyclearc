@@ -114,13 +114,13 @@ public sealed class CursorRingPolicyTests : IDisposable
         Assert.Equal("cursor-auto", baseline.Ring.Window!.LimitId);
         Assert.Same(apiWindow, widget.Ring.Window);
         Assert.Equal(95, widget.Ring.RemainingPercent);
-        Assert.Equal("95%", widget.RingRemainingValueText);
+        Assert.Equal("95%", widget.RingShownValueText);
         Assert.Equal("Other Models", widget.RingTargetLabel);
         Assert.StartsWith("Other Models", widget.Ring.RemainingSubLabel, StringComparison.Ordinal);
         Assert.Equal(UsageRingBand.Normal, widget.Ring.Band);
         // Every limit keeps its own value, bar and order; only the highlighted line moves.
-        Assert.Equal(baseline.Periods.Select(p => (p.PeriodLabel, p.DisplayRemainingText, p.RemainingPercent, p.ResetText)),
-            widget.Periods.Select(p => (p.PeriodLabel, p.DisplayRemainingText, p.RemainingPercent, p.ResetText)));
+        Assert.Equal(baseline.Periods.Select(p => (p.PeriodLabel, p.ShownWidgetText, p.RemainingPercent, p.ResetText)),
+            widget.Periods.Select(p => (p.PeriodLabel, p.ShownWidgetText, p.RemainingPercent, p.ResetText)));
         Assert.Equal(["Cursor Models", "Other Models", "Grok Bot"], widget.Periods.Select(p => p.PeriodLabel));
         Assert.Equal([false, true, false], widget.Periods.Select(p => p.IsRepresentative));
         Assert.Contains(UiText.T("Ring target: Other Models · from the last request's model", "링 대상: Other Models · 최근 요청 모델 기준"),

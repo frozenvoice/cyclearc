@@ -32,14 +32,14 @@ public sealed class CursorWidgetAccountModelTests
         Assert.Equal(new[] { "Monthly", "Monthly", "Weekly" },
             model.Periods.Select(period => period.CadenceLabel));
         Assert.Equal(new[] { "$80", "$70", "$6" },
-            model.Periods.Select(period => period.RemainingText));
+            model.Periods.Select(period => period.ShownText));
         Assert.Equal(new[] { "in 1d", "in 2d", "in 3d" }, model.Periods.Select(period => period.ResetText));
         foreach (var period in model.Periods)
         {
             Assert.NotNull(period.Tooltip);
             Assert.Contains(period.PeriodLabel + " · " + period.CadenceLabel, period.Tooltip!,
                 StringComparison.Ordinal);
-            Assert.Contains(period.RemainingText, period.Tooltip!, StringComparison.Ordinal);
+            Assert.Contains(period.ShownText, period.Tooltip!, StringComparison.Ordinal);
             Assert.Contains(period.ResetTooltip!, period.Tooltip!, StringComparison.Ordinal);
         }
         Assert.DoesNotContain(model.Periods, period => period.PeriodLabel == "cursor-api");
@@ -65,7 +65,7 @@ public sealed class CursorWidgetAccountModelTests
         Assert.Equal("Cursor Models", model.Periods[0].PeriodLabel);
         Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel(disabled.LimitId), model.Tooltip,
             StringComparison.Ordinal);
-        Assert.Contains(CursorUsagePresentation.RemainingText(disabled), model.Tooltip,
+        Assert.Contains(CursorUsagePresentation.ShownText(disabled), model.Tooltip,
             StringComparison.Ordinal);
         Assert.Contains(CodexDeadlineFormatting.ResetStampTooltip(reset)!, model.Tooltip,
             StringComparison.Ordinal);
@@ -137,7 +137,7 @@ public sealed class CursorWidgetAccountModelTests
 
         var unknownLine = Assert.Single(model.Periods, period => period.PeriodLabel == "Cursor Models");
         var knownLine = Assert.Single(model.Periods, period => period.PeriodLabel == "Other Models");
-        Assert.Equal("?", unknownLine.RemainingText);
+        Assert.Equal("?", unknownLine.ShownText);
         Assert.Equal(UiText.ResetNotProvided, unknownLine.ResetText);
         Assert.Null(unknownLine.ResetTooltip);
         Assert.Equal(CodexDeadlineFormatting.ResetStampTooltip(reset), knownLine.ResetTooltip);
@@ -203,7 +203,7 @@ public sealed class CursorWidgetAccountModelTests
         Assert.Equal("Cursor Models", model.RingTargetLabel);
         Assert.Same(models, model.Ring.Window);
         Assert.Equal("76.9%", model.Ring.CenterValueText);
-        Assert.Equal("23.1%", model.Periods[0].RemainingText);
+        Assert.Equal("23.1%", model.Periods[0].ShownText);
         Assert.True(model.Periods[0].IsRepresentative);
         Assert.Contains("Team pool", model.Tooltip);
         Assert.Same(budget, snapshot.DisplayWindow()); // Shared popup/tray policy is untouched.
@@ -226,12 +226,12 @@ public sealed class CursorWidgetAccountModelTests
         var period = Assert.Single(model.Periods);
 
         Assert.Equal(expectedRing, model.RingValueText);
-        Assert.Equal(expectedRemaining, period.DisplayRemainingText);
+        Assert.Equal(expectedRemaining, period.ShownWidgetText);
 
         // The existing presentation values remain the fractional source used by
         // accessibility/detail surfaces, and the snapshot itself is untouched.
         Assert.Equal(rawRing, model.Ring.CenterValueText);
-        Assert.Equal(rawRemaining, period.RemainingText);
+        Assert.Equal(rawRemaining, period.ShownText);
         Assert.Equal(usedPercent, snapshot.Windows[0].UsedPercent);
     }
 
@@ -244,13 +244,13 @@ public sealed class CursorWidgetAccountModelTests
         var period = Assert.Single(model.Periods);
 
         Assert.Equal(">99%", model.RingValueText);
-        Assert.Equal("<1%", model.RingRemainingValueText);
+        Assert.Equal("<1%", model.RingShownValueText);
         Assert.Equal("0.4%", model.Ring.RemainingValueText);
         Assert.Equal("99.6%", model.Ring.CenterValueText);
         Assert.Equal(99.6, model.Ring.UsedPercent);
         Assert.False(model.Ring.IsDangerLevel);
-        Assert.Equal("<1%", period.DisplayRemainingText);
-        Assert.Equal("0.4%", period.RemainingText);
+        Assert.Equal("<1%", period.ShownWidgetText);
+        Assert.Equal("0.4%", period.ShownText);
         Assert.Equal(99.6, snapshot.Windows[0].UsedPercent);
     }
 
@@ -261,16 +261,16 @@ public sealed class CursorWidgetAccountModelTests
             Account(Snapshot(Window("cursor-auto", null, null, null, null, null))),
             selected: false, now: Now);
         Assert.Equal("?", unknown.RingValueText);
-        Assert.Equal("?", unknown.RingRemainingValueText);
-        Assert.Equal("?", Assert.Single(unknown.Periods).DisplayRemainingText);
+        Assert.Equal("?", unknown.RingShownValueText);
+        Assert.Equal("?", Assert.Single(unknown.Periods).ShownWidgetText);
         Assert.Equal("?", unknown.Ring.CenterValueText);
 
         var nonFinite = WidgetAccountModel.From(
             Account(Snapshot(Window("cursor-auto", double.NaN, null, null, null, null))),
             selected: false, now: Now);
         Assert.Equal("?", nonFinite.RingValueText);
-        Assert.Equal("?", nonFinite.RingRemainingValueText);
-        Assert.Equal("?", Assert.Single(nonFinite.Periods).DisplayRemainingText);
+        Assert.Equal("?", nonFinite.RingShownValueText);
+        Assert.Equal("?", Assert.Single(nonFinite.Periods).ShownWidgetText);
         Assert.Equal("?", nonFinite.Ring.CenterValueText);
     }
 
@@ -280,15 +280,15 @@ public sealed class CursorWidgetAccountModelTests
         var money = Window("cursor-auto", 76.91, 50, 100, 23.09m, Now.AddDays(1));
         var moneyModel = WidgetAccountModel.From(Account(Snapshot(money)), selected: false, now: Now);
         var moneyPeriod = Assert.Single(moneyModel.Periods);
-        Assert.Equal("$23.09", moneyPeriod.RemainingText);
-        Assert.Equal("$23.09", moneyPeriod.DisplayRemainingText);
+        Assert.Equal("$23.09", moneyPeriod.ShownText);
+        Assert.Equal("$23.09", moneyPeriod.ShownWidgetText);
 
         var unlimited = Window("cursor-auto", 76.91, null, null, null, Now.AddDays(1))
             with { IsUnlimited = true };
         var unlimitedModel = WidgetAccountModel.From(Account(Snapshot(unlimited)), selected: false, now: Now);
         var unlimitedPeriod = Assert.Single(unlimitedModel.Periods);
-        Assert.Equal("Unlimited", unlimitedPeriod.RemainingText);
-        Assert.Equal("Unlimited", unlimitedPeriod.DisplayRemainingText);
+        Assert.Equal("Unlimited", unlimitedPeriod.ShownText);
+        Assert.Equal("Unlimited", unlimitedPeriod.ShownWidgetText);
     }
 
     [Fact]
@@ -299,9 +299,9 @@ public sealed class CursorWidgetAccountModelTests
         var model = WidgetAccountModel.From(Account(snapshot), selected: true, now: Now);
 
         Assert.Equal("77%", model.RingValueText);
-        Assert.Equal("23%", model.RingRemainingValueText);
+        Assert.Equal("23%", model.RingShownValueText);
         Assert.Equal("23.09%", model.Ring.RemainingValueText);
-        Assert.Equal("23%", Assert.Single(model.Periods).DisplayRemainingText);
+        Assert.Equal("23%", Assert.Single(model.Periods).ShownWidgetText);
         Assert.Contains("23.09%", model.Tooltip, StringComparison.Ordinal);
 
         var row = Assert.Single(CodexDisplayFormatting.Rows(snapshot, Now),
@@ -328,10 +328,10 @@ public sealed class CursorWidgetAccountModelTests
             }, codexSnapshot), selected: false, now: Now);
         Assert.Equal("76.91%", codexModel.Ring.CenterValueText);
         Assert.Equal("77%", codexModel.RingValueText);
-        Assert.Equal("23%", codexModel.RingRemainingValueText);
+        Assert.Equal("23%", codexModel.RingShownValueText);
         Assert.Equal("23.09%", codexModel.Ring.RemainingValueText);
-        Assert.Equal("Left 23.09%", codexModel.Periods[0].RemainingText);
-        Assert.Equal("Left 23%", codexModel.Periods[0].DisplayRemainingText);
+        Assert.Equal("Left 23.09%", codexModel.Periods[0].ShownText);
+        Assert.Equal("Left 23%", codexModel.Periods[0].ShownWidgetText);
 
         var claudeSnapshot = codexSnapshot with { Provider = UsageProviderId.Claude };
         var claudeModel = WidgetAccountModel.From(
@@ -341,8 +341,8 @@ public sealed class CursorWidgetAccountModelTests
             }, claudeSnapshot), selected: false, now: Now);
         Assert.Equal("76.91%", claudeModel.Ring.CenterValueText);
         Assert.Equal("77%", claudeModel.RingValueText);
-        Assert.Equal("Left 23.09%", claudeModel.Periods[0].RemainingText);
-        Assert.Equal("Left 23%", claudeModel.Periods[0].DisplayRemainingText);
+        Assert.Equal("Left 23.09%", claudeModel.Periods[0].ShownText);
+        Assert.Equal("Left 23%", claudeModel.Periods[0].ShownWidgetText);
     }
 
     [Fact]
@@ -353,7 +353,7 @@ public sealed class CursorWidgetAccountModelTests
         var model = WidgetAccountModel.From(Account(Snapshot(budget, unknown)), false, now: Now);
         Assert.Equal("Cursor Models", model.RingTargetLabel);
         Assert.Equal("?", model.Ring.CenterValueText);
-        Assert.Equal("?", Assert.Single(model.Periods).RemainingText);
+        Assert.Equal("?", Assert.Single(model.Periods).ShownText);
 
         var budgetOnly = WidgetAccountModel.From(Account(Snapshot(budget)), false, now: Now);
         Assert.Empty(budgetOnly.Periods);
@@ -377,7 +377,7 @@ public sealed class CursorWidgetAccountModelTests
         Assert.Equal("Other Models", model.RingTargetLabel);
         Assert.Same(other, model.Ring.Window);
         Assert.Equal("41.2%", model.Ring.CenterValueText);
-        Assert.Equal("?", model.Periods[0].RemainingText);
+        Assert.Equal("?", model.Periods[0].ShownText);
         Assert.Same(grok, snapshot.Windows[0]);
         Assert.Same(other, snapshot.Windows[1]);
         Assert.Same(unknownModels, snapshot.Windows[2]);

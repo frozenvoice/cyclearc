@@ -531,8 +531,8 @@ public static class CursorActivityPresentation
         return link.State switch
         {
             CursorRingLinkState.Linked when link.Window is { } window => UiText.T(
-                $"Cursor's plan documentation places this model in {CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)}, so the ring shows that limit (left {CursorUsagePresentation.DetailRemainingText(window)}, as Cursor reported it). Other limits keep their own values.",
-                $"Cursor 요금제 문서상 이 모델은 {CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)} 한도를 사용하므로 링에 그 한도(Cursor가 알린 남음 {CursorUsagePresentation.DetailRemainingText(window)})를 표시합니다. 다른 한도는 각자의 값을 그대로 표시합니다.")
+                $"Cursor's plan documentation places this model in {CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)}, so the ring shows that limit ({CursorUsagePresentation.ShownDetailText(window)} {CursorUsagePresentation.ShownLabel(window).ToLowerInvariant()}, as Cursor reported it). Other limits keep their own values.",
+                $"Cursor 요금제 문서상 이 모델은 {CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)} 한도를 사용하므로 링에 그 한도(Cursor가 알린 {CursorUsagePresentation.ShownLabel(window)} {CursorUsagePresentation.ShownDetailText(window)})를 표시합니다. 다른 한도는 각자의 값을 그대로 표시합니다.")
                 + Environment.NewLine + BillingCaveat,
             CursorRingLinkState.Routed => UiText.T(
                 "Auto chooses the model itself, so which limit this request used is not known.",

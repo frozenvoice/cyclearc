@@ -10,7 +10,7 @@ public sealed record WidgetPeriodLine(
     CodexWindowKind Kind,
     int? WindowDurationMinutes,
     string PeriodLabel,
-    string RemainingText,
+    string ShownText,
     string ResetText,
     string? ResetTooltip,
     bool IsRepresentative)
@@ -20,9 +20,9 @@ public sealed record WidgetPeriodLine(
     // including its full precision; missing timestamps never inherit a sibling's date.
     public DateTimeOffset? ResetsAt { get; init; }
     public string? Tooltip { get; init; }
-    public string DisplayRemainingText { get; init; } = RemainingText;
-    /// The remainder alone, for the widget line; the ring beside it already says it is what is left.
-    public string ValueText { get => _valueText ?? DisplayRemainingText; init => _valueText = value; }
+    public string ShownWidgetText { get; init; } = ShownText;
+    /// The number alone, for the widget line; the ring beside it already says what it counts.
+    public string ValueText { get => _valueText ?? ShownWidgetText; init => _valueText = value; }
     private readonly string? _valueText;
     // Validated remainder of this limit for its small bar; unknown usage draws no bar.
     public double? RemainingPercent { get; init; }
@@ -59,11 +59,9 @@ public sealed record WidgetAccountModel(
     public bool ShowStatusRow { get; init; } = !string.IsNullOrEmpty(StatusText);
     // Widget glyphs only: keep the shared ring's precise text, percentage and danger state.
     public string RingValueText => UsagePercentFormatting.Widget(Ring.IsAvailable ? Ring.Window?.UsedPercent : null);
-    // The widget ring fills with what is left, so its glyph is the widget-precision remainder
-    // of the same limit, sharing rounding with the used value above.
-    public string RingRemainingValueText => Ring.IsApproximateZero ? Ring.RemainingValueText
-        : Ring.IsAvailable && Ring.Window is { } window
-        ? UsagePercentFormatting.WidgetRemaining(window) : "?";
+    // The ring's own number in the chosen basis at widget precision. What is left shares its
+    // rounding with the used value above.
+    public string RingShownValueText { get; init; } = "?";
 
     public static WidgetAccountModel From(CodexAccountView account, bool selected,
         UsagePeriodPreference preference = UsagePeriodPreference.Auto, DateTimeOffset? now = null)
@@ -141,6 +139,8 @@ public sealed record WidgetAccountModel(
             StatusPresentation = statusPresentation,
             IsRefreshing = refreshing,
             ShowStatusRow = statusPresentation.ShowRow,
+            RingShownValueText = ring.IsApproximateZero ? ring.ShownValueText
+                : ring.IsAvailable && ring.Window is { } shown ? UsageDisplay.Widget(shown) : "?",
             Tooltip = model.Tooltip + Environment.NewLine + statusPresentation.DetailText,
             RingTargetLabel = CursorUsagePresentation.IsCursor(snapshot) && !cursorProtected && ring.Window is not null
                 ? CursorUsagePresentation.QuotaLabel(ring.Window.LimitId)
@@ -175,16 +175,15 @@ public sealed record WidgetAccountModel(
             window.Kind,
             window.WindowDurationMinutes,
             CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes),
-            UiText.WidgetLeft(UsagePercentFormatting.DetailRemaining(window, snapshot)),
+            UsageDisplay.Labeled(UsageDisplay.Detail(window, snapshot)),
             window.ResetObservation is null ? CodexDeadlineFormatting.ResetCountdown(window.ResetsAt, at)
                 : ClaudeResetPresentation.Countdown(window, at),
             window.ResetObservation is null ? CodexDeadlineFormatting.ResetStampTooltip(window.ResetsAt)
                 : ClaudeResetPresentation.Tooltip(window, at, snapshot),
             ReferenceEquals(window, ring.Window))
         {
-            DisplayRemainingText = UiText.WidgetLeft(
-                UsagePercentFormatting.WidgetRemaining(window, snapshot)),
-            ValueText = UsagePercentFormatting.WidgetRemaining(window, snapshot),
+            ShownWidgetText = UsageDisplay.Labeled(UsageDisplay.Widget(window, snapshot)),
+            ValueText = UsageDisplay.Widget(window, snapshot),
             RemainingPercent = window.UsedPercent is >= 0 and <= 100 && double.IsFinite(window.UsedPercent.Value)
                 ? window.RemainingPercent : null,
             BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
@@ -206,7 +205,7 @@ public sealed record WidgetAccountModel(
             window.Kind,
             window.WindowDurationMinutes,
             CursorUsagePresentation.QuotaLabel(window.LimitId),
-            CursorUsagePresentation.RemainingText(window),
+            CursorUsagePresentation.ShownText(window),
             CodexDeadlineFormatting.ResetCountdown(window.ResetsAt, at),
             resetTooltip,
             ReferenceEquals(window, ring.Window))
@@ -216,9 +215,9 @@ public sealed record WidgetAccountModel(
             Tooltip = CursorWindowTooltip(window),
             // Round directly from the percentage, never from an already formatted string.
             // Amounts, disabled/unlimited states and all tooltip text retain their own format.
-            DisplayRemainingText = window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null
-                ? UsagePercentFormatting.WidgetRemaining(window)
-                : CursorUsagePresentation.RemainingText(window),
+            ShownWidgetText = window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null
+                ? UsageDisplay.Widget(window)
+                : CursorUsagePresentation.ShownText(window),
             // A percentage allowance gets the same small bar as other providers; money,
             // unlimited and disabled allowances keep their text only.
             RemainingPercent = window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null
@@ -300,8 +299,8 @@ public sealed record WidgetAccountModel(
     {
         var reset = CodexDeadlineFormatting.ResetStampTooltip(window.ResetsAt) ?? UiText.ResetNotProvided;
         return UiText.T(
-            $"{CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)} · Left {CursorUsagePresentation.RemainingText(window)} · Reset {reset}",
-            $"{CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)} · 남음 {CursorUsagePresentation.RemainingText(window)} · 리셋 {reset}");
+            $"{CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)} · {CursorUsagePresentation.ShownLabel(window)} {CursorUsagePresentation.ShownText(window)} · Reset {reset}",
+            $"{CursorUsagePresentation.QuotaDisplayLabel(window.LimitId)} · {CursorUsagePresentation.ShownLabel(window)} {CursorUsagePresentation.ShownText(window)} · 리셋 {reset}");
     }
 
     private static bool CursorIdentityRequiresReconnection(CodexQuotaSnapshot snapshot) =>

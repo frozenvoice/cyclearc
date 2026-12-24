@@ -6,8 +6,8 @@ using CycleArc.Services;
 namespace CycleArc.Codex;
 
 /// <summary>One limit the popup's ring does not show, as one compact line with a bar.</summary>
-public sealed record FlyoutLimitRow(string Label, string? Note, string RemainingText, string ResetText, string? ResetTooltip,
-    double? RemainingPercent, string BarBrushKey, bool IsExhausted);
+public sealed record FlyoutLimitRow(string Label, string? Note, string ShownText, string ResetText, string? ResetTooltip,
+    double? FillPercent, string BarBrushKey, bool IsExhausted);
 
 /// <summary>The limit the ring shows, in words beside it.</summary>
 public sealed record FlyoutRingCaption(string Period, string ResetText, string? CountdownText, string? ResetTooltip);
@@ -46,8 +46,8 @@ public static class FlyoutLimitPresentation
             // A rounded Codex 100% is not a confirmed stop, so it reads as close to the limit, like the ring.
             var approximate = UsagePercentFormatting.IsApproximateZero(window, snapshot);
             rows.Add(new(Label(snapshot, window), null,
-                cursor ? CursorUsagePresentation.DetailRemainingText(window) : UsagePercentFormatting.DetailRemaining(window, snapshot),
-                Countdown(window, now), ResetTooltip(snapshot, window, now), known ? window.RemainingPercent : null,
+                cursor ? CursorUsagePresentation.ShownDetailText(window) : UsageDisplay.Detail(window, snapshot),
+                Countdown(window, now), ResetTooltip(snapshot, window, now), known ? UsageDisplay.Fill(window.RemainingPercent) : null,
                 UsageRingBands.ArcBrushKey(approximate ? UsageRingBand.NearLimit : UsageRingBands.From(window.UsedPercent)),
                 !approximate && (cursor && window.RemainingAmount is { } amount ? amount == 0 : window.UsedPercent >= 100)));
         }
@@ -58,9 +58,9 @@ public static class FlyoutLimitPresentation
                 var name = CodexDisplayFormatting.ModelLimitName(limit.Model);
                 rows.Add(new(UiText.T($"{name} weekly", $"{name} 주간"),
                     limit.WeeklySharePercent is { } share ? UiText.ModelWeeklyShare(share) : null,
-                    UsagePercentFormatting.Detail(100 - limit.UsedPercentage),
+                    UsagePercentFormatting.Detail(UsageDisplay.Fill(100 - limit.UsedPercentage)),
                     CodexDeadlineFormatting.ResetCountdown(limit.ResetsAt, now), CodexDeadlineFormatting.ResetStampTooltip(limit.ResetsAt),
-                    100 - limit.UsedPercentage, UsageRingBands.ArcBrushKey(UsageRingBands.From(limit.UsedPercentage)),
+                    UsageDisplay.Fill(100 - limit.UsedPercentage), UsageRingBands.ArcBrushKey(UsageRingBands.From(limit.UsedPercentage)),
                     limit.UsedPercentage >= 100));
             }
         return rows;

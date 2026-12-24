@@ -38,6 +38,7 @@ public partial class AccountsWindow : Window
     private string _selected = "";
     private bool _bound;
     private bool _rowsBusy;
+    private UsageDisplayBasis _rowsBasis;
     private bool _addingClaude;
     private readonly Dictionary<string, string> _labels = new(StringComparer.Ordinal);
     public Task ActiveOperation => _active;
@@ -116,12 +117,13 @@ public partial class AccountsWindow : Window
         if (_closed) return;
         var busy = _operation is not null;
         // Countdown/age ticks must not replace an editor and discard its focus or selection.
-        if (_bound && _rowsBusy == busy && _selected == selected && _accounts.SequenceEqual(accounts)) return;
+        if (_bound && _rowsBusy == busy && _rowsBasis == UsageDisplay.Basis && _selected == selected && _accounts.SequenceEqual(accounts)) return;
         if (!_bound) ConnectionOptions.IsExpanded = accounts.Count == 0
             || accounts.All(account => account.Snapshot.LastSuccessfulRefresh is null && account.Snapshot.Status != CodexQuotaStatus.Available
                 && !CodexIdentityPresentation.NeedsReconnection(account.Snapshot));
         _bound = true;
         _rowsBusy = busy;
+        _rowsBasis = UsageDisplay.Basis;
         _accounts = accounts;
         _selected = selected;
         EmptyAccountsHint.Visibility = accounts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

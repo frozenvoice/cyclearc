@@ -97,7 +97,7 @@ internal static class UsagePeriodUiChecks
                     flyout.Bind(unknown, preference: UsagePeriodPreference.FiveHour);
                     WidgetFixture.BindSnapshot(widget, unknown, UsagePeriodPreference.FiveHour);
                     Check(Text(flyout, "CodexRingValueText") == "?" && WidgetFixture.RingValue(widget) == "?"
-                        && WidgetFixture.Module(widget).Periods.All(line => line.RemainingText.Text.Contains('?'))
+                        && WidgetFixture.Module(widget).Periods.All(line => line.ShownText.Text.Contains('?'))
                         && !((Button)flyout.FindName("CyclePeriodButton")).IsEnabled, "Unknown usage was fabricated.");
                     Check(snapshot.LastSuccessfulRefresh == account.Snapshot.LastSuccessfulRefresh
                         && snapshot.Windows[0].UsedPercent == 12 && snapshot.Windows[1].UsedPercent == 74,

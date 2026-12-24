@@ -109,7 +109,7 @@ internal static class ObservationRemovalUiChecks
                                 N(widget.ActualWidth), N(widget.ActualHeight), widgetBounds.Width, widgetBounds.Height,
                                 N(flyout.ActualWidth), N(flyout.ActualHeight), popupBounds.Width, popupBounds.Height, trends,
                                 N(ring.ActualWidth), N(ring.ActualHeight), N(module.NameText.FontSize), N(module.RingValueText.FontSize),
-                                Csv(module.RingValueText.Text), Csv(string.Join(" | ", module.Periods.Select(period => period.RemainingText.Text))),
+                                Csv(module.RingValueText.Text), Csv(string.Join(" | ", module.Periods.Select(period => period.ShownText.Text))),
                                 N(module.NameText.TranslatePoint(new Point(), content).Y), N(ringBounds.Top + ringBounds.Height / 2),
                                 Csv(module.Background?.ToString())
                             }));

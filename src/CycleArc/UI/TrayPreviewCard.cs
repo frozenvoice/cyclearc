@@ -35,14 +35,7 @@ internal static class TrayPreviewCard
         card.Width = 280;
         Grid.SetIsSharedSizeScope(card, true);
 
-        var ring = CodexRingPresentation.From(snapshot, overview.Preference, overview.RepresentativeWindow(now));
         var notes = new List<string>();
-        // The bars and the icon show what is left; only the usage number counts the other way.
-        if (ring.IsAvailable && style == TrayIconStyle.RemainingNumber)
-        {
-            var used = string.Join(' ', ring.CenterSubLabel.Split('\n', StringSplitOptions.TrimEntries)) + " " + ring.CenterValueText;
-            notes.Add(UiText.T("Icon: ", "아이콘: ") + used);
-        }
         if (CodexIdentityPresentation.NeedsReconnection(snapshot))
             notes.Add(CodexIdentityPresentation.Explanation(snapshot));
         else if (snapshot.Provider == UsageProviderId.Claude && !ClaudeUsagePresentation.IsUnconnected(selected))
@@ -75,8 +68,8 @@ internal static class TrayPreviewCard
         DockPanel.SetDock(mark, Dock.Left);
         row.Children.Add(mark);
         // The popup's precision, as in the rows above.
-        var remaining = CodexRingPresentation.For(account, preference, DateTimeOffset.Now).RemainingValueText;
-        var value = Text(model.IsAvailable ? UiText.WidgetLeft(remaining) : "?", 12,
+        var shown = CodexRingPresentation.For(account, preference, DateTimeOffset.Now).ShownValueText;
+        var value = Text(model.IsAvailable ? UsageDisplay.Labeled(shown) : "?", 12,
             model.IsWarning ? "StaleBrush" : model.IsExhausted ? "DangerBrush" : model.IsAvailable ? "TextBrush" : "MutedBrush", bold: true);
         value.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(value, Dock.Right);

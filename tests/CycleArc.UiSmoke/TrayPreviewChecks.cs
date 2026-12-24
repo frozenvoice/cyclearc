@@ -57,8 +57,6 @@ internal static class TrayPreviewChecks
                     Check(accounts.Take(9).All(account => texts.Any(text => text.Text == account.DisplayName)), $"{suffix} {name}: an account is missing.");
                     foreach (var text in texts.Where(text => text.TextWrapping == TextWrapping.NoWrap && text.TextTrimming == TextTrimming.None))
                         Check(text.ActualWidth + 0.5 >= text.DesiredSize.Width - text.Margin.Left - text.Margin.Right, $"{suffix} {name} cuts '{text.Text}'.");
-                    var says = texts.Any(text => text.Text.StartsWith(UiText.T("Icon: ", "아이콘: "), StringComparison.Ordinal));
-                    Check(says == (name is "usage-number"), $"{suffix} {name}: the icon's number is {(says ? "" : "not ")}explained.");
                     if (directory is not null)
                         AccountUiChecks.RenderCurrent((FrameworkElement)card.Content, Path.Combine(directory, $"tray-preview-{name}-{suffix}.png"), 2);
                 }
@@ -66,11 +64,11 @@ internal static class TrayPreviewChecks
 
             // Refreshing replaces the open card's content; closing it lasts until the pointer comes back.
             var three = Cases().First();
-            tray.Update(UsageAccountOverview.Create(three.Accounts, "a"), TrayIconStyle.RemainingNumber);
+            tray.Update(UsageAccountOverview.Create(three.Accounts, "a"), TrayIconStyle.Number);
             Check(preview.IsOpen && Descendants<TextBlock>(preview.Card!).First(text => text.FontWeight == FontWeights.SemiBold).Text == three.Accounts[0].DisplayName,
                 "An open card did not follow the selection.");
             preview.Dismiss();
-            tray.Update(UsageAccountOverview.Create(three.Accounts, "b"), TrayIconStyle.RemainingNumber);
+            tray.Update(UsageAccountOverview.Create(three.Accounts, "b"), TrayIconStyle.Number);
             Check(!preview.IsOpen, "A refresh reopened a closed card.");
 
             // Only the time the pointer is on the icon goes without the native text.
@@ -78,7 +76,7 @@ internal static class TrayPreviewChecks
             Check(native.Length is > 0 and <= NotifyIconText.MaximumLength && !preview.IsHovering, "The icon lost its native text at rest.");
             preview.PointerMoved();
             Check(icon.Text.Length == 0 && preview.IsHovering, "The native text would show over the card.");
-            tray.Update(UsageAccountOverview.Create(three.Accounts, "a"), TrayIconStyle.RemainingNumber);
+            tray.Update(UsageAccountOverview.Create(three.Accounts, "a"), TrayIconStyle.Number);
             Check(icon.Text.Length == 0, "A refresh brought the native text back under the pointer.");
             preview.Leave();
             Check(icon.Text.Length > 0 && icon.Text != native && !preview.IsHovering && !preview.IsOpen,
@@ -109,14 +107,13 @@ internal static class TrayPreviewChecks
         CodexAccountView[] three = [codex, claude, cursor];
         return
         [
-            ("claude", three, "b", TrayIconStyle.LeftNumber),
+            ("claude", three, "b", TrayIconStyle.Number),
             ("codex", three, "a", TrayIconStyle.ProgressRing),
-            ("cursor", three, "c", TrayIconStyle.LeftNumber),
-            ("usage-number", three, "b", TrayIconStyle.RemainingNumber),
-            ("failed", [codex, WidgetMiniChecks.Failed(claude), cursor], "b", TrayIconStyle.LeftNumber),
-            ("unknown", [WidgetMiniChecks.Codex("a", UiText.T("A work Codex account with a very long name indeed", "아주 긴 이름을 가진 업무용 Codex 계정입니다 정말로"), null) with { IsConnected = true }], "a", TrayIconStyle.LeftNumber),
-            ("many", Enumerable.Range(0, 12).Select(i => WidgetMiniChecks.Codex("n" + i, "Account " + i, i * 9)).ToArray(), "n0", TrayIconStyle.LeftNumber),
-            ("none", [], "", TrayIconStyle.LeftNumber)
+            ("cursor", three, "c", TrayIconStyle.Number),
+            ("failed", [codex, WidgetMiniChecks.Failed(claude), cursor], "b", TrayIconStyle.Number),
+            ("unknown", [WidgetMiniChecks.Codex("a", UiText.T("A work Codex account with a very long name indeed", "아주 긴 이름을 가진 업무용 Codex 계정입니다 정말로"), null) with { IsConnected = true }], "a", TrayIconStyle.Number),
+            ("many", Enumerable.Range(0, 12).Select(i => WidgetMiniChecks.Codex("n" + i, "Account " + i, i * 9)).ToArray(), "n0", TrayIconStyle.Number),
+            ("none", [], "", TrayIconStyle.Number)
         ];
     }
 

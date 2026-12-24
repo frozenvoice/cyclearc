@@ -62,21 +62,32 @@ public class SettingsApplicationTests
     }
 
     [Theory]
-    // The usage number was the default before version 3 and is moved once.
-    [InlineData("{\"Version\":2,\"TrayIconStyle\":0}", TrayIconStyle.LeftNumber)]
-    [InlineData("{\"TrayIconStyle\":0}", TrayIconStyle.LeftNumber)]
-    [InlineData("{}", TrayIconStyle.LeftNumber)]
-    // A ring or a left number was a choice, and so is a usage number chosen since.
+    // The retired usage number was the default for a long time and is read as the number.
+    [InlineData("{\"Version\":2,\"TrayIconStyle\":0}", TrayIconStyle.Number)]
+    [InlineData("{\"TrayIconStyle\":0}", TrayIconStyle.Number)]
+    [InlineData("{}", TrayIconStyle.Number)]
     [InlineData("{\"Version\":2,\"TrayIconStyle\":1}", TrayIconStyle.ProgressRing)]
-    [InlineData("{\"Version\":2,\"TrayIconStyle\":2}", TrayIconStyle.LeftNumber)]
-    [InlineData("{\"Version\":3,\"TrayIconStyle\":0}", TrayIconStyle.RemainingNumber)]
-    public void TheTrayNumberMovesOnceToWhatIsLeft(string json, TrayIconStyle expected)
+    [InlineData("{\"Version\":2,\"TrayIconStyle\":2}", TrayIconStyle.Number)]
+    [InlineData("{\"Version\":3,\"TrayIconStyle\":0}", TrayIconStyle.Number)]
+    [InlineData("{\"Version\":3,\"TrayIconStyle\":9}", TrayIconStyle.Number)]
+    public void TheRetiredUsageNumberIsReadAsTheNumber_AndNeverChangesTheBasis(string json, TrayIconStyle expected)
     {
         var loaded = SettingsMigration.FromJson(json);
         Assert.Equal(expected, loaded.TrayIconStyle);
         Assert.Equal(3, loaded.Version);
-        // Saved and loaded again, nothing moves a second time.
+        Assert.Equal(UsageDisplayBasis.Left, loaded.UsageDisplayBasis);
         Assert.Equal(expected, SettingsMigration.FromJson(System.Text.Json.JsonSerializer.Serialize(loaded)).TrayIconStyle);
+    }
+
+    [Theory]
+    [InlineData("{}", UsageDisplayBasis.Left)]
+    [InlineData("{\"UsageDisplayBasis\":1}", UsageDisplayBasis.Used)]
+    [InlineData("{\"UsageDisplayBasis\":7}", UsageDisplayBasis.Left)]
+    public void TheDisplayBasisIsKept_AndAnUnknownOneShowsWhatIsLeft(string json, UsageDisplayBasis expected)
+    {
+        var loaded = SettingsMigration.FromJson(json);
+        Assert.Equal(expected, loaded.UsageDisplayBasis);
+        Assert.Equal(expected, SettingsMigration.FromJson(System.Text.Json.JsonSerializer.Serialize(loaded)).UsageDisplayBasis);
     }
 
     private static SettingsEdit BaseEdit(AppSettings settings) => new()

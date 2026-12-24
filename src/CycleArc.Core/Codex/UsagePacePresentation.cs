@@ -70,8 +70,10 @@ public static class UsagePacePresentation
         if (usedShare <= 0 || remaining <= 0) return null;
 
         var even = Math.Clamp((resetsAt - now).TotalMinutes / duration.TotalMinutes * 100, 0, 100);
-        var marker = UiText.T($"Even-pace mark: {Math.Round(even):0}% left by now",
-            $"적정 잔량 눈금: 지금 {Math.Round(even):0}%");
+        var shownEven = UsageDisplay.Fill(Math.Round(even));
+        var marker = UsageDisplay.ShowsUsed
+            ? UiText.T($"Even-pace mark: {shownEven:0}% used by now", $"적정 사용량 눈금: 지금 {shownEven:0}%")
+            : UiText.T($"Even-pace mark: {shownEven:0}% left by now", $"적정 잔량 눈금: 지금 {shownEven:0}%");
 
         var ratePerMinute = usedShare / elapsed.TotalMinutes;
         var runsOutAt = observedAt + TimeSpan.FromMinutes(remaining / ratePerMinute);
@@ -88,11 +90,11 @@ public static class UsagePacePresentation
         }
 
         var atReset = Math.Clamp(remaining - ratePerMinute * (resetsAt - observedAt).TotalMinutes, 0, 100);
-        var rounded = Math.Round(atReset);
+        var expected = UsageDisplay.Phrase($"{UsageDisplay.Fill(Math.Round(atReset)):0}%");
         var tight = atReset < TightRemainingPercent;
         var summary = tight
-            ? UiText.T($"Tight · about {rounded:0}% left at reset", $"빠듯함 · 리셋 때 약 {rounded:0}% 남음")
-            : UiText.T($"On track · about {rounded:0}% left at reset", $"여유 · 리셋 때 약 {rounded:0}% 남음");
+            ? UiText.T($"Tight · about {expected} at reset", $"빠듯함 · 리셋 때 약 {expected}")
+            : UiText.T($"On track · about {expected} at reset", $"여유 · 리셋 때 약 {expected}");
         return new UsagePace(tight ? UsagePaceTone.Tight : UsagePaceTone.Ahead, even, null, atReset, summary, marker);
     }
 

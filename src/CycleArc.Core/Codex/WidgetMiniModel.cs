@@ -6,7 +6,7 @@ namespace CycleArc.Codex;
 public enum WidgetMiniDot { Normal, Caution, NearLimit, Exhausted, Unverified }
 
 /// <summary>One limit in an account's preview.</summary>
-public sealed record WidgetMiniLimit(string Label, string RemainingText, string ResetText, string BrushKey);
+public sealed record WidgetMiniLimit(string Label, string ShownText, string ResetText, string BrushKey);
 
 /// <summary>
 /// One account in the mini widget, projected from the same <see cref="WidgetAccountModel"/> the
@@ -17,8 +17,8 @@ public sealed record WidgetMiniModel(
     string ProfileId,
     string Name,
     bool IsExpanded,
-    string RemainingText,
-    double? RemainingPercent,
+    string ShownText,
+    double? FillPercent,
     string ResetText,
     UsageRingBand RingBand,
     UsageRingBand WorstBand,
@@ -29,7 +29,7 @@ public sealed record WidgetMiniModel(
     bool IsRefreshing,
     string AccessibleName)
 {
-    /// <summary>Every limit, not only the one the pill shows: the dot takes the most urgent one's color.</summary>
+    /// <summary>Every limit, not only the one the ring shows: the badge takes the most urgent one's color.</summary>
     public IReadOnlyList<WidgetMiniLimit> Limits { get; init; } = [];
 
     public string StatusText { get; init; } = "";
@@ -37,15 +37,11 @@ public sealed record WidgetMiniModel(
     /// <summary>A limit the ring does not show is in a more urgent band than the one it does.</summary>
     public bool HasWorseLimit => IsAvailable && !IsWarning && WorstBand > RingBand;
 
-    /// <summary>Size steps with urgency, so color is never the only signal.</summary>
-    public double DotDiameter => Dot switch
-    {
-        WidgetMiniDot.Normal => 7,
-        WidgetMiniDot.Caution => 8,
-        _ => 10
-    };
-
-    public bool IsHollow => Dot is WidgetMiniDot.Exhausted or WidgetMiniDot.Unverified;
+    /// <summary>
+    /// A ring that empties toward the limit has almost nothing left to color just when it matters,
+    /// so its track takes the color instead. One that fills up is already loud by then.
+    /// </summary>
+    public bool TintsTrack { get; init; }
 
     public string DotBrushKey => Dot == WidgetMiniDot.Unverified ? "MutedBrush" : UsageRingBands.ArcBrushKey(WorstBand);
 
@@ -64,7 +60,7 @@ public sealed record WidgetMiniModel(
     {
         var ring = model.Ring;
         var warning = model.StatusPresentation?.IsWarning ?? model.IsStale;
-        var ringBand = ring.IsApproximateZero ? UsageRingBand.NearLimit : ring.Band;
+        var ringBand = ring.ShownBand;
         var worst = model.Periods.Select(period => period.Band ?? UsageRingBand.Normal).Append(ringBand).Max();
         var dot = warning || !ring.IsAvailable ? WidgetMiniDot.Unverified : worst switch
         {
@@ -77,20 +73,21 @@ public sealed record WidgetMiniModel(
         lines.AddRange(model.Periods.Select(PeriodText));
         if (model.ShowStatusRow && model.StatusText.Length > 0) lines.Add(model.StatusText);
         return new WidgetMiniModel(model.ProfileId, model.DisplayName, model.IsSelected,
-            model.RingRemainingValueText, ring.IsAvailable ? ring.RemainingPercent : null,
+            model.RingShownValueText, ring.IsAvailable ? ring.FillPercent : null,
             model.Periods.FirstOrDefault(period => period.IsRepresentative)?.ShortResetText ?? CodexDeadlineFormatting.NoShortReset,
             ringBand, worst, dot, ring.IsAvailable, ring.IsAvailable && ring.IsExhausted, warning, model.IsRefreshing,
             string.Join(", ", lines))
         {
-            Limits = model.Periods.Select(period => new WidgetMiniLimit(period.PeriodLabel, period.DisplayRemainingText, period.ResetText,
+            Limits = model.Periods.Select(period => new WidgetMiniLimit(period.PeriodLabel, period.ShownWidgetText, period.ResetText,
                 warning || period.Band is not { } band ? "MutedBrush" : UsageRingBands.ArcBrushKey(band))).ToArray(),
-            StatusText = model.ShowStatusRow ? model.StatusText : ""
+            StatusText = model.ShowStatusRow ? model.StatusText : "",
+            TintsTrack = ring.IsAvailable && !UsageDisplay.ShowsUsed && ringBand >= UsageRingBand.NearLimit
         };
     }
 
     private static string PeriodText(WidgetPeriodLine period)
     {
-        var text = period.PeriodLabel + " · " + period.DisplayRemainingText;
+        var text = period.PeriodLabel + " · " + period.ShownWidgetText;
         if (!string.IsNullOrEmpty(period.ResetText)) text += " · " + UiText.WidgetReset + " " + period.ResetText;
         var label = period.Band is { } band ? UsageRingBands.Label(band) : "";
         return label.Length == 0 ? text : text + " · " + label;
@@ -105,6 +102,8 @@ public static class WidgetMiniLayout
     public const double Height = 28;
     public const double ExpandedWidth = 132;
     public const double DotWidth = 24;
+    /// A collapsed account's ring: the open ring's shape, a little smaller.
+    public const double CollapsedRing = 14;
     public const double ChromeWidth = 10; // 4 padding and 1 border on each side
     public const double TrayWidth = 145;
     public const double TrayGap = 4;

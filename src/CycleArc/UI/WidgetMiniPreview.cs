@@ -63,7 +63,7 @@ internal sealed class WidgetMiniPreview
         foreach (var limit in model.Limits)
         {
             var row = AddRow();
-            // The same color as the dot, so the limit that colored it can be told apart.
+            // The same color as the ring or its badge, so the limit behind either can be told apart.
             var mark = new System.Windows.Shapes.Ellipse
             {
                 Width = 6, Height = 6, Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center
@@ -71,7 +71,7 @@ internal sealed class WidgetMiniPreview
             mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, limit.BrushKey);
             Add(mark, row, 0);
             Add(Text(limit.Label, "MutedBrush", FontWeights.Normal, 11), row, 1);
-            var value = Text(limit.RemainingText, "TextBrush", FontWeights.SemiBold, 11);
+            var value = Text(limit.ShownText, "TextBrush", FontWeights.SemiBold, 11);
             value.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             Add(value, row, 3);
             var reset = Text(limit.ResetText, "MutedBrush", FontWeights.Normal, 11);

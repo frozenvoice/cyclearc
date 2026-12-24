@@ -438,10 +438,10 @@ internal static class UiReuseChecks
         var normal = TrayIconRenderer.Describe(Snapshot(69.99), TrayIconStyle.ProgressRing, 32);
         var caution = TrayIconRenderer.Describe(Snapshot(70), TrayIconStyle.ProgressRing, 32);
         Require(normal.Text == caution.Text && normal != caution, "A band edge with the same digits kept the old icon.");
-        Require(view != TrayIconRenderer.Describe(available, TrayIconStyle.RemainingNumber, 32)
+        Require(view != TrayIconRenderer.Describe(available, TrayIconStyle.Number, 32)
             && view != TrayIconRenderer.Describe(available, TrayIconStyle.ProgressRing, 24)
-            && TrayIconRenderer.Describe(available, TrayIconStyle.RemainingNumber, 32)
-                != TrayIconRenderer.Describe(available, TrayIconStyle.RemainingNumber, 32, lightTaskbar: true)
+            && TrayIconRenderer.Describe(available, TrayIconStyle.Number, 32)
+                != TrayIconRenderer.Describe(available, TrayIconStyle.Number, 32, lightTaskbar: true)
             && view != TrayIconRenderer.Describe(available, TrayIconStyle.ProgressRing, 32, claudeAwaitingUsage: true)
             && view != TrayIconRenderer.Describe(available with { Status = CodexQuotaStatus.Stale }, TrayIconStyle.ProgressRing, 32)
             && view != TrayIconRenderer.Describe(Snapshot(64), TrayIconStyle.ProgressRing, 32),
@@ -506,8 +506,8 @@ internal static class UiReuseChecks
                 "A hidden popup rebuilt its rows or detail.");
             Require(((System.Windows.Forms.NotifyIcon)typeof(TrayController).GetField("_icon", PrivateInstance)!.GetValue(tray)!).Text != trayText,
                 "The tray stopped following quota while the popup was hidden.");
-            Require(WidgetFixture.RingValue(widget) == WidgetAccountModel.From(manager.Accounts[0], true).RingRemainingValueText
-                && WidgetFixture.RingValue(widget) != WidgetAccountModel.From(manager.Accounts[0] with { Snapshot = Snapshot(31) }, true).RingRemainingValueText,
+            Require(WidgetFixture.RingValue(widget) == WidgetAccountModel.From(manager.Accounts[0], true).RingShownValueText
+                && WidgetFixture.RingValue(widget) != WidgetAccountModel.From(manager.Accounts[0] with { Snapshot = Snapshot(31) }, true).RingShownValueText,
                 "The widget stopped following quota while the popup was hidden.");
 
             // The first visible frame already has the new value: the bind happens before Show.

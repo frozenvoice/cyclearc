@@ -35,7 +35,7 @@ internal static class FlyoutAccountSegment
     public static bool Update(Button button, CodexAccountView account, bool selected, UsagePeriodPreference preference)
     {
         var mark = WidgetMiniModel.From(WidgetAccountModel.From(account, selected, preference));
-        var value = mark.IsAvailable ? mark.RemainingText
+        var value = mark.IsAvailable ? mark.ShownText
             : account.Snapshot.Status == CodexQuotaStatus.SignedOut && !account.IsSigningIn ? UiText.T("Sign in", "로그인") : "?";
         var view = new View(mark, value, AccountSummary.Describe(account, selected));
         if (Equals(button.GetValue(RenderedProperty), view)) return false;
