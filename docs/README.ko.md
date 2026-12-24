@@ -6,9 +6,9 @@ Windows 트레이에서 **여러 Codex·Claude·Cursor 프로필의 사용률, �
 
 선택한 계정은 상세 카드와 트레이에 표시되며, 위젯은 여러 계정을 나란히 비교하면서 선택한 계정을 강조합니다.
 
-미리보기는 합성 계정으로 촬영했습니다. 개요와 계정 상세 미리보기는 **0.14.3** 기준입니다. 다른 미리보기와 과거 비교 화면의 버전은 [이미지 가이드](images/README.md)에서 확인할 수 있습니다.
+미리보기는 합성 계정으로 촬영했습니다. 개요와 계정 상세 미리보기는 **0.15.0** 기준입니다. 다른 미리보기와 과거 비교 화면의 버전은 [이미지 가이드](images/README.md)에서 확인할 수 있습니다.
 
-**Windows x64:** 지원 중인 Windows 11 또는 Windows 10 Enterprise LTSC 1809 또는 Enterprise/IoT Enterprise LTSC 21H2 에디션을 사용하세요. Windows API 최소 버전은 1809로 유지하지만 일반 Windows 10 에디션은 .NET 10 공급업체 지원 범위 밖입니다. [OS 호환성과 이전 조건](DOTNET10-MIGRATION.md#operating-systems)을 확인하세요. 0.10.0 소스 빌드에는 .NET 10 런타임이 포함됩니다.
+**Windows x64:** 지원 중인 Windows 11 또는 Windows 10 Enterprise LTSC 1809 또는 Enterprise/IoT Enterprise LTSC 21H2 에디션을 사용하세요. Windows API 최소 버전은 1809로 유지하지만 일반 Windows 10 에디션은 .NET 10 공급업체 지원 범위 밖입니다. [OS 호환성과 이전 조건](DOTNET10-MIGRATION.md#operating-systems)을 확인하세요. 0.15.0 소스 빌드에는 .NET 10 런타임이 포함됩니다.
 
 ## 설치와 실행
 
@@ -333,8 +333,10 @@ Codex 정상 서버 조회나 Claude 실시간 조회 값이면 상세 링에 **
 설정은 창 위쪽의 일반·위젯·연결 탭으로 나뉘고, 옵션마다 한 줄씩 보여줍니다. 긴 트레이·계정 연결 안내는 필요할 때 펼칠 수 있습니다. 왼쪽 아래에 현재 실행 중인 앱 버전을 표시하며, 마우스를 올리면 전체 빌드 식별자를 확인할 수 있습니다. **적용**은 변경 사항을 반영하고 설정 창을 열어 두어 위젯·트레이·팝업을 바로 확인할 수 있게 하며, **저장**은 반영한 뒤 창을 닫습니다. **적용**은 바뀐 항목이 있을 때만 누를 수 있고, 적용한 뒤 **취소**해도 이미 적용한 값은 유지합니다. 위젯 **불투명도** 슬라이더를 움직이면 위젯에 바로 미리 보이며, 적용하지 않고 닫으면 적용된 값으로 되돌아갑니다. 기존 작업표시줄 오버레이 설정은 해제됩니다.
 
 <p><img src="images/settings-ko-dark.png" alt="위쪽의 일반·위젯·연결 탭, 한 줄씩 나오는 옵션과 아래쪽 실행 버전을 보여주는 다크 설정 창" width="560"></p>
+<p><img src="images/widget.png" alt="세 개의 합성 계정을 나란히 비교하는 어두운 바탕화면 위젯: 각 계정의 링, 한도와 리셋 카운트다운" width="740"></p>
 <p><img src="images/compact-widget-ko-light.png" alt="간단히 표시를 켠 밝은 위젯: 이름과 주간 링만 보이는 합성 Codex 계정 세 개" width="474"></p>
 <p><img src="images/mini-widget-ko-light.png" alt="밝은 미니 위젯: 남은 12%와 23시간을 보여주는 Claude와 작은 링으로 표시한 두 합성 계정" width="285"></p>
+<p><img src="images/mini-widget-preview-ko-light.png" alt="밝은 미니 위젯의 작은 링(주황 점 표시) 위에 뜬 미리보기: Claude의 5시간 한도는 76%, 주간 한도는 12% 남음" width="375"></p>
 <p><img src="images/mini-widget-preview-open-ko-light.png" alt="밝은 미니 위젯의 펼쳐진 계정 위에 뜬 미리보기: Claude의 5시간 한도는 76%, 주간 한도는 12% 남음" width="302"></p>
 <p><img src="images/tray-preview-ko-dark.png" alt="트레이 아이콘의 어두운 카드: 클로드의 5시간 한도 94%, 주간 한도 59% 남음, 메인 4%와 커서 99.53% 남음" width="306"></p>
 <p><img src="images/tray-menu-ko-dark.png" alt="열기, 위젯 표시, 모두 새로고침, 계정·위젯 하위 메뉴, 설정, 종료가 있는 어두운 트레이 메뉴" width="265"></p>
@@ -471,7 +473,7 @@ Desktop 서버 조회에 필요한 앱 소유 config.json과 Local State만 읽�
 <details>
 <summary><strong>크레딧 모니터 화면 · 합성 데이터</strong></summary>
 
-0.10.1 개발 화면에 합성 계정과 관측값을 사용했습니다. 위젯 요약은 예시에서 켰으며 기본값은
+아래 화면은 합성 계정과 관측값을 사용했습니다. 위젯 요약은 예시에서 켰으며 기본값은
 꺼짐입니다. Claude 리셋권은 조회 전용이고, 계정에 제공되는 데이터 경로에 따라 미제공일 수 있습니다.
 
 <p><img src="images/monitoring-ko-dark-detail.png" alt="지출 추이와 조회 전용 리셋권을 펼친 Claude 다크 팝업" width="440"></p>

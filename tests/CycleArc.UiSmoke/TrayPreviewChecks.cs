@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CycleArc.Codex;
 using CycleArc.Models;
 using CycleArc.Providers.Usage;
@@ -58,7 +59,7 @@ internal static class TrayPreviewChecks
                     foreach (var text in texts.Where(text => text.TextWrapping == TextWrapping.NoWrap && text.TextTrimming == TextTrimming.None))
                         Check(text.ActualWidth + 0.5 >= text.DesiredSize.Width - text.Margin.Left - text.Margin.Right, $"{suffix} {name} cuts '{text.Text}'.");
                     if (directory is not null)
-                        AccountUiChecks.RenderCurrent((FrameworkElement)card.Content, Path.Combine(directory, $"tray-preview-{name}-{suffix}.png"), 2);
+                        SaveAtDoubleDpi((FrameworkElement)card.Content, Path.Combine(directory, $"tray-preview-{name}-{suffix}.png"));
                 }
             }
 
@@ -125,6 +126,20 @@ internal static class TrayPreviewChecks
             if (child is T match) yield return match;
             foreach (var nested in Descendants<T>(child)) yield return nested;
         }
+    }
+
+    private static void SaveAtDoubleDpi(FrameworkElement content, string path)
+    {
+        content.UpdateLayout();
+        var size = content.RenderSize;
+        if (size.Width <= 0 || size.Height <= 0) return;
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width * 2),
+            (int)Math.Ceiling(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     private static void Check(bool condition, string message)

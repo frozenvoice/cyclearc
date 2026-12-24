@@ -42,6 +42,12 @@ Switch with the inward-arrows button that appears when you point at the widget, 
 | Point at the pill | Bring up zoom, refresh and full-widget buttons beside it |
 | Drag the pill | Move it; it attaches to screen edges like the full widget |
 
+### Display basis and settings
+
+**Settings → General → Show usage as** switches every number, ring, bar, tooltip and alert wording between **What is left** (default) and **What is used**, while keeping usage colors and alert timing unchanged. **Tray icon** uses **Number** or **Ring** on the same basis (a Codex 100% that may be rounded stays orange in the tray ring). **Settings** and **Manage accounts** stay non-modal, so the widget and popup remain usable beside them and widget or tray display changes appear in Settings right away.
+
+<p><img src="docs/images/settings.png" alt="Dark Settings window: General, Widget and Connection tabs at the top, Show usage as and Tray icon choices, and the running version at the bottom" width="480"></p>
+
 ## Get started
 
 **Windows x64:** use a supported Windows 11 release or Windows 10 Enterprise LTSC 1809 or Enterprise/IoT Enterprise LTSC 21H2 edition. The Windows API minimum remains 1809; ordinary Windows 10 editions are outside .NET 10 vendor support. See [OS compatibility](docs/DOTNET10-MIGRATION.md#operating-systems). Both distributions bundle the .NET 10 runtime; no separate .NET installation is needed.
@@ -106,7 +112,7 @@ Expand **Observed trends** in an account's detail popup for 24-hour, 7-day and 3
 
 Usage percentages in **Observed trends** use a fixed 0–100% scale; point at the chart for the nearest measurement, or choose **Export CSV…** to save the range for a spreadsheet without account identity.
 
-Right-click the tray icon for **Accounts** (switch the displayed account, Manage accounts) and **Widget** (show/close, click-through, always on top). `F5` or `Ctrl` + `R` refreshes and `Ctrl` + mouse wheel zooms the popup or widget; an optional `Ctrl` + `Alt` + `U` shortcut in **Settings → General** opens the popup from any app. The tray icon shows what is left, like the rings. A click on it, or on the selected account in the widget, closes a popup in view and brings a covered one forward. When another account of the same service has clearly more room, the popup offers **Most room now**. **Settings → Widget → Compact accounts** shows only names and rings, and [**Mini widget**](#mini-widget) shrinks the widget to one slim pill. Usage alerts take a chosen near-limit threshold and can announce once when a used-up limit is **available again**. Closing Settings with unsaved changes asks first, and removing an account asks for confirmation.
+Right-click the tray icon for **Accounts** (switch the displayed account, Manage accounts) and **Widget** (show/close, click-through, always on top, mini widget). `F5` or `Ctrl` + `R` refreshes and `Ctrl` + mouse wheel zooms the popup or widget; an optional `Ctrl` + `Alt` + `U` shortcut in **Settings → General** opens the popup from any app. The tray icon shows what is left by default, and **Settings → General → Show usage as** switches every surface and alert between **What is left** and **What is used**. A click on the tray icon, the shortcut, or the selected account in either widget closes a popup in view and brings a covered one forward (a double-click counts as one click). Settings and Manage accounts stay non-modal so the widget and popup remain usable beside them. When another account of the same service has clearly more room, the popup offers **Most room now**. **Settings → Widget → Compact accounts** shows only names and rings, and [**Mini widget**](#mini-widget) shrinks the widget to one slim pill. Usage alerts take a chosen near-limit threshold and can announce once when a used-up limit is **available again**. Closing Settings with unsaved changes asks first, and removing an account asks for confirmation.
 
 Recreating the widget after a display change, desktop recovery or position reset keeps an active refresh marked as busy until the shared refresh finishes.
 
@@ -116,7 +122,7 @@ CycleArc makes no model requests to measure usage and collects no prompts, conve
 
 ## Build from source
 
-These requirements describe the 0.14.3 source build. Release downloads (installer and portable ZIP) bundle the .NET 10 runtime; their release notes identify it.
+These requirements describe the 0.15.0 source build. Release downloads (installer and portable ZIP) bundle the .NET 10 runtime; their release notes identify it.
 
 Use Windows, PowerShell 7 and the .NET 10 SDK selected by [`global.json`](global.json). Building the Native AOT Setup window also requires Visual Studio 2022 / Build Tools with **Desktop development with C++**, MSVC x64/x86 tools and a Windows SDK.
 

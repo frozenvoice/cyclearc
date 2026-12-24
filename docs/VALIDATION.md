@@ -2,6 +2,18 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.15.0 release preparation (2026-12-24 Asia/Seoul): the full local gate
+  `dev-run.ps1 -NoLaunch` passed (exit 0 in 10m11s) on the release source with synthetic accounts at
+  125% host DPI (120 DPI): workflow/SDK/toolchain/release guards, Release compile, `--desktop-instance`,
+  installer/build-local/installed-update script regressions, all 1,909 unit tests (0 failed, 0 skipped),
+  `[ui-smoke] COMPLETE all default suites`, test-flavour publish, single-file publish, Velopack
+  packaging and package-verify.
+  - Fixed `TrayPreviewChecks` to render `tray-preview-*.png` at 192 DPI (2x) so the card fills its
+    612×415 frame without transparent margins; refreshed `settings*.png`, `tray-preview-*.png`,
+    the 18 `--usage-period-screenshots` detail previews and added `mini-widget-preview-ko-light.png`
+    after visual inspection.
+  - The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
+  - Not verified locally: a real installed update on a working profile, real accounts, or the opt-in native pointer modes.
 - One display basis everywhere, and small rings in the mini widget (2026-12-24 Asia/Seoul), development source:
   - Change: collapsed mini-widget accounts are small rings filled like the opened one instead of solid dots.
     **Settings → General → Show usage as** switches every number, ring, bar, tooltip and alert text between

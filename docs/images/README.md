@@ -1,9 +1,13 @@
 # Documentation previews
 
-On **2026-12-24** `tray-preview-*`, `ring-bands-tray.png`, `cursor-tray-icons.png`, `settings.png` and
-`settings-ko-dark.png` were generated again from development source, where the tray counts what is left.
-Later that day the same files, `mini-widget-*` and `ring-bands-comparison.png` were generated once more:
-collapsed accounts are small rings and Settings has **Show usage as**. All show the default, what is left.
+On **2026-12-24** for **0.15.0**, `settings.png`, `settings-ko-dark.png`, `tray-preview-*`,
+`overview-*`, `accounts-overview-*`, `claude-{live,waiting,overview}-*` and the new
+`mini-widget-preview-ko-light.png` were generated from the 0.15.0 release source at 125% host DPI.
+`TrayPreviewChecks` now renders at 192 DPI (2x) so `tray-preview-*` fills its full 612×415 frame
+without empty margins. Earlier that day `tray-preview-*`, `ring-bands-tray.png`, `cursor-tray-icons.png`,
+`settings.png`, `settings-ko-dark.png`, `mini-widget-*` and `ring-bands-comparison.png` were generated
+from development source, where the tray counts what is left, collapsed mini-widget accounts are small
+rings, and Settings has **Show usage as** (all showing the default, what is left).
 
 On **2026-12-23** every current preview was generated again from the 0.14.3 release's app source.
 The 29 that show a version or a date changed; the other 60 came out identical. The
@@ -26,7 +30,7 @@ except `--updates`, which writes `artifacts/update-ui`):
 | `--cursor-ui`, `--tray-icons` | `cursor-{popup,widget,accounts}-*`; `cursor-tray-icons.png` |
 | `--monitoring`, `--claude-reset`, `--ring-bands`, `--account-features` | the files of the same name; `compact-widget-*` |
 | `--tray-widget` | `tray-menu-*`; `tray-widget-menu-{English,Korean}.png` (kept as `-en`, `-ko`) |
-| `--widget-mini` | `mini-widget-normal-{en-dark,ko-light}-150`, `mini-preview-placed-en-dark`, `mini-preview-placed-open-{en-dark,ko-light}` (kept as `mini-widget-*`, `mini-widget-preview-*`) |
+| `--widget-mini` | `mini-widget-normal-{en-dark,ko-light}-150`, `mini-preview-placed-{en-dark,ko-light}`, `mini-preview-placed-open-{en-dark,ko-light}` (kept as `mini-widget-*`, `mini-widget-preview-*`) |
 | `--tray-preview` | `tray-preview-claude-*` (kept as `tray-preview-*`) |
 | `--updates` | `updates-*` |
 
