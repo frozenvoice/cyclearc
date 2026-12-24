@@ -43,7 +43,7 @@ public partial class SettingsWindow : Window
         LanguageBox.ItemsSource = new[] { "한국어", "English" };
         LanguageBox.SelectedIndex = settings.UiLanguage == UiLanguage.Korean ? 0 : 1;
         IconLabel.Text = UiText.T("Tray icon", "트레이 아이콘");
-        IconBox.ItemsSource = new[] { UiText.T("Usage number", "사용률 숫자"), UiText.T("Usage ring", "사용률 링"), UiText.T("Left number", "남은 양 숫자") };
+        IconBox.ItemsSource = new[] { UiText.T("Usage number", "사용률 숫자"), UiText.T("Left ring", "남은 양 링"), UiText.T("Left number", "남은 양 숫자") };
         IconBox.SelectedIndex = (int)settings.TrayIconStyle;
         TrayDetails.Header = UiText.T("Display period & tray guide", "표시 기간·트레이 안내");
         StartupLabel.Text = UiText.StartWithWindows;
@@ -60,16 +60,16 @@ public partial class SettingsWindow : Window
         SetName(HotkeyBox, HotkeyLabel.Text);
         UsageAlertsLabel.Text = UiText.T("Usage alerts", "사용량 알림");
         UsageAlertsBox.IsChecked = settings.UsageAlertsEnabled;
-        UsageAlertsHint.Text = UiText.T("Notify once when a limit reaches the threshold below and again at 100%, per account and period.",
-            "계정·기간마다 한도가 아래 기준에 닿을 때와 100%일 때 한 번씩 알립니다.");
+        UsageAlertsHint.Text = UiText.T("Notify once when a limit falls to the level below and again when it is used up, per account and period.",
+            "계정·기간마다 한도가 아래 기준까지 줄었을 때와 모두 썼을 때 한 번씩 알립니다.");
         UsageAlertThresholdLabel.Text = UiText.T("Near-limit alert at", "한도 임박 알림 기준");
         UsageAlertThresholdBox.ItemsSource = UsageAlertOptions.NearLimitChoices.Select(percent =>
-            percent == (int)UsageRingBands.NearLimitPercent ? UiText.T($"{percent}% used (default)", $"{percent}% 사용 (기본값)")
-                : UiText.T($"{percent}% used", $"{percent}% 사용")).ToArray();
+            percent == (int)UsageRingBands.NearLimitPercent ? UiText.T($"{100 - percent}% left (default)", $"{100 - percent}% 남음 (기본값)")
+                : UiText.T($"{100 - percent}% left", $"{100 - percent}% 남음")).ToArray();
         UsageAlertThresholdBox.SelectedIndex = UsageAlertOptions.NearLimitChoices.ToList().IndexOf(settings.UsageAlertNearLimitPercent);
         UsageAlertRestoredLabel.Text = UiText.T("When a used-up limit is available again", "다 쓴 한도를 다시 쓸 수 있을 때");
-        UsageAlertRestoredHint.Text = UiText.T("After a 100% alert, notify once when the next period has room.",
-            "100% 알림 후 다음 기간에 여유가 생기면 한 번 알립니다.");
+        UsageAlertRestoredHint.Text = UiText.T("After a used-up alert, notify once when the next period has room.",
+            "모두 썼다는 알림 후 다음 기간에 여유가 생기면 한 번 알립니다.");
         UsageAlertRestoredBox.IsChecked = settings.UsageAlertRestoredEnabled;
         SetName(UsageAlertThresholdBox, UsageAlertThresholdLabel.Text);
         SetName(UsageAlertRestoredBox, UsageAlertRestoredLabel.Text);
@@ -82,8 +82,8 @@ public partial class SettingsWindow : Window
             "위젯과 상세 팝업에 적용합니다. Shift를 누른 채 드래그를 끝내면 이번 정렬을 생략합니다.");
         EdgeSnapHint.Text = UiText.T("Widget and detail popup. Hold Shift to skip a snap.", "위젯과 상세 팝업에 적용합니다. Shift를 누르고 놓으면 생략합니다.");
         TrayHint.Text = UiText.T(
-            "The tray shows the used percentage as large digits without the % sign (67 means 67%); the background is transparent. Text follows your Windows taskbar theme. Unknown usage shows ?. Check the tooltip or detail card for status. The ring style shows usage as progress. The left number shows what is left instead (33 means 33% left), like the popup and widget rings.",
-            "트레이는 % 기호 없이 사용률 숫자를 크게 표시합니다(67은 67% 사용). 배경은 투명합니다. 글자색은 Windows 작업표시줄 테마에 맞춰 바뀌며, 알 수 없는 값은 ?로 표시합니다. 상태는 툴팁이나 상세 카드에서 확인하세요. 링은 같은 값을 진행률로 표시합니다. 남은 양 숫자는 팝업·위젯 링처럼 남은 양을 표시합니다(33은 33% 남음).");
+            "The tray shows what is left as large digits without the % sign (33 means 33% left), like the popup and widget; the background is transparent. Text follows your Windows taskbar theme. Unknown usage shows ?. Check the tooltip or detail card for status. The left ring shows the same value and empties as you use it. The usage number shows what is used instead (67 means 67% used).",
+            "트레이는 팝업·위젯처럼 남은 양을 % 기호 없이 큰 숫자로 표시합니다(33은 33% 남음). 배경은 투명합니다. 글자색은 Windows 작업표시줄 테마에 맞춰 바뀌며, 알 수 없는 값은 ?로 표시합니다. 상태는 툴팁이나 상세 카드에서 확인하세요. 남은 양 링은 같은 값을 표시하며 쓸수록 비워집니다. 사용률 숫자는 반대로 쓴 양을 표시합니다(67은 67% 사용).");
         TrayHint.Text += Environment.NewLine + Environment.NewLine + UiText.T(
             "Choose Auto, 5 hours or Weekly in the detail popup. Auto prefers a known 5-hour limit, then weekly. If the requested period is unavailable, the popup identifies the period shown instead. The same preference applies to detail, tray and widget. Selecting an account changes only the account displayed in CycleArc.",
             "상세 팝업에서 자동·5시간·주간을 선택하세요. 자동은 확인된 5시간 한도를 우선하고 다음으로 주간을 표시합니다. 선택한 기간이 미제공이면 대신 표시하는 기간을 팝업에서 안내합니다. 상세·트레이·위젯에 같은 기준이 적용됩니다. 계정 선택은 CycleArc에 표시할 계정만 변경합니다.");
@@ -170,6 +170,7 @@ public partial class SettingsWindow : Window
         // Closing without applying takes the widget back to the opacity it actually has.
         Closing += OnClosing;
         Closed += (_, _) => WidgetOpacityPreviewed?.Invoke(_settings.WidgetOpacity);
+        _outside = OutsideOptions();
         _ready = true;
         UpdateApplyState();
     }
@@ -215,6 +216,27 @@ public partial class SettingsWindow : Window
     internal void SyncCursorActivity(bool enabled)
     {
         CursorActivityBox.IsChecked = enabled;
+        UpdateApplyState();
+    }
+
+    // The options the widget and the tray menu can also change while this window is open.
+    private (bool Widget, bool Mini, bool Top, bool ClickThrough, bool Startup) _outside;
+    private (bool, bool, bool, bool, bool) OutsideOptions() => (_settings.FloatingWidgetEnabled, _settings.WidgetMini,
+        _settings.WidgetAlwaysOnTop, _settings.WidgetClickThrough, _settings.StartWithWindows);
+
+    /// <summary>
+    /// Shows an option that was just changed on the widget or in the tray menu, so saving here does
+    /// not take it back. Edits to every other option stay as they are.
+    /// </summary>
+    internal void SyncOutsideChanges()
+    {
+        var shown = _outside;
+        _outside = OutsideOptions();
+        if (_outside.Widget != shown.Widget) WidgetBox.IsChecked = _outside.Widget;
+        if (_outside.Mini != shown.Mini) WidgetMiniBox.IsChecked = _outside.Mini;
+        if (_outside.Top != shown.Top) WidgetTopBox.IsChecked = _outside.Top;
+        if (_outside.ClickThrough != shown.ClickThrough) WidgetClickThroughBox.IsChecked = _outside.ClickThrough;
+        if (_outside.Startup != shown.Startup) StartupBox.IsChecked = _outside.Startup;
         UpdateApplyState();
     }
 
@@ -273,6 +295,7 @@ public partial class SettingsWindow : Window
         _settings.CursorActivityEnabled = CursorActivityBox.IsChecked == true;
         CommitMonitoringSettings();
         if (!_settings.SnapWindowsToScreenEdges) _settings.ClearWindowEdgeAnchors();
+        _outside = OutsideOptions();
         Saved?.Invoke(_settings);
     }
 

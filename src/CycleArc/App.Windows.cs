@@ -13,10 +13,13 @@ namespace CycleArc;
 
 public partial class App
 {
+    // The tray icon, the shortcut and the shown account in either widget all end here.
     private void ToggleFlyout()
     {
         EnsureFlyout();
-        switch (FlyoutWindowState.Toggle(_flyout!.IsVisible, _flyout.IsActive, _flyoutDeactivatedAt, DateTimeOffset.Now))
+        var visible = _flyout!.IsVisible && _flyout.WindowState != WindowState.Minimized;
+        switch (FlyoutWindowState.Toggle(visible, visible && WindowCover.IsCoveredByAnotherApp(_flyout),
+            _flyout.IsActive, _flyoutDeactivatedAt, DateTimeOffset.Now))
         {
             case FlyoutToggleAction.Hide:
                 _flyout.Hide();
@@ -24,10 +27,14 @@ public partial class App
             case FlyoutToggleAction.BringToFront:
                 // Open but covered by another window: show it rather than hide it unseen.
                 _flyout.RefreshWorkArea();
-                _flyout.Activate();
-                return;
+                break;
         }
-        _flyout.ApplyWindowSettings(_settings);
+        ShowMain();
+    }
+
+    private void OpenFlyout()
+    {
+        _flyout!.ApplyWindowSettings(_settings);
         // The only bind before showing: the first frame has the current accounts and state.
         RefreshSnapshotCore(bindHiddenFlyout: true);
         _flyout.Show();
@@ -41,7 +48,7 @@ public partial class App
     {
         if (_flyout is not null) return;
         _flyout = new FlyoutWindow();
-        // Recorded only to tell a tray click on the popup in use from one on a covered popup;
+        // Recorded only to tell a click made while using the popup from one on a covered popup;
         // losing activation never hides it.
         _flyout.Deactivated += (_, _) => _flyoutDeactivatedAt = DateTimeOffset.Now;
         _flyout.HistoryReader = (account, span) => _history!.Read(account, span, DateTimeOffset.UtcNow);
@@ -107,16 +114,7 @@ public partial class App
             _flyout.Activate();
             return;
         }
-        ToggleFlyout();
-    }
-
-    private void ToggleFlyoutFromWidget()
-    {
-        EnsureFlyout();
-        var visible = _flyout!.IsVisible && _flyout.WindowState != WindowState.Minimized;
-        var covered = visible && WindowCover.IsCoveredByAnotherApp(_flyout);
-        if (FlyoutWindowState.ToggleFromWidget(visible, covered) == FlyoutToggleAction.Hide) _flyout.Hide();
-        else ShowMain();
+        OpenFlyout();
     }
 
     // One About window: choosing About again brings the open one forward.
@@ -150,6 +148,12 @@ public partial class App
         _settingsWindow = window;
         window.Closed += (_, _) => { if (ReferenceEquals(_settingsWindow, window)) _settingsWindow = null; };
         window.AccountsRequested += () => ShowAccounts(window);
+        // Account management opened from here stays above this window but outlives it: closing an
+        // owner closes what it owns, even while a sign-in is running.
+        window.Closing += (_, e) =>
+        {
+            if (!e.Cancel && !IsExiting && _accountsWindow is { } accounts && ReferenceEquals(accounts.Owner, window)) accounts.Owner = null;
+        };
         if (_flyout?.IsVisible == true) window.Owner = _flyout;
         // A preview only fades the live widget's ground; Save, Apply or the next settings
         // application decides what is kept.
@@ -195,7 +199,8 @@ public partial class App
             _ = RefreshCodexAsync();
         };
         window.OpenLogsRequested += OpenLogs;
-        window.ShowDialog();
+        // Not a dialog: that would disable the widget and popup for as long as this window is open.
+        window.Show();
     }
 
     private async Task DiscoverStartupAsync()
@@ -216,11 +221,17 @@ public partial class App
 
     private void ShowAccounts(Window? owner = null)
     {
-        if (_accountsWindow is not null) { _accountsWindow.Activate(); return; }
+        if (_accountsWindow is { } open)
+        {
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            return;
+        }
         var window = new AccountsWindow();
         _accountsWindow = window;
         if (owner is not null) window.Owner = owner;
         else if (_flyout?.IsVisible == true) window.Owner = _flyout;
+        else window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         window.LogFailure = _log.Warn;
         window.SelectAccount = id => _codex.Select(id);
         window.RenameAccount = (id, label) => _codex.Rename(id, label);
@@ -274,7 +285,7 @@ public partial class App
         };
         window.Bind(_codex.Accounts, UsageAccountOverview.Create(_codex.Accounts, _codex.SelectedId, _settings.UsagePeriod).SelectedId);
         window.Closed += (_, _) => _accountsWindow = null;
-        window.ShowDialog();
+        window.Show();
     }
 
     private void PlaceFlyout(FlyoutWindow flyout)
@@ -303,6 +314,7 @@ public partial class App
         _settings.FloatingWidgetEnabled = true;
         _settings.DisplayMode = DisplayMode.TrayAndWidget;
         _settingsStore.Save(_settings);
+        _settingsWindow?.SyncOutsideChanges();
         ApplyWidget();
     }
 
@@ -327,6 +339,7 @@ public partial class App
         if (IsExiting) return;
         change();
         _settingsStore.Save(_settings);
+        _settingsWindow?.SyncOutsideChanges();
         ApplyWidget();
     }
 
@@ -335,6 +348,7 @@ public partial class App
         _settings.FloatingWidgetEnabled = false;
         _settings.DisplayMode = DisplayMode.TrayOnly;
         _settingsStore.Save(_settings);
+        _settingsWindow?.SyncOutsideChanges();
         ApplyWidget();
     }
 
@@ -363,7 +377,8 @@ public partial class App
             // It never triggers a login or an extra usage request.
             widget.AccountSelected += id => _codex.Select(id);
             widget.FlyoutRequested += ShowMain;
-            widget.FlyoutToggleRequested += ToggleFlyoutFromWidget;
+            widget.FlyoutToggleRequested += ToggleFlyout;
+            widget.FlyoutFocusRequested += () => { if (_flyout?.IsVisible == true) _flyout.Activate(); };
             widget.FullWidgetRequested += () => ChangeWidgetOption(() => _settings.WidgetMini = false);
             widget.MiniWidgetRequested += () => ChangeWidgetOption(() => _settings.WidgetMini = true);
             widget.SettingsRequested += ShowSettings;

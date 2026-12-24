@@ -210,9 +210,11 @@ public sealed class SurfacePercentPresentationTests
         Assert.Equal(expectedDefault, CodexDisplayFormatting.PercentText(used, provider));
         Assert.Equal(provider.Name() + " " + expectedDefault, CycleArcPresentation.CompactText(snapshot));
         var tray = CycleArcPresentation.TrayTooltip(snapshot);
+        // The native tray text names what is left, like the icon and the rings.
         Assert.Contains(provider == UsageProviderId.Cursor
             ? CursorUsagePresentation.RemainingText(window)
-            : expectedDefault, tray, StringComparison.Ordinal);
+            : ring.RemainingSubLabel + " " + ring.RemainingValueText, tray, StringComparison.Ordinal);
+        Assert.DoesNotContain(expectedDefault, tray, StringComparison.Ordinal);
         Assert.Equal(expectedPrecise, UsagePercentFormatting.Detail(used));
         Assert.NotEqual(expectedPrecise, UsagePercentFormatting.Widget(used));
     }

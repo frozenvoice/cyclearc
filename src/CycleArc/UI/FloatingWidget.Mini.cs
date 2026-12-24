@@ -5,8 +5,10 @@ namespace CycleArc.UI;
 
 public partial class FloatingWidget
 {
-    /// <summary>The expanded account was clicked: open its details, or close them if they are open.</summary>
+    /// <summary>The shown account was clicked: open its details, or close them if they are open.</summary>
     public event Action? FlyoutToggleRequested;
+    /// <summary>A double-click ended: an open popup takes the keyboard back; nothing opens or closes.</summary>
+    public event Action? FlyoutFocusRequested;
     public event Action? FullWidgetRequested;
     public event Action? MiniWidgetRequested;
 
@@ -26,7 +28,7 @@ public partial class FloatingWidget
     private void InitializeMini()
     {
         _switchFade = new WidgetSwitchFade(this, WidgetRoot);
-        MiniPanel.Activated += ActivateMini;
+        MiniPanel.Activated += id => ActivateAccount(id);
         _tray = CreateTray();
         MouseEnter += (_, _) => { if (_drag is null) _tray.RequestShow(); };
         MouseLeave += (_, _) => _tray.RequestHide();
@@ -92,12 +94,19 @@ public partial class FloatingWidget
         ? WidgetMiniLayout.FullTraySide(Top, ArrangedSize().Height, ZoomScale, CurrentWorkArea(_workAreas))
         : WidgetMiniLayout.TraySide(Left, MiniSize().Width, ZoomScale, CurrentWorkArea(_workAreas), preferred);
 
-    // A dot changes which account every surface shows; an open popup follows it.
-    private void ActivateMini(string profileId)
+    // The account already shown opens and closes its details. Another one becomes the shown account
+    // on every surface, reusing the existing selection without a login or a request; an open popup
+    // follows it. The full widget also opens its details, the pill only switches.
+    // Returns whether the popup was asked to open or close.
+    private bool ActivateAccount(string profileId)
     {
-        if (_closed || MiniPanel.Segments.FirstOrDefault(segment => segment.ProfileId == profileId)?.Model is not { } model) return;
-        if (model.IsExpanded) FlyoutToggleRequested?.Invoke();
-        else AccountSelected?.Invoke(profileId);
+        if (_closed || _models.FirstOrDefault(model => model.ProfileId == profileId) is not { } model) return false;
+        if (model.IsSelected) { FlyoutToggleRequested?.Invoke(); return true; }
+        var mini = IsMini;
+        AccountSelected?.Invoke(profileId);
+        if (mini) return false;
+        FlyoutRequested?.Invoke();
+        return true;
     }
 
     private void ClosePreviews()

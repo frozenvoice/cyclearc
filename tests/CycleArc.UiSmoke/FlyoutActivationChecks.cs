@@ -21,7 +21,7 @@ internal static class FlyoutActivationChecks
     {
         if (directory is not null) Directory.CreateDirectory(directory);
         var root = Path.Combine(Path.GetTempPath(), "CycleArc-flyout-" + Guid.NewGuid().ToString("N"));
-        var fields = new[] { "_settings", "_codex", "_log", "_flyout", "_widgetController" }
+        var fields = new[] { "_settings", "_codex", "_log", "_flyout", "_widgetController", "_settingsStore", "_settingsWindow", "_accountsWindow" }
             .Select(name => typeof(App).GetField(name, PrivateInstance)!).ToArray();
         var original = fields.Select(field => field.GetValue(app)).ToArray();
         var applyWidget = typeof(App).GetMethod("ApplyWidget", PrivateInstance)!;
@@ -36,6 +36,7 @@ internal static class FlyoutActivationChecks
             Title = "CycleArc synthetic foreground fixture", Left = TestDesktop.X + 100, Top = TestDesktop.Y + 60 };
         try
         {
+            Set("_settingsStore", new SettingsStore(Path.Combine(root, "settings.json"))); Set("_settingsWindow", null); Set("_accountsWindow", null);
             Set("_codex", manager); Set("_log", new AppLog(Path.Combine(root, "logs")));
             focusWindow.Show();
             foreach (var language in Enum.GetValues<UiLanguage>())
@@ -58,7 +59,10 @@ internal static class FlyoutActivationChecks
                     var widget = controller.CurrentWindow!;
                     var openRequests = 0;
                     var activeAfterOpenRequest = false;
-                    widget.FlyoutRequested += () => { openRequests++; activeAfterOpenRequest = flyout.IsActive; };
+                    widget.FlyoutToggleRequested += () => { openRequests++; activeAfterOpenRequest = flyout.IsActive; };
+                    // This process owns every fixture window, so the check says which click is over a covered popup.
+                    var covered = false;
+                    WindowCover.ForTest = _ => covered;
                     Click(widget); Pump();
                     Require(flyout.IsVisible, "First widget click did not open a hidden popup.");
 
@@ -67,7 +71,9 @@ internal static class FlyoutActivationChecks
                     SetActiveWindow(new WindowInteropHelper(focusWindow).Handle);
                     Pump();
                     Require(flyout.IsVisible && !flyout.IsActive && !flyout.Topmost, "Covered-popup fixture is invalid.");
+                    covered = true;
                     Click(widget); Pump();
+                    covered = false;
                     Require(flyout.IsVisible, "First widget click hid the covered popup instead of revealing it.");
                     var active = GetActiveWindow();
                     var flyoutHandle = new WindowInteropHelper(flyout).Handle;
@@ -81,7 +87,21 @@ internal static class FlyoutActivationChecks
                     if (directory is not null)
                         AccountUiChecks.Render(flyout, 440, null, Path.Combine(directory, $"reopened-{language}-{theme}.png"));
                     Click(widget); Pump();
-                    Require(flyout.IsVisible, "Repeated inspect click hid the popup.");
+                    Require(!flyout.IsVisible, "A second click on the shown account did not close the popup.");
+                    Click(widget); Pump();
+                    Require(flyout.IsVisible && flyout.IsActive, "A third click on the shown account did not open the popup again.");
+
+                    // The tray icon follows the same rule: one click closes a popup in view that
+                    // is no longer active, and raises a covered one.
+                    SetActiveWindow(new WindowInteropHelper(focusWindow).Handle);
+                    covered = true;
+                    toggle.Invoke(app, null); Pump();
+                    covered = false;
+                    Require(flyout.IsVisible && flyout.IsActive, "A tray click hid a covered popup instead of raising it.");
+                    SetActiveWindow(new WindowInteropHelper(focusWindow).Handle);
+                    toggle.Invoke(app, null); Pump();
+                    Require(!flyout.IsVisible, "One tray click did not close a popup in view that was no longer active.");
+                    toggle.Invoke(app, null); Pump();
 
                     flyout.WindowState = WindowState.Minimized;
                     Pump();
@@ -94,7 +114,9 @@ internal static class FlyoutActivationChecks
                     flyout.ApplyWindowSettings(settings);
                     SetActiveWindow(new WindowInteropHelper(focusWindow).Handle);
                     Click(widget); Pump();
-                    Require(flyout.IsVisible && flyout.Topmost, "Inspect click hid or unpinned the pinned popup.");
+                    Require(!flyout.IsVisible, "The shown account did not close a pinned popup in view.");
+                    Click(widget); Pump();
+                    Require(flyout.IsVisible && flyout.Topmost, "Reopening unpinned the pinned popup.");
 
                     // Explicit close and tray toggle must still close, and widget inspection reopens.
                     ((Button)flyout.FindName("CloseButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -129,12 +151,17 @@ internal static class FlyoutActivationChecks
                     Click(widget); Pump();
                     Require(!flyout.IsVisible, "The mini widget did not close a popup in view that was no longer active.");
 
+                    WidgetWorksBesideSettings(app, widget, flyout, settings, language, theme);
+
                     Require(manager.SelectedId == profile.Id && provider.RefreshCalls == 0,
                         "Popup inspection changed the account or fetched usage.");
                     count++;
                 }
                 finally
                 {
+                    WindowCover.ForTest = null;
+                    ((Window?)fields.Single(f => f.Name == "_accountsWindow").GetValue(app))?.Close();
+                    ((Window?)fields.Single(f => f.Name == "_settingsWindow").GetValue(app))?.Close();
                     ((FloatingWidgetController?)fields.Single(f => f.Name == "_widgetController").GetValue(app))?.Dispose();
                     flyout.Close();
                 }
@@ -146,9 +173,48 @@ internal static class FlyoutActivationChecks
             for (var i = 0; i < fields.Length; i++) fields[i].SetValue(app, original[i]);
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
-        Console.WriteLine($"PASS: {count} production widget/popup interaction scenarios; covered unpinned popup activates on first account click, minimized restoration, repeated/pinned inspection, header click focusing the widget without touching the popup, close/tray toggle, stable account choices across quota/refresh binds with rename/order/membership/provider invalidation, no quota calls.");
+        Console.WriteLine($"PASS: {count} production widget/popup interaction scenarios; covered popup raised and visible popup closed by one widget or tray click, minimized restoration, pinned popup, widget usable beside settings and accounts, header click focusing the widget without touching the popup, close/tray toggle, stable account choices across quota/refresh binds with rename/order/membership/provider invalidation, no quota calls.");
 
         void Set(string name, object? value) => fields.Single(field => field.Name == name).SetValue(app, value);
+    }
+
+    // Settings and account management used to be dialogs, which disabled the widget and the popup
+    // without a word for as long as they were open.
+    private static void WidgetWorksBesideSettings(App app, FloatingWidget widget, FlyoutWindow flyout, AppSettings settings, UiLanguage language, AppTheme theme)
+    {
+        object? Field(string name) => typeof(App).GetField(name, PrivateInstance)!.GetValue(app);
+        bool Enabled(Window window) => IsWindowEnabled(new WindowInteropHelper(window).Handle);
+        settings.UiLanguage = language; settings.Theme = theme;
+        if (!flyout.IsVisible) { Click(widget); Pump(); }
+        typeof(App).GetMethod("ShowSettings", PrivateInstance)!.Invoke(app, null); Pump();
+        var window = (SettingsWindow)Field("_settingsWindow")!;
+        Require(window.IsVisible && Enabled(widget) && Enabled(flyout), "Open settings disabled the widget or the popup.");
+        Click(widget); Pump();
+        Require(!flyout.IsVisible && window.IsVisible, "The widget did not close the popup beside settings, or settings went with it.");
+        Click(widget); Pump();
+        Require(flyout.IsVisible && window.IsVisible, "The widget did not open the popup beside settings.");
+
+        // A change on the widget shows in the open window, which has nothing to save because of it.
+        var mini = (CheckBox)window.FindName("WidgetMiniBox");
+        Require(settings.WidgetMini && mini.IsChecked == true, "The settings fixture does not start as a mini widget.");
+        widget.Tray.SwitchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        Require(!settings.WidgetMini && mini.IsChecked == false && !window.HasPendingChanges, "Settings missed a change made on the widget.");
+
+        // Accounts opened from settings stay above it and are not closed with it.
+        ((Button)window.FindName("ManageAccountsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        var accounts = (AccountsWindow)Field("_accountsWindow")!;
+        Require(accounts.IsVisible && ReferenceEquals(accounts.Owner, window) && Enabled(widget), "Account management is not above settings, or disabled the widget.");
+        ((Button)window.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        Require(Field("_settingsWindow") is null && accounts.IsVisible && accounts.Owner is null, "Closing settings closed account management.");
+        accounts.WindowState = WindowState.Minimized; Pump();
+        typeof(App).GetMethod("ShowAccounts", PrivateInstance)!.Invoke(app, [null]); Pump();
+        Require(accounts.WindowState == WindowState.Normal && ReferenceEquals(Field("_accountsWindow"), accounts), "Reopening account management did not restore the minimized window.");
+        // Neither window is a dialog, so their own buttons have to close them.
+        ((Button)accounts.FindName("CloseWindowButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        Require(Field("_accountsWindow") is null, "Account management did not close.");
+        typeof(App).GetMethod("ShowSettings", PrivateInstance)!.Invoke(app, null); Pump();
+        typeof(SettingsWindow).GetMethod("OnCloseRequested", PrivateInstance)!.Invoke(Field("_settingsWindow"), [null, new RoutedEventArgs()]); Pump();
+        Require(Field("_settingsWindow") is null, "The settings close button did not close the window.");
     }
 
     private static void CheckStableAccountChoices(CodexAccountView first, PassiveFixture provider)
@@ -304,6 +370,8 @@ internal static class FlyoutActivationChecks
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetActiveWindow(IntPtr window);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")]
     private static extern IntPtr GetActiveWindow();
     [DllImport("user32.dll")]

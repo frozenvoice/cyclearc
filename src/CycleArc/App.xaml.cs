@@ -114,6 +114,7 @@ public partial class App : Application
             _settings.StartWithWindows = enabled;
             StartupConsent.ApplyIfPermitted(new WindowsStartupService(), _settings);
             _settingsStore.Save(_settings);
+            _settingsWindow?.SyncOutsideChanges();
         };
         _tray.ExitRequested += ExitApp;
         _tray.CloseWidgetRequested += CloseWidget;

@@ -21,17 +21,22 @@ public class FlyoutUxAndFailureSummaryTests
     }
 
     [Fact]
-    public void TrayToggle_HidesThePopupInUse_AndBringsACoveredPopupForward()
+    public void Toggle_HidesAPopupInViewOrInUse_AndBringsACoveredPopupForward()
     {
         var now = DateTimeOffset.Parse("2026-10-22T12:00:00Z");
-        Assert.Equal(FlyoutToggleAction.Show, FlyoutWindowState.Toggle(false, false, null, now));
-        Assert.Equal(FlyoutToggleAction.Hide, FlyoutWindowState.Toggle(true, true, null, now));
-        // The tray press itself deactivates the popup just before the click arrives.
-        Assert.Equal(FlyoutToggleAction.Hide, FlyoutWindowState.Toggle(true, false, now.AddMilliseconds(-150), now));
-        Assert.Equal(FlyoutToggleAction.BringToFront, FlyoutWindowState.Toggle(true, false, now.AddSeconds(-5), now));
-        Assert.Equal(FlyoutToggleAction.BringToFront, FlyoutWindowState.Toggle(true, false, null, now));
+        Assert.Equal(FlyoutToggleAction.Show, FlyoutWindowState.Toggle(false, false, false, null, now));
+        // In plain view: one click closes it, however long ago it was last active.
+        Assert.Equal(FlyoutToggleAction.Hide, FlyoutWindowState.Toggle(true, false, false, now.AddMinutes(-5), now));
+        Assert.Equal(FlyoutToggleAction.Hide, FlyoutWindowState.Toggle(true, false, false, null, now));
+        // In use, with an always-on-top window lying over a part of it. The press itself
+        // deactivates the popup just before the click arrives.
+        Assert.Equal(FlyoutToggleAction.Hide, FlyoutWindowState.Toggle(true, true, true, null, now));
+        Assert.Equal(FlyoutToggleAction.Hide, FlyoutWindowState.Toggle(true, true, false, now.AddMilliseconds(-150), now));
+        // Covered and not in use: shown rather than hidden unseen.
+        Assert.Equal(FlyoutToggleAction.BringToFront, FlyoutWindowState.Toggle(true, true, false, now.AddSeconds(-5), now));
+        Assert.Equal(FlyoutToggleAction.BringToFront, FlyoutWindowState.Toggle(true, true, false, null, now));
         // A clock that moved backwards is not a recent activation.
-        Assert.Equal(FlyoutToggleAction.BringToFront, FlyoutWindowState.Toggle(true, false, now.AddSeconds(5), now));
+        Assert.Equal(FlyoutToggleAction.BringToFront, FlyoutWindowState.Toggle(true, true, false, now.AddSeconds(5), now));
     }
 
     [Fact]

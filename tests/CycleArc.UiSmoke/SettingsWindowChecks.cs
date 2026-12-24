@@ -162,6 +162,7 @@ internal static class SettingsWindowChecks
             checks++;
             CheckCodexPathFeedback();
             checks++;
+            CheckOutsideChanges();
             CheckAlertAndShortcutOptions();
             checks++;
             CheckCaptionTabsTakeClicks();
@@ -467,6 +468,32 @@ internal static class SettingsWindowChecks
 
     // The near-limit threshold, the available-again alert and the global shortcut are edits
     // like any other: Apply turns on, Save keeps them, and turning alerts off greys the details.
+    // The widget and the tray menu stay usable while settings are open; what they change must show
+    // here and survive Save, and an edit waiting here must survive them.
+    private static void CheckOutsideChanges()
+    {
+        var settings = new AppSettings { FloatingWidgetEnabled = true, WidgetMini = true };
+        var window = new SettingsWindow(settings);
+        try
+        {
+            CheckBox Box(string name) => (CheckBox)window.FindName(name);
+            var apply = (Button)window.FindName("ApplyButton");
+            settings.WidgetMini = false;
+            window.SyncOutsideChanges();
+            Check(Box("WidgetMiniBox").IsChecked == false && !apply.IsEnabled, "Settings kept the old widget kind or called it an edit.");
+            Box("WidgetTopBox").IsChecked = false;
+            settings.FloatingWidgetEnabled = false;
+            settings.WidgetClickThrough = true;
+            window.SyncOutsideChanges();
+            Check(Box("WidgetBox").IsChecked == false && Box("WidgetClickThroughBox").IsChecked == true && Box("WidgetTopBox").IsChecked == false && apply.IsEnabled,
+                "An outside change was missed or dropped a waiting edit.");
+            ((Button)window.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!settings.WidgetMini && !settings.FloatingWidgetEnabled && settings.WidgetClickThrough && !settings.WidgetAlwaysOnTop,
+                "Save took back a change made on the widget.");
+        }
+        finally { window.Close(); }
+    }
+
     private static void CheckAlertAndShortcutOptions()
     {
         var settings = new AppSettings();
@@ -481,6 +508,7 @@ internal static class SettingsWindowChecks
                 && threshold.SelectedIndex == UsageAlertOptions.NearLimitChoices.ToList().IndexOf(85)
                 && restored.IsChecked == true && hotkey.IsChecked == false && !apply.IsEnabled,
                 "Alert and shortcut options do not open at their defaults.");
+            Check(((string)threshold.SelectedItem).StartsWith("15%", StringComparison.Ordinal), "The alert level is not what is left.");
             threshold.SelectedIndex = UsageAlertOptions.NearLimitChoices.ToList().IndexOf(70);
             restored.IsChecked = false;
             hotkey.IsChecked = true;

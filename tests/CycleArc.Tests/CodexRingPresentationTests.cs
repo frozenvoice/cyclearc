@@ -92,7 +92,7 @@ public class CodexRingPresentationTests
         Assert.Equal(42, presentation.UsedPercent);
         Assert.Equal("42%", presentation.CenterValueText);
         Assert.Contains("42%", CycleArcPresentation.CompactText(snapshot));
-        Assert.Contains("42%", CycleArcPresentation.TrayTooltip(snapshot));
+        Assert.Contains("58%", CycleArcPresentation.TrayTooltip(snapshot));
         Assert.Null(snapshot.Windows[0].UsedPercent);
     }
 

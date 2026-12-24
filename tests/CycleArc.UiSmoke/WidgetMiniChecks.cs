@@ -50,6 +50,7 @@ internal static class WidgetMiniChecks
             SizesAndEdges();
             SwitchingKeepsTheWidth();
             ClicksAndDrags();
+            DoubleClicks();
             ClicksLeaveNoFocusRing();
             DotPreviewClosesAndFlips();
             ToolsZoomAndRefresh();
@@ -226,6 +227,38 @@ internal static class WidgetMiniChecks
             Check(!widget.IsMouseCaptured, "The drag kept the mouse.");
         }
         finally { widget.Close(); }
+    }
+
+    // The same rule for the pill and the full widget: the shown account opens and closes its
+    // details, and the rest of a double-click never undoes what its first click did.
+    private static void DoubleClicks()
+    {
+        foreach (var mini in new[] { true, false })
+        {
+            var widget = Mini(Three(), "b", 100);
+            try
+            {
+                if (!mini) widget.ApplyDisplayOptions(new AppSettings());
+                Pump();
+                Check(widget.IsMini == mini, "The double-click fixture shows the wrong widget.");
+                var events = new List<string>();
+                widget.AccountSelected += id => { events.Add("select " + id); widget.BindAccounts(Three(), id, workAreas: Desk, now: Now); };
+                widget.FlyoutRequested += () => events.Add("open");
+                widget.FlyoutToggleRequested += () => events.Add("toggle");
+                widget.FlyoutFocusRequested += () => events.Add("focus");
+                Gesture(widget, "b", 0, clicks: 1);
+                Gesture(widget, "b", 0, clicks: 2);
+                Check(events is ["toggle", "focus"], $"A double-click on the shown account did {string.Join(", ", events)} (mini={mini}).");
+                Gesture(widget, "b", 0, clicks: 1);
+                Check(events is [_, _, "toggle"], $"A later click did not close the details (mini={mini}).");
+                events.Clear();
+                Gesture(widget, "a", 0, clicks: 1);
+                Gesture(widget, "a", 0, clicks: 2);
+                Check(mini ? events is ["select a", "toggle"] : events is ["select a", "open", "focus"],
+                    $"A double-click on another account did {string.Join(", ", events)} (mini={mini}).");
+            }
+            finally { widget.Close(); }
+        }
     }
 
     // Clicking gives the window the keyboard, which used to land on whichever account had it before
@@ -728,8 +761,9 @@ internal static class WidgetMiniChecks
         return copy.DesiredSize.Width;
     }
 
-    private static void Gesture(FloatingWidget widget, string profileId, double distance)
+    private static void Gesture(FloatingWidget widget, string profileId, double distance, int clicks = 1)
     {
+        typeof(FloatingWidget).GetField("_pressClicks", PrivateInstance)!.SetValue(widget, clicks);
         var session = new WidgetDragSession(widget.Left, widget.Top, 0, 0);
         typeof(FloatingWidget).GetField("_pressedProfileId", PrivateInstance)!.SetValue(widget, profileId);
         typeof(FloatingWidget).GetField("_drag", PrivateInstance)!.SetValue(widget, session);

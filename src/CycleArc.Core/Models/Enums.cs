@@ -162,10 +162,11 @@ public enum ServerResetConfidence
 
 public enum TrayIconStyle
 {
-    // Saved by value: RemainingNumber is the historical name of the usage-number style.
+    // Saved by value: RemainingNumber is the historical name of the usage-number style, the
+    // only one that still counts what is used.
     RemainingNumber,
+    // The two others show what is left of the shown limit, like the popup and widget rings.
     ProgressRing,
-    // What is left of the shown limit, matching the popup and widget rings.
     LeftNumber
 }
 

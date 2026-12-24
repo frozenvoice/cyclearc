@@ -2,6 +2,23 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- What is left everywhere, and one popup toggle (2026-12-24 Asia/Seoul), development source:
+  - Change: the tray number (new default, moved once by settings version 3), the tray ring, the
+    native tooltips and the usage-alert text now count what is left. The tray icon, the shortcut and
+    the selected account in both widgets share one toggle: a popup in view closes with one click, a covered one is raised.
+    A double-click counts as one click. Settings and account management no longer disable the widget
+    and popup, and options changed on the widget show in the open Settings window.
+  - Checked with synthetic accounts at 125% host DPI: all 1,892 unit tests; the affected UiSmoke modes
+    (`--flyout-activation`, `--usage-periods`, `--cursor-ui`, `--widget-mini`, `--widget-buttons`,
+    `--widget-zoom`, `--settings-window`, `--tray-icons`, `--tray-preview`, `--ring-bands`); and the argument-free UiSmoke, exit 0 to `COMPLETE`.
+    Tray icons, card and Settings text were inspected in the rendered images.
+  - The run before it, on the same build, stopped in the mini widget keyboard check with
+    "Tab was not handled (modifiers Shift…)". The check sends no Shift, so a real key was down; it was rerun unchanged.
+  - "Covered by another app" is injected in `--flyout-activation`, because every fixture window belongs
+    to the test process. Clicks there use the production handlers, not the real pointer.
+  - Not verified: a real tray or widget click over another app's window, the hidden-icons panel, a
+    delivered Windows notification, an installed build, and the update of a real settings file.
+    The Claude connection step is still modal over account management.
 - CycleArc 0.14.3 release preparation (2026-12-23 Asia/Seoul): the full local gate
   `dev-run.ps1 -NoLaunch` passed (exit 0) on the release source with synthetic accounts, 125% host DPI.
   The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.

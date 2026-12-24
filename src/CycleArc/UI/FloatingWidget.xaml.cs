@@ -27,6 +27,8 @@ public partial class FloatingWidget : Window
     private (int X, int Y)? _savedPixels;
     private readonly List<WidgetAccountModuleView> _modules = [];
     private string? _pressedProfileId;
+    private int _pressClicks;
+    private bool _clickReachedDetails;
     private (int Count, int Columns, int ZoomPercent) _shape = (-1, -1, -1);
     private IReadOnlyList<ScreenRect>? _workAreas;
     private bool _relayouting;
@@ -198,19 +200,12 @@ public partial class FloatingWidget : Window
             module.SetCompact(_compact);
             module.DetailsRequested += () =>
             {
-                if (!_closed && _modules.Contains(module)) OpenAccountDetails(module.ProfileId);
+                if (!_closed && _modules.Contains(module)) ActivateAccount(module.ProfileId);
             };
             _modules.Add(module);
         }
         if (_modules.Count > count) _modules.RemoveRange(count, _modules.Count - count);
     }
-
-    private void OpenAccountDetails(string profileId)
-    {
-        AccountSelected?.Invoke(profileId);
-        FlyoutRequested?.Invoke();
-    }
-
 
     private void BuildGrid(int count, int columns)
     {

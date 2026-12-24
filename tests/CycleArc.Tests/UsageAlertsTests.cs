@@ -157,6 +157,21 @@ public class UsageAlertsTests
     }
 
     [Fact]
+    public void MessagesNameWhatIsLeft_LikeTheRings()
+    {
+        var near = Assert.Single(UsageAlerts.Evaluate([Account("work", 85, Reset)], null).Alerts);
+        Assert.Contains(UiText.T("15% of", "15% 남음"), near.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("85", near.Body, StringComparison.Ordinal);
+        Assert.Contains("0.4%", (near with { UsedPercent = 99.6 }).Body, StringComparison.Ordinal);
+        Assert.Contains("97%", (near with { UsedPercent = 3, Restored = true }).Body, StringComparison.Ordinal);
+
+        // Several limits in one notification say it on every line.
+        var (_, body, _) = UsageAlerts.Summary([near, near with { ProfileId = "other", AccountName = "other", UsedPercent = 91 }]);
+        Assert.Contains(UiText.T(": 15% left", ": 15% 남음"), body, StringComparison.Ordinal);
+        Assert.Contains(UiText.T(": 9% left", ": 9% 남음"), body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AChosenThresholdAlertsEarlier_AndUnknownChoicesFallBackToTheRingBand()
     {
         var early = new UsageAlertOptions(70);

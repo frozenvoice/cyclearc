@@ -411,7 +411,7 @@ internal static class CursorUiChecks
                         && targetBounds.Bottom <= ringBounds.Bottom + 1,
                         $"Cursor {name} widget ring target is clipped at {zoom}%.");
                     Check(ringTarget.ToolTip is string targetTooltip
-                        && targetTooltip.Contains(widgetModel.Ring.CenterSubLabel, StringComparison.Ordinal),
+                        && targetTooltip.Contains(widgetModel.Ring.RemainingSubLabel, StringComparison.Ordinal),
                         $"Cursor {name} widget ring target tooltip lost the full name at {zoom}%.");
                     Check((module.ToolTip as string ?? "").Contains(selectedLabel, StringComparison.Ordinal),
                         $"Cursor {name} widget module tooltip lost the full name at {zoom}%.");

@@ -469,8 +469,9 @@ public sealed class WidgetAccountModuleView : Border
         ToolTip = model.Tooltip;
         System.Windows.Automation.AutomationProperties.SetName(this, AutomationText(model));
         System.Windows.Automation.AutomationProperties.SetHelpText(this, (status?.DetailText ?? model.Tooltip)
-            + Environment.NewLine + UiText.T("Press Enter or Space to open account details.",
-                "Enter 또는 Space를 눌러 계정 상세를 확인하세요."));
+            + Environment.NewLine + (model.IsSelected
+                ? UiText.T("Press Enter or Space to open or close account details.", "Enter 또는 Space를 눌러 계정 상세를 열거나 닫습니다.")
+                : UiText.T("Press Enter or Space to show this account and open its details.", "Enter 또는 Space를 눌러 이 계정을 표시하고 상세를 엽니다.")));
 
         // BindAccounts measures immediately, before WPF propagates quota-row changes. A direct
         // Measure stops at the first valid ancestor, so a period line added deep inside would
@@ -571,7 +572,7 @@ public sealed class WidgetAccountModuleView : Border
         if (IsCompact && RingTargetText.Text.Length == 0 && ring.Window is { } compactWindow)
             RingTargetText.Text = CodexDisplayFormatting.DurationLabel(compactWindow.WindowDurationMinutes);
         RingTargetText.Visibility = RingTargetText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        RingTargetText.ToolTip = ring.CenterSubLabel;
+        RingTargetText.ToolTip = ring.RemainingSubLabel;
         // The tooltip keeps both precise values: what is left (the fill) and what was used.
         _ringHost.ToolTip = UsageRingBands.WithLabel(
             ring.RemainingSubLabel.Replace(Environment.NewLine, " ") + " " + ring.RemainingValueText

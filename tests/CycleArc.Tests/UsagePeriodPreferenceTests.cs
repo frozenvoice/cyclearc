@@ -137,7 +137,7 @@ public class UsagePeriodPreferenceTests
             var overview = UsageAccountOverview.Create([account], account.Profile.Id, UsagePeriodPreference.FiveHour);
             Assert.Equal(UsagePeriodPreference.FiveHour, overview.Preference);
             Assert.Contains("5-hour", overview.Tooltip, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("12%", CycleArcPresentation.TrayTooltip(snapshot, preference: UsagePeriodPreference.FiveHour));
+            Assert.Contains("5-hour left 88%", CycleArcPresentation.TrayTooltip(snapshot, preference: UsagePeriodPreference.FiveHour));
 
             var legacy = new UsageAccountOverview([account], account);
             Assert.Equal(UsagePeriodPreference.Auto, legacy.Preference);
