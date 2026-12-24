@@ -224,7 +224,7 @@ internal static class CursorWidgetSummaryChecks
         Check(module.RingTargetText.FontSize >= 10.5 - 0.01,
             $"{name}: Cursor ring target was reduced below the shared caption size.");
         Check(module.RingTargetText.ToolTip is string targetTooltip
-            && targetTooltip.Contains(model.Ring.CenterSubLabel, StringComparison.Ordinal),
+            && targetTooltip.Contains(model.Ring.RemainingSubLabel, StringComparison.Ordinal),
             $"{name}: Cursor ring target tooltip lost the full selected allowance.");
         Check((module.ToolTip as string ?? "").Contains(targetLabel, StringComparison.Ordinal),
             $"{name}: Cursor module tooltip lost the full selected allowance.");

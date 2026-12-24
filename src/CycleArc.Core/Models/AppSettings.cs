@@ -2,7 +2,7 @@ namespace CycleArc.Models;
 
 public sealed class AppSettings
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int Version { get; set; } = CurrentVersion;
     public bool FirstRunCompleted { get; set; }
@@ -72,7 +72,7 @@ public sealed class AppSettings
     public Codex.HorizontalEdgeAnchor FlyoutHorizontalAnchor { get; set; }
     public Codex.VerticalEdgeAnchor FlyoutVerticalAnchor { get; set; }
     public UiLanguage UiLanguage { get; set; } = UiLanguage.English;
-    public TrayIconStyle TrayIconStyle { get; set; } = TrayIconStyle.RemainingNumber;
+    public TrayIconStyle TrayIconStyle { get; set; } = TrayIconStyle.LeftNumber;
     // Deprecated: retained only for settings JSON compatibility. Detail Flyout no longer auto-hides on focus loss.
     public bool FlyoutCloseOnDeactivate { get; set; } = true;
     public bool FlyoutPinned { get; set; }

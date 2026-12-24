@@ -205,11 +205,4 @@ public class WidgetMiniModelTests
         var loaded = SettingsMigration.FromJson("{ \"WidgetMini\": true, \"WidgetCompact\": true }");
         Assert.True(loaded.WidgetMini && loaded.WidgetCompact);
     }
-
-    [Theory]
-    [InlineData(false, false, FlyoutToggleAction.Show)]
-    [InlineData(true, false, FlyoutToggleAction.Hide)]
-    [InlineData(true, true, FlyoutToggleAction.BringToFront)]
-    public void TheExpandedAccountTogglesThePopup(bool visible, bool covered, FlyoutToggleAction expected) =>
-        Assert.Equal(expected, FlyoutWindowState.ToggleFromWidget(visible, covered));
 }

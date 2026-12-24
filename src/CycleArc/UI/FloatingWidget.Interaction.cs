@@ -21,6 +21,7 @@ public partial class FloatingWidget
             ?? System.Windows.Media.Matrix.Identity;
         _pressedProfileId = ModuleAt(e.OriginalSource as DependencyObject)?.ProfileId
             ?? Ancestors(e.OriginalSource as DependencyObject).OfType<WidgetMiniSegment>().FirstOrDefault()?.ProfileId;
+        _pressClicks = e.ClickCount;
         var pointer = PointerOnScreen(e);
         BeginDrag(pointer);
         e.Handled = true;
@@ -111,6 +112,8 @@ public partial class FloatingWidget
     {
         var gesture = _drag;
         var pressed = _pressedProfileId;
+        var clicks = _pressClicks;
+        _pressClicks = 0;
         var dropped = (Left, Top);
         _drag = null;
         _pressedProfileId = null;
@@ -137,17 +140,17 @@ public partial class FloatingWidget
         if (gesture is null || !allowClick) return;
         if (!string.IsNullOrEmpty(pressed))
         {
+            // The rest of a double-click, like the tray icon's: it must not close the popup its
+            // first click opened. It only gives a popup that is open the keyboard back.
+            if (clicks > 1 && _clickReachedDetails) { FlyoutFocusRequested?.Invoke(); return; }
             if (IsMini)
             {
                 // Keep Ctrl +/- on the widget after a switch; opening details moves on to the popup.
                 TakeKeyboardFocus();
                 // Focusing the window alone returns the keyboard to the account that had it last.
                 MiniPanel.Segments.FirstOrDefault(segment => segment.ProfileId == pressed)?.FocusByPointer();
-                ActivateMini(pressed);
-                return;
             }
-            // Selecting reuses the existing selection state; it never starts a login or a request.
-            OpenAccountDetails(pressed);
+            _clickReachedDetails = ActivateAccount(pressed);
             return;
         }
 

@@ -37,8 +37,8 @@ internal static class TrayPreviewCard
 
         var ring = CodexRingPresentation.From(snapshot, overview.Preference, overview.RepresentativeWindow(now));
         var notes = new List<string>();
-        // The bars show what is left; the icon counts what is used unless it is set to what is left.
-        if (ring.IsAvailable && style != TrayIconStyle.LeftNumber)
+        // The bars and the icon show what is left; only the usage number counts the other way.
+        if (ring.IsAvailable && style == TrayIconStyle.RemainingNumber)
         {
             var used = string.Join(' ', ring.CenterSubLabel.Split('\n', StringSplitOptions.TrimEntries)) + " " + ring.CenterValueText;
             notes.Add(UiText.T("Icon: ", "아이콘: ") + used);

@@ -40,6 +40,13 @@ public static class SettingsMigration
             settings.ChromeExtensionId = settings.CompanionExtensionId;
         }
 
+        // Up to version 2 the usage number was the default and was written out on every save, so
+        // it cannot be told from a choice. It moves once to what is left, which every other
+        // surface shows; a usage number chosen from version 3 on stays.
+        var storedVersion = HasProperty(node, "version", "Version") ? settings.Version : 0;
+        if (storedVersion < 3 && settings.TrayIconStyle == TrayIconStyle.RemainingNumber)
+            settings.TrayIconStyle = TrayIconStyle.LeftNumber;
+
         settings.Version = AppSettings.CurrentVersion;
         // Each window's own value, normalised separately: one must never overwrite the other.
         settings.FlyoutZoomPercent = Codex.FlyoutZoom.Normalize(settings.FlyoutZoomPercent);

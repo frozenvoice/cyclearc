@@ -382,9 +382,9 @@ public class ClaudeStatusLineTests
             Assert.Contains("Web·Desktop·Code", tooltip);
             Assert.Contains(UiText.T("shared quota", "공유 한도"), tooltip);
             Assert.Contains(UiText.T("Via Code", "Code에서 수신"), tooltip);
-            Assert.Contains("23.5%", tooltip);
+            Assert.Contains(UiText.T("5-hour left 76.5%", "5시간 남음 76.5%"), tooltip);
             var weeklyTooltip = UsageAccountOverview.Create([other, account], account.Profile.Id, UsagePeriodPreference.Weekly).Tooltip;
-            Assert.Contains("41.2%", weeklyTooltip);
+            Assert.Contains(UiText.T("Weekly left 58.8%", "주간 남음 58.8%"), weeklyTooltip);
             Assert.Contains(stamp, weeklyTooltip);
             Assert.Contains("Web·Desktop·Code", weeklyTooltip);
             Assert.True(weeklyTooltip.Length <= NotifyIconText.MaximumLength);

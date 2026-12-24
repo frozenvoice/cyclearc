@@ -6,8 +6,12 @@ namespace CycleArc.UI;
 /// <summary>Tells a window in plain view from one another application's window lies over.</summary>
 internal static class WindowCover
 {
+    // Offline UI checks cannot put another process over the popup without taking the screen over.
+    internal static Func<Window, bool>? ForTest { get; set; }
+
     public static bool IsCoveredByAnotherApp(Window window)
     {
+        if (ForTest is { } answer) return answer(window);
         var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var rect)) return false;
         var width = rect.Right - rect.Left;
@@ -22,9 +26,18 @@ internal static class WindowCover
             }), GaRoot);
             if (root == IntPtr.Zero || root == hwnd) continue;
             _ = GetWindowThreadProcessId(root, out var process);
-            if (process != Environment.ProcessId) return true;
+            if (process != Environment.ProcessId && !IsTrayArea(root)) return true;
         }
         return false;
+    }
+
+    // The taskbar and the panel of hidden icons are where the tray icon is clicked, beside or
+    // slightly over a popup that is otherwise in plain view.
+    private static bool IsTrayArea(IntPtr window)
+    {
+        var name = new System.Text.StringBuilder(64);
+        return GetClassName(window, name, name.Capacity) > 0 && name.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
+            or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
     }
 
     private const uint GaRoot = 2;
@@ -43,6 +56,9 @@ internal static class WindowCover
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int length);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int processId);

@@ -251,15 +251,28 @@ entries. It does not restart Explorer or rewrite opaque icon caches.
   intact, and live placement targets propagate theme changes to open popups.
 
 - Pointing at the tray icon opens `TrayPreview`: a non-activating, click-through card with the
-  selected account's limits (`AccountSummary`), what the icon counts and the other accounts. It sits
+  selected account's limits (`AccountSummary`), the other accounts and, for the usage-number style
+  only, what the icon counts. It sits
   clear of the taskbar or hidden-icons panel (`TrayPreviewLayout`) and closes on a press or when the
   pointer leaves; its timer runs only while the pointer is on the icon. The icon keeps its bounded
   native text, empty only for that time, so keyboard and screen-reader users still get it.
 
-- Widget clicks use the explicit popup-open path. An unpinned popup covered by another
-  window can still have `IsVisible == true`; inspecting it activates the existing window
-  instead of toggling it hidden. A minimized popup is restored before activation. Explicit
-  close and the tray toggle retain their behavior.
+- The tray icon, the global shortcut and the selected account in either widget share one toggle
+  (`FlyoutWindowState.Toggle`): a popup in view or just in use is hidden, one that another app's
+  window covers (`WindowCover`) is raised, and a minimized one is restored. The taskbar and the
+  hidden-icons panel never count as covering it. Another account in the full widget is selected and
+  uses the explicit open path, as do alerts and the tray's Open; in the mini widget it is only
+  selected. The second press of a double-click never undoes what the first one did.
+
+- Settings and account management are not modal, so the widget and popup stay usable. Options the
+  widget or the tray menu changes meanwhile are synchronized into the open Settings window
+  (`SyncOutsideChanges`), so saving there does not take them back. Account management opened from
+  Settings outlives it. The Claude connection step stays modal over account management.
+
+- Every surface shows what is left: rings, widget, tray, native tooltips and usage-alert text.
+  Percentages used stay in Details, Observed trends, the ring tooltip (beside what is left) and the
+  optional usage-number tray style. Bands, alert thresholds and alert marks are still stored as
+  percentages used. Settings version 3 moves the former usage-number default to the left number once.
 
 - Product branding is **CycleArc**. The solution, project paths, namespaces, assemblies,
   shipped executable, window titles, menus, startup entry and App Server identity use CycleArc.

@@ -18,6 +18,10 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
     /// <summary>A limit announced as used up has room again in a new period.</summary>
     public bool Restored { get; init; }
 
+    // The rings, widget and tray show what is left, so an alert names the same number.
+    internal string LeftText => UsagePercentFormatting.Detail(
+        UsagePercentFormatting.IsValid(UsedPercent) ? 100 - UsedPercent : null);
+
     public string Title => Restored
         ? UiText.T($"{AccountName}: {LimitName} limit available again", $"{AccountName}: {LimitName} 한도 다시 사용 가능")
         : Level == UsageAlertLevel.LimitReached
@@ -25,13 +29,13 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
         : UiText.T($"{AccountName}: {LimitName} limit nearly used", $"{AccountName}: {LimitName} 한도 임박");
 
     public string Body => Restored
-        ? UiText.T($"{ProviderName} · {LimitName} is at {UsagePercentFormatting.Detail(UsedPercent)} used after its reset. Click to open usage.",
-            $"{ProviderName} · {LimitName} 리셋 후 {UsagePercentFormatting.Detail(UsedPercent)} 사용 중입니다. 클릭하면 사용량을 엽니다.")
+        ? UiText.T($"{ProviderName} · {LimitName} has {LeftText} left after its reset. Click to open usage.",
+            $"{ProviderName} · {LimitName} 리셋 후 {LeftText} 남았습니다. 클릭하면 사용량을 엽니다.")
         : Level == UsageAlertLevel.LimitReached
         ? UiText.T($"{ProviderName} · {LimitName} is used up. Click to open usage.",
             $"{ProviderName} · {LimitName} 한도를 모두 사용했습니다. 클릭하면 사용량을 엽니다.")
-        : UiText.T($"{ProviderName} · {UsagePercentFormatting.Detail(UsedPercent)} of {LimitName} used. Click to open usage.",
-            $"{ProviderName} · {LimitName} {UsagePercentFormatting.Detail(UsedPercent)} 사용. 클릭하면 사용량을 엽니다.");
+        : UiText.T($"{ProviderName} · {LeftText} of {LimitName} left. Click to open usage.",
+            $"{ProviderName} · {LimitName} {LeftText} 남음. 클릭하면 사용량을 엽니다.");
 }
 
 /// <summary>
@@ -138,7 +142,7 @@ public static class UsageAlerts
                 ? UiText.T($"{alert.AccountName} · {alert.LimitName}: available again", $"{alert.AccountName} · {alert.LimitName}: 다시 사용 가능")
                 : alert.Level == UsageAlertLevel.LimitReached
                 ? UiText.T($"{alert.AccountName} · {alert.LimitName}: used up", $"{alert.AccountName} · {alert.LimitName}: 모두 사용")
-                : $"{alert.AccountName} · {alert.LimitName}: {UsagePercentFormatting.Detail(alert.UsedPercent)}", 60);
+                : UiText.T($"{alert.AccountName} · {alert.LimitName}: {alert.LeftText} left", $"{alert.AccountName} · {alert.LimitName}: {alert.LeftText} 남음"), 60);
             var more = UiText.T($"+{ordered.Length - i} more in the popup", $"외 {ordered.Length - i}개는 팝업에서 확인");
             // Windows shows at most 255 characters; name as many limits as fit and count the rest.
             if (string.Join("\n", lines.Append(line).Append(more).Append(footer)).Length > MaxBody)

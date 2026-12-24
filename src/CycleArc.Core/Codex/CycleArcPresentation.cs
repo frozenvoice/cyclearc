@@ -75,10 +75,8 @@ public static class CycleArcPresentation
         }
         var ring = CodexRingPresentation.From(snapshot, preference);
         var usage = ring.IsAvailable
-            ? CodexDisplayFormatting.CompactWindowKindLabel(ring.Window, snapshot.Provider) + " " + ring.CenterValueText
+            ? ring.RemainingSubLabel + " " + ring.RemainingValueText
             : CodexDisplayFormatting.StatusText(snapshot);
-        if (ring.IsApproximateZero)
-            usage += " · " + UiText.WidgetLeft(ring.RemainingValueText);
         var title = snapshot.Provider == UsageProviderId.Claude ? ClaudeUsagePresentation.Title : snapshot.Provider.Name();
         var context = snapshot.Provider == UsageProviderId.Claude
             ? Environment.NewLine + ClaudeUsagePresentation.SharedScope
@@ -139,7 +137,7 @@ public static class CycleArcPresentation
         var ring = CodexRingPresentation.From(snapshot, preference);
         return NotifyIconText.Safe(string.Join("\n",
             "Claude · " + StatusLabel(snapshot),
-            ring.CenterSubLabel + " " + ring.CenterValueText,
+            ring.RemainingSubLabel + " " + ring.RemainingValueText,
             ClaudeUsagePresentation.LastReceivedText(snapshot),
             UiText.T("Web·Desktop·Code shared quota", "Web·Desktop·Code 공유 한도"),
             ClaudeUsagePresentation.SourceShortText(snapshot))

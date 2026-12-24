@@ -55,7 +55,7 @@ internal static class TrayIconChecks
                     }
                     else if (CodexRingPresentation.From(snapshot).IsAvailable)
                     {
-                        CheckColor(bitmap, expected, name, size);
+                        CheckColor(bitmap, expected, name, size, CodexRingPresentation.From(snapshot).UsedPercent ?? 0);
                     }
                     count++;
                 }
@@ -165,8 +165,19 @@ internal static class TrayIconChecks
         }
     }
 
-    private static void CheckColor(Bitmap bitmap, Color expected, string label, int size)
+    private static void CheckColor(Bitmap bitmap, Color expected, string label, int size, double used)
     {
+        // With little left there is only a short arc or a thin outline, whose edges blend with
+        // the track: its color must show, and no other state's color may.
+        if (used > 80)
+        {
+            var pixels = Enumerable.Range(0, size * size).Select(i => bitmap.GetPixel(i % size, i / size)).Where(pixel => pixel.A > 120).ToArray();
+            var others = Enum.GetValues<UsageRingBand>().Select(TrayIconRenderer.BandColor).Append(Color.FromArgb(251, 191, 36)).Where(color => Distance(color, expected) > 8);
+            if (pixels.Count(pixel => Distance(pixel, expected) <= 60) < 2 || others.Any(color => pixels.Any(pixel => Distance(pixel, color) <= 8)))
+                throw new InvalidOperationException($"Tray icon state color is missing: {label}/{size}.");
+            return;
+        }
+
         var matches = 0;
         for (var y = 1; y < bitmap.Height - 1; y++)
         for (var x = 1; x < bitmap.Width - 1; x++)
@@ -274,6 +285,25 @@ internal static class TrayIconChecks
             if (Distance(leftBitmap.GetPixel(x, y), sameBitmap.GetPixel(x, y)) > 20) changed++;
         if (changed < 8)
             throw new InvalidOperationException("Left number renders the used percentage.");
+
+        // The ring empties with use: a nearly fresh limit draws more of its color than a nearly
+        // used one, and a used-up limit is an outline, not a full ring.
+        foreach (var size in new[] { 16, 24, 32 })
+        {
+            var fresh = RingPixels(5, size);
+            var used = RingPixels(65, size);
+            var empty = RingPixels(100, size);
+            if (fresh <= used * 1.5) throw new InvalidOperationException($"The tray ring does not fill with what is left at {size}px ({fresh}/{used}).");
+            if (empty == 0 || empty >= fresh * 0.8) throw new InvalidOperationException($"A used-up tray ring is not a thin outline at {size}px ({empty}/{fresh}).");
+        }
+
+        static int RingPixels(double value, int size)
+        {
+            using var icon = TrayIconRenderer.Render(Snapshot(CodexQuotaStatus.Available, value), TrayIconStyle.ProgressRing, size);
+            using var bitmap = icon.ToBitmap();
+            var color = TrayIconRenderer.BandColor(UsageRingBands.From(value));
+            return Enumerable.Range(0, size * size).Count(i => bitmap.GetPixel(i % size, i / size) is { A: > 120 } pixel && Distance(pixel, color) <= 60);
+        }
     }
 
     private static int CheckCursorPixelRegression()
@@ -306,10 +336,10 @@ internal static class TrayIconChecks
                 CheckEquivalent(cursorBitmap, codexBitmap,
                     $"Cursor {value.ToString("0.0", CultureInfo.InvariantCulture)} did not use the Codex integer glyph");
             }
-            else if (value > 0)
+            else
             {
                 CheckColor(cursorBitmap, TrayIconRenderer.BandColor(UsageRingBands.From(value)),
-                    $"cursor/{value:0.0}", size);
+                    $"cursor/{value:0.0}", size, value);
             }
             count++;
         }

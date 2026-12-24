@@ -103,7 +103,9 @@ internal static class WidgetButtonChecks
             widget.RefreshRequested += () => refreshes++;
             widget.SettingsRequested += () => settings++;
             widget.CloseRequested += () => closes++;
-            widget.FlyoutRequested += () => flyouts++;
+            // The only account is the shown one, so it toggles its details and never selects again.
+            widget.FlyoutToggleRequested += () => flyouts++;
+            widget.FlyoutRequested += () => selections.Add("open");
             widget.AccountSelected += selections.Add;
             Check(tray.IsOpen && buttons[0].IsKeyboardFocused, "Tab from the last account does not reach the tools.");
             for (var i = 1; i < buttons.Length; i++)
@@ -182,11 +184,11 @@ internal static class WidgetButtonChecks
             module.Resources.Remove(SystemParameters.HighContrastKey);
             SendKey(module, Key.Enter, Keyboard.KeyDownEvent);
             SendKey(module, Key.Enter, Keyboard.KeyUpEvent);
-            Check(flyouts == 1 && selections.SequenceEqual([accounts[0].Profile.Id]), "Account Enter did not select/open exactly once.");
+            Check(flyouts == 1 && selections.Count == 0, "Account Enter did not toggle its details exactly once.");
             SendKey(module, Key.Space, Keyboard.KeyDownEvent);
             Check(flyouts == 1, "Account Space activated before release.");
             SendKey(module, Key.Space, Keyboard.KeyUpEvent);
-            Check(flyouts == 2 && selections.Count == 2, "Account Space did not select/open exactly once.");
+            Check(flyouts == 2 && selections.Count == 0, "Account Space did not toggle its details exactly once.");
             SendKey(module, Key.Space, Keyboard.KeyDownEvent);
             Keyboard.ClearFocus();
             SendKey(module, Key.Space, Keyboard.KeyUpEvent);
@@ -196,8 +198,8 @@ internal static class WidgetButtonChecks
             Check(modulePeer.GetAutomationControlType() == AutomationControlType.Button
                 && !string.IsNullOrWhiteSpace(modulePeer.GetName()), "Account details lacks a named UIA Button peer.");
             Invoke(module).Invoke(); Pump();
-            Check(flyouts == 3 && selections.Count == 3 && selections[^1] == accounts[0].Profile.Id,
-                "Enabled account UIA Invoke did not select/open exactly once.");
+            Check(flyouts == 3 && selections.Count == 0,
+                "Enabled account UIA Invoke did not toggle its details exactly once.");
             module.IsEnabled = false;
             var disabledRejected = false;
             try { Invoke(module).Invoke(); } catch (ElementNotEnabledException) { disabledRejected = true; }
@@ -207,12 +209,12 @@ internal static class WidgetButtonChecks
             Invoke(module).Invoke();
             widget.BindAccounts([replacement], replacement.Profile.Id, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
             Pump();
-            Check(flyouts == 3 && selections.Count == 3, "Queued account UIA Invoke opened a rebound profile.");
+            Check(flyouts == 3 && selections.Count == 0, "Queued account UIA Invoke opened a rebound profile.");
             Check(module.Focus(), "Rebound account refused keyboard focus."); Pump();
             SendKey(module, Key.Space, Keyboard.KeyDownEvent);
             widget.BindAccounts(accounts, accounts[0].Profile.Id, UsagePeriodPreference.Auto, WidgetFixture.Desktop, Now);
             SendKey(module, Key.Space, Keyboard.KeyUpEvent); Pump();
-            Check(flyouts == 3 && selections.Count == 3, "Account Space release opened a rebound profile.");
+            Check(flyouts == 3 && selections.Count == 0, "Account Space release opened a rebound profile.");
             Check(widget.Left == position.Left && widget.Top == position.Top, "Keyboard activation moved the widget.");
             Check(FloatingWidget.ShouldBeginWindowDrag(module), "Keyboard detail access disabled account dragging.");
         }
@@ -269,6 +271,7 @@ internal static class WidgetButtonChecks
             widget.SettingsRequested += () => configured++;
             widget.CloseRequested += () => hidden++;
             widget.FlyoutRequested += () => opened++;
+            widget.FlyoutToggleRequested += () => opened++;
             foreach (var button in new[] { refresh, settings, close })
             {
                 // The tools have their own HWND, which a press on Settings or Close puts away again.
@@ -298,7 +301,7 @@ internal static class WidgetButtonChecks
             var module = widget.Modules[0];
             Check(module.Focus(), "Native account focus failed."); Pump();
             NativeKey(widget, 0x0D); NativeKey(widget, 0x20);
-            Check(opened == 2, "Native account Enter/Space did not open details once each.");
+            Check(opened == 2, "Native account Enter/Space did not toggle details once each.");
             var modulePoint = module.PointToScreen(new Point(module.ActualWidth / 2, module.ActualHeight / 2));
             var before = (widget.Left, widget.Top);
             NativeMouseGesture(widget, modulePoint, modulePoint + new Vector(70, 45));

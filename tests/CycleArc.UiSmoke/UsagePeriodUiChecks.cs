@@ -125,7 +125,7 @@ internal static class UsagePeriodUiChecks
         // Choosing the ring's period must never hide the other period the account still has.
         Check(module.Periods.Count == overview.Snapshot.Windows.Count && module.Model!.Periods[0].IsRepresentative,
             "Widget hid a period the account still reports.");
-        Check(overview.Tooltip.Contains($"{expected}%", StringComparison.Ordinal)
+        Check(overview.Tooltip.Contains($"{leftCaption} {100 - expected}%", StringComparison.Ordinal)
             && overview.Tooltip.Length <= 127, "Tray tooltip lost the selected period or exceeded its native limit.");
         var selectedOnly = overview.Snapshot with
         {

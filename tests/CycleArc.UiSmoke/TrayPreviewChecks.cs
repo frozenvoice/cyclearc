@@ -58,7 +58,7 @@ internal static class TrayPreviewChecks
                     foreach (var text in texts.Where(text => text.TextWrapping == TextWrapping.NoWrap && text.TextTrimming == TextTrimming.None))
                         Check(text.ActualWidth + 0.5 >= text.DesiredSize.Width - text.Margin.Left - text.Margin.Right, $"{suffix} {name} cuts '{text.Text}'.");
                     var says = texts.Any(text => text.Text.StartsWith(UiText.T("Icon: ", "아이콘: "), StringComparison.Ordinal));
-                    Check(says == (name is "claude" or "codex" or "cursor" or "failed" or "many"), $"{suffix} {name}: the icon's number is {(says ? "" : "not ")}explained.");
+                    Check(says == (name is "usage-number"), $"{suffix} {name}: the icon's number is {(says ? "" : "not ")}explained.");
                     if (directory is not null)
                         AccountUiChecks.RenderCurrent((FrameworkElement)card.Content, Path.Combine(directory, $"tray-preview-{name}-{suffix}.png"), 2);
                 }
@@ -109,14 +109,14 @@ internal static class TrayPreviewChecks
         CodexAccountView[] three = [codex, claude, cursor];
         return
         [
-            ("claude", three, "b", TrayIconStyle.RemainingNumber),
+            ("claude", three, "b", TrayIconStyle.LeftNumber),
             ("codex", three, "a", TrayIconStyle.ProgressRing),
-            ("cursor", three, "c", TrayIconStyle.RemainingNumber),
-            ("left-number", three, "b", TrayIconStyle.LeftNumber),
-            ("failed", [codex, WidgetMiniChecks.Failed(claude), cursor], "b", TrayIconStyle.RemainingNumber),
-            ("unknown", [WidgetMiniChecks.Codex("a", UiText.T("A work Codex account with a very long name indeed", "아주 긴 이름을 가진 업무용 Codex 계정입니다 정말로"), null) with { IsConnected = true }], "a", TrayIconStyle.RemainingNumber),
-            ("many", Enumerable.Range(0, 12).Select(i => WidgetMiniChecks.Codex("n" + i, "Account " + i, i * 9)).ToArray(), "n0", TrayIconStyle.RemainingNumber),
-            ("none", [], "", TrayIconStyle.RemainingNumber)
+            ("cursor", three, "c", TrayIconStyle.LeftNumber),
+            ("usage-number", three, "b", TrayIconStyle.RemainingNumber),
+            ("failed", [codex, WidgetMiniChecks.Failed(claude), cursor], "b", TrayIconStyle.LeftNumber),
+            ("unknown", [WidgetMiniChecks.Codex("a", UiText.T("A work Codex account with a very long name indeed", "아주 긴 이름을 가진 업무용 Codex 계정입니다 정말로"), null) with { IsConnected = true }], "a", TrayIconStyle.LeftNumber),
+            ("many", Enumerable.Range(0, 12).Select(i => WidgetMiniChecks.Codex("n" + i, "Account " + i, i * 9)).ToArray(), "n0", TrayIconStyle.LeftNumber),
+            ("none", [], "", TrayIconStyle.LeftNumber)
         ];
     }
 

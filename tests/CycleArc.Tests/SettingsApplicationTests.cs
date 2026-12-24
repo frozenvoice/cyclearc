@@ -61,6 +61,24 @@ public class SettingsApplicationTests
         Assert.True(loaded.FlyoutPinned);
     }
 
+    [Theory]
+    // The usage number was the default before version 3 and is moved once.
+    [InlineData("{\"Version\":2,\"TrayIconStyle\":0}", TrayIconStyle.LeftNumber)]
+    [InlineData("{\"TrayIconStyle\":0}", TrayIconStyle.LeftNumber)]
+    [InlineData("{}", TrayIconStyle.LeftNumber)]
+    // A ring or a left number was a choice, and so is a usage number chosen since.
+    [InlineData("{\"Version\":2,\"TrayIconStyle\":1}", TrayIconStyle.ProgressRing)]
+    [InlineData("{\"Version\":2,\"TrayIconStyle\":2}", TrayIconStyle.LeftNumber)]
+    [InlineData("{\"Version\":3,\"TrayIconStyle\":0}", TrayIconStyle.RemainingNumber)]
+    public void TheTrayNumberMovesOnceToWhatIsLeft(string json, TrayIconStyle expected)
+    {
+        var loaded = SettingsMigration.FromJson(json);
+        Assert.Equal(expected, loaded.TrayIconStyle);
+        Assert.Equal(3, loaded.Version);
+        // Saved and loaded again, nothing moves a second time.
+        Assert.Equal(expected, SettingsMigration.FromJson(System.Text.Json.JsonSerializer.Serialize(loaded)).TrayIconStyle);
+    }
+
     private static SettingsEdit BaseEdit(AppSettings settings) => new()
     {
         PlanPreset = settings.PlanPreset,
