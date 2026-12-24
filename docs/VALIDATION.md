@@ -3,11 +3,15 @@
 ## Current work — Codex, Claude and Cursor
 
 - CycleArc 0.15.0 release preparation (2026-12-24 Asia/Seoul): the full local gate
-  `dev-run.ps1 -NoLaunch` passed (exit 0 in 10m11s) on the release source with synthetic accounts at
+  `dev-run.ps1 -NoLaunch` passed (exit 0) on the final release source with synthetic accounts at
   125% host DPI (120 DPI): workflow/SDK/toolchain/release guards, Release compile, `--desktop-instance`,
   installer/build-local/installed-update script regressions, all 1,909 unit tests (0 failed, 0 skipped),
   `[ui-smoke] COMPLETE all default suites`, test-flavour publish, single-file publish, Velopack
   packaging and package-verify.
+  - Hosted run 51509441774 at `5c3babbf` failed `settings-window` on 100% DPI (Windows Server 2022):
+    General overflowed `560x536` by 2 DIP across EN/KO Dark/Light after PR #121 added the **Show usage as**
+    row. Increased `SettingsWindow.Height` from `536` to `544` (+8 DIP) and refreshed `settings.png` and
+    `settings-ko-dark.png`.
   - Fixed `TrayPreviewChecks` to render `tray-preview-*.png` at 192 DPI (2x) so the card fills its
     612×415 frame without transparent margins; refreshed `settings*.png`, `tray-preview-*.png`,
     the 18 `--usage-period-screenshots` detail previews and added `mini-widget-preview-ko-light.png`
