@@ -313,7 +313,7 @@ internal static class WidgetMiniChecks
                 var label = $"Preview {suffix} {name}{(open ? " open" : "")} {zoom}%";
                 Check(texts.Length > 0 && texts[0].Text == account.DisplayName, $"{label} does not name the account.");
                 Check(dot.Model!.Limits.All(limit => texts.Any(text => text.Text == limit.ShownText)
-                    && texts.Any(text => text.Text == limit.ResetText)), $"{label} misses a limit or its reset time.");
+                    && texts.Any(text => text.Text == limit.ShownResetText)), $"{label} misses a limit or its reset time.");
                 Check(texts.Any(text => text.IsVisible && text.Text == dot.Model.StatusText) == dot.Model.IsWarning, $"{label} hides a problem or adds a healthy status.");
                 Check(texts.Where(text => text.IsVisible).All(text => text.TranslatePoint(new Point(text.ActualWidth, 0), content).X <= content.ActualWidth + 0.5),
                     $"{label} is cut at its right edge.");

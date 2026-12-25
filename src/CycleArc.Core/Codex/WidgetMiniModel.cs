@@ -6,7 +6,13 @@ namespace CycleArc.Codex;
 public enum WidgetMiniDot { Normal, Caution, NearLimit, Exhausted, Unverified }
 
 /// <summary>One limit in an account's preview.</summary>
-public sealed record WidgetMiniLimit(string Label, string ShownText, string ResetText, string BrushKey);
+public sealed record WidgetMiniLimit(string Label, string ShownText, string ResetText, string BrushKey)
+{
+    /// This limit runs out well before its reset at the current pace.
+    public bool RunsOutEarly { get; init; }
+    /// The reset time as drawn, with the mark of an early end.
+    public string ShownResetText => RunsOutEarly ? WidgetPeriodLine.PaceMark + ResetText : ResetText;
+}
 
 /// <summary>
 /// One account in the mini widget, projected from the same <see cref="WidgetAccountModel"/> the
@@ -33,6 +39,9 @@ public sealed record WidgetMiniModel(
     public IReadOnlyList<WidgetMiniLimit> Limits { get; init; } = [];
 
     public string StatusText { get; init; } = "";
+
+    /// <summary>The limit in the ring runs out well before its reset at the current pace.</summary>
+    public bool RunsOutEarly { get; init; }
 
     /// <summary>A limit the ring does not show is in a more urgent band than the one it does.</summary>
     public bool HasWorseLimit => IsAvailable && !IsWarning && WorstBand > RingBand;
@@ -79,7 +88,8 @@ public sealed record WidgetMiniModel(
             string.Join(", ", lines))
         {
             Limits = model.Periods.Select(period => new WidgetMiniLimit(period.PeriodLabel, period.ShownWidgetText, period.ResetText,
-                warning || period.Band is not { } band ? "MutedBrush" : UsageRingBands.ArcBrushKey(band))).ToArray(),
+                warning || period.Band is not { } band ? "MutedBrush" : UsageRingBands.ArcBrushKey(band)) { RunsOutEarly = period.PaceWarning is not null }).ToArray(),
+            RunsOutEarly = model.Periods.Any(period => period.IsRepresentative && period.PaceWarning is not null),
             StatusText = model.ShowStatusRow ? model.StatusText : "",
             TintsTrack = ring.IsAvailable && !UsageDisplay.ShowsUsed && ringBand >= UsageRingBand.NearLimit
         };
@@ -90,7 +100,8 @@ public sealed record WidgetMiniModel(
         var text = period.PeriodLabel + " · " + period.ShownWidgetText;
         if (!string.IsNullOrEmpty(period.ResetText)) text += " · " + UiText.WidgetReset + " " + period.ResetText;
         var label = period.Band is { } band ? UsageRingBands.Label(band) : "";
-        return label.Length == 0 ? text : text + " · " + label;
+        if (label.Length > 0) text += " · " + label;
+        return period.PaceWarning is { } pace ? text + " · " + pace : text;
     }
 }
 

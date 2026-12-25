@@ -18,12 +18,17 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
     /// <summary>A limit announced as used up has room again in a new period.</summary>
     public bool Restored { get; init; }
 
+    /// <summary>At the current pace the limit runs out well before its reset; the sentence the popup shows.</summary>
+    public string? PaceText { get; init; }
+
     // An alert names the same number as the rings, widget and tray.
     internal string ShownText => UsagePercentFormatting.Detail(
         UsagePercentFormatting.IsValid(UsedPercent) ? UsageDisplay.Fill(100 - UsedPercent) : null);
 
     public string Title => Restored
         ? UiText.T($"{AccountName}: {LimitName} limit available again", $"{AccountName}: {LimitName} 한도 다시 사용 가능")
+        : PaceText is not null
+        ? UiText.T($"{AccountName}: {LimitName} may run out early", $"{AccountName}: {LimitName} 리셋 전 소진 예상")
         : Level == UsageAlertLevel.LimitReached
         ? UiText.T($"{AccountName}: {LimitName} limit reached", $"{AccountName}: {LimitName} 한도 도달")
         : UiText.T($"{AccountName}: {LimitName} limit nearly used", $"{AccountName}: {LimitName} 한도 임박");
@@ -34,6 +39,9 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
                 $"{ProviderName} · {LimitName} 리셋 후 {ShownText} 사용했습니다. 클릭하면 사용량을 엽니다.")
             : UiText.T($"{ProviderName} · {LimitName} has {ShownText} left after its reset. Click to open usage.",
                 $"{ProviderName} · {LimitName} 리셋 후 {ShownText} 남았습니다. 클릭하면 사용량을 엽니다.")
+        : PaceText is not null
+        ? UiText.T($"{ProviderName} · {LimitName}: {PaceText}. Click to open usage.",
+            $"{ProviderName} · {LimitName}: {PaceText}. 클릭하면 사용량을 엽니다.")
         : Level == UsageAlertLevel.LimitReached
         ? UiText.T($"{ProviderName} · {LimitName} is used up. Click to open usage.",
             $"{ProviderName} · {LimitName} 한도를 모두 사용했습니다. 클릭하면 사용량을 엽니다.")
@@ -45,7 +53,8 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
 /// The person's alert preferences. The near-limit threshold defaults to the rings' orange band;
 /// a limit re-arms once usage falls 15 points below it.
 /// </summary>
-public sealed record UsageAlertOptions(double NearLimitPercent = UsageRingBands.NearLimitPercent, bool NotifyRestored = true)
+public sealed record UsageAlertOptions(double NearLimitPercent = UsageRingBands.NearLimitPercent, bool NotifyRestored = true,
+    bool NotifyPace = true)
 {
     public static IReadOnlyList<int> NearLimitChoices { get; } = [50, 70, 80, 85, 90, 95];
     public static double Normalize(double percent) =>
@@ -56,7 +65,8 @@ public sealed record UsageAlertOptions(double NearLimitPercent = UsageRingBands.
 /// <summary>
 /// Decides when a limit deserves a notification: the first time in a period that it enters the
 /// near-limit band (by default the rings' orange, 85% used, or the person's chosen threshold),
-/// again when it is used up (100%), and once when a used-up limit has room again.
+/// again when it is used up (100%), and once when a used-up limit has room again. Before any of
+/// those, a limit that its current pace uses up well before the reset is announced once per period.
 ///
 /// Marks are keyed by account and limit and remember the period by its reset time, so repeated
 /// refreshes and restarts do not repeat an alert while the next period starts afresh. Only current
@@ -75,9 +85,11 @@ public static class UsageAlerts
         : used >= UsageAlertOptions.Normalize(nearLimitPercent) ? UsageAlertLevel.NearLimit : UsageAlertLevel.None;
 
     public static (IReadOnlyList<UsageAlert> Alerts, Dictionary<string, string> Marks) Evaluate(
-        IEnumerable<CodexAccountView> accounts, IReadOnlyDictionary<string, string>? marks, UsageAlertOptions? options = null)
+        IEnumerable<CodexAccountView> accounts, IReadOnlyDictionary<string, string>? marks, UsageAlertOptions? options = null,
+        DateTimeOffset? now = null)
     {
         options ??= new UsageAlertOptions();
+        var at = now ?? DateTimeOffset.Now;
         var previous = marks ?? new Dictionary<string, string>();
         var next = new Dictionary<string, string>(StringComparer.Ordinal);
         var alerts = new List<UsageAlert>();
@@ -115,6 +127,18 @@ public static class UsageAlerts
                 // (a reset without a reported time, or a redeemed credit) re-arms it.
                 var kept = level >= marked || used < options.RearmBelow ? level : marked;
                 next[key] = Format(window.ResetsAt ?? period, kept);
+
+                // Its own mark, so it neither hides nor repeats the level alerts. A limit already in
+                // the near-limit band has said more than a projection could.
+                var paceKey = key + "|pace";
+                if (options.NotifyPace && kept == UsageAlertLevel.None
+                    && !(previous.TryGetValue(paceKey, out var paceMark) && SamePeriod(Parse(paceMark).Period, window.ResetsAt))
+                    && UsagePacePresentation.Warning(snapshot, window, at) is { } pace)
+                {
+                    alerts.Add(new UsageAlert(account.Profile.Id, account.DisplayName, account.ProviderName,
+                        LimitName(window, snapshot.Provider), level, used) { PaceText = pace.Text });
+                    next[paceKey] = Format(window.ResetsAt, UsageAlertLevel.NearLimit);
+                }
             }
         }
         // A listed account whose values were skipped this time (stale, failed, a limit briefly
@@ -143,6 +167,7 @@ public static class UsageAlerts
             var alert = ordered[i];
             var line = Clip(alert.Restored
                 ? UiText.T($"{alert.AccountName} · {alert.LimitName}: available again", $"{alert.AccountName} · {alert.LimitName}: 다시 사용 가능")
+                : alert.PaceText is not null ? $"{alert.AccountName} · {alert.LimitName}: {alert.PaceText}"
                 : alert.Level == UsageAlertLevel.LimitReached
                 ? UiText.T($"{alert.AccountName} · {alert.LimitName}: used up", $"{alert.AccountName} · {alert.LimitName}: 모두 사용")
                 : $"{alert.AccountName} · {alert.LimitName}: {UsageDisplay.Phrase(alert.ShownText)}", 60);

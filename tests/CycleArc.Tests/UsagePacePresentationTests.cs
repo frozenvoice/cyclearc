@@ -204,6 +204,28 @@ public class UsagePacePresentationTests
         Assert.Null(RingGeometry.ComputeTick(double.NaN, 50, 50, 40, 60));
     }
 
+    [Theory]
+    [InlineData(66, 120, false)]   // Out about 27 minutes early; 10% of the window is 30.
+    [InlineData(70, 120, true)]
+    [InlineData(61, 120, false)]   // Runs out, but only minutes before the reset.
+    [InlineData(29, 260, false)]   // A fast start with little used yet.
+    [InlineData(35, 260, true)]
+    [InlineData(40, 120, false)]   // On track.
+    public void OnlyAClearEarlyEndIsAWarning(double used, int minutesToReset, bool expected)
+    {
+        var window = FiveHour(used, TimeSpan.FromMinutes(minutesToReset));
+        var warning = UsagePacePresentation.Warning(Snapshot(window), window, Now);
+        Assert.Equal(expected, warning is not null);
+        if (expected) Assert.Equal(UsagePacePresentation.From(Snapshot(window), window, Now), warning);
+    }
+
+    [Fact]
+    public void AStaleSampleNeverWarns()
+    {
+        var window = FiveHour(80, TimeSpan.FromHours(2));
+        Assert.Null(UsagePacePresentation.Warning(Snapshot(window) with { Status = CodexQuotaStatus.Stale }, window, Now));
+    }
+
     private static CodexQuotaWindow FiveHour(double used, TimeSpan resetIn) => new(
         null, used, CodexWindowClassifier.FiveHourMinutes, Now + resetIn, CodexWindowKind.FiveHour);
 

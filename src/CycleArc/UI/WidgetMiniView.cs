@@ -233,9 +233,10 @@ public sealed class WidgetMiniSegment : Border
     {
         if (Model is not { } model) return;
         var done = _done && model.IsAvailable && !model.IsWarning;
-        SlotText.Text = done ? UiText.T("Done", "완료") : model.ResetText;
+        SlotText.Text = done ? UiText.T("Done", "완료")
+            : model.RunsOutEarly ? WidgetPeriodLine.PaceMark + model.ResetText : model.ResetText;
         SlotText.SetResourceReference(TextBlock.ForegroundProperty,
-            done ? "OkBrush" : model.IsExhausted ? "DangerBrush" : "MutedBrush");
+            done ? "OkBrush" : model.IsExhausted ? "DangerBrush" : model.RunsOutEarly ? "NearLimitTextBrush" : "MutedBrush");
     }
 
     /// <summary>

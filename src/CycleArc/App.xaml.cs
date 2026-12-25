@@ -194,8 +194,10 @@ public partial class App : Application
             if (!IsExiting && _passiveTask.IsCompleted) _passiveTask = ReadPassiveUsageAsync();
             // An expired Cursor or Claude Desktop session is re-checked once that app itself has
             // renewed it. Until the local file stamp changes this reads no token and sends no request.
-            if (!IsExiting && _cursorSessionTask.IsCompleted) _cursorSessionTask = CheckRenewedCursorSessionsAsync();
-            if (!IsExiting && _claudeSessionTask.IsCompleted) _claudeSessionTask = CheckRenewedClaudeSessionsAsync();
+            // A locked screen holds these back too; the first tick after unlocking runs them.
+            var locked = WindowsSession.IsLocked();
+            if (!IsExiting && !locked && _cursorSessionTask.IsCompleted) _cursorSessionTask = CheckRenewedCursorSessionsAsync();
+            if (!IsExiting && !locked && _claudeSessionTask.IsCompleted) _claudeSessionTask = CheckRenewedClaudeSessionsAsync();
             // Local file stamps only. A receipt rebinds the display; it never starts a usage request.
             // A receipt that ages out of the ring rule rebinds once, also without a file change.
             if (!IsExiting && ((_cursorActivity?.Poll() == true) | UpdateCursorIntegration()

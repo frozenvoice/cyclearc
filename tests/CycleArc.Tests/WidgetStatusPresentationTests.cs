@@ -151,7 +151,8 @@ public sealed class WidgetStatusPresentationTests
         var before = WidgetAccountModel.From(Account(healthy), false, now: Now);
         var after = WidgetAccountModel.From(Account(stale), false, now: Now);
         Assert.Equal(before.Ring, after.Ring);
-        Assert.Equal(before.Periods, after.Periods);
+        // Everything but the projection, which an old sample cannot support.
+        Assert.Equal(before.Periods.Select(period => period with { PaceWarning = null }), after.Periods);
         Assert.Equal(before.RingShownValueText, after.RingShownValueText);
         Assert.True(after.StatusPresentation!.IsWarning);
     }

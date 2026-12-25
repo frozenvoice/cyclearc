@@ -48,11 +48,21 @@ public partial class App
     {
         if (IsExiting) return;
         var interval = _codexTimer.Interval;
-        if (automatic && !_codex.ShouldRefresh(DateTimeOffset.Now, interval)) return;
+        // Nobody sees a locked screen, so scheduled checks wait for the return.
+        if (automatic && (WindowsSession.IsLocked() || !_codex.ShouldRefresh(DateTimeOffset.Now, interval))) return;
         try { await Task.Run(() => automatic ? _codex.RefreshAutomaticallyAsync(interval, _lifetime.Token)
             : _codex.RefreshManuallyAsync(_lifetime.Token), _lifetime.Token); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { _log.Error("Codex refresh failed", ex); }
+    }
+
+    // After unlocking or waking: a moment for Windows to finish the switch and reconnect, then the
+    // check that was held back, if one is due. A resume that is still locked is skipped again.
+    private async Task RefreshAfterReturnAsync()
+    {
+        try { await Task.Delay(TimeSpan.FromSeconds(3), _lifetime.Token); }
+        catch (OperationCanceledException) { return; }
+        await RefreshCodexAsync(automatic: true);
     }
 
     private void RefreshSnapshot() => RefreshSnapshotCore(bindHiddenFlyout: false);
@@ -218,7 +228,8 @@ public partial class App
     {
         if (!_settings.UsageAlertsEnabled) return null;
         var (alerts, marks) = UsageAlerts.Evaluate(accounts, _settings.UsageAlertMarks,
-            new UsageAlertOptions(_settings.UsageAlertNearLimitPercent, _settings.UsageAlertRestoredEnabled));
+            new UsageAlertOptions(_settings.UsageAlertNearLimitPercent, _settings.UsageAlertRestoredEnabled,
+                _settings.UsageAlertPaceEnabled));
         if (marks.Count != _settings.UsageAlertMarks.Count
             || marks.Any(pair => !_settings.UsageAlertMarks.TryGetValue(pair.Key, out var value) || value != pair.Value))
         {
