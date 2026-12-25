@@ -2,6 +2,13 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.15.0 published (2026-12-26 Asia/Seoul) from `4da2fa68`: the local gate `dev-run.ps1 -NoLaunch` (exit 0)
+  and hosted run 51822090043 (all five jobs) passed on that commit.
+  - The published Setup.exe was installed over a local 0.15.0 build on one working PC: the installed file matches the
+    released package, the desktop reported ready, and Setup left the account list and settings unchanged.
+    This was a same-version Setup install, not an in-app update; screens with real accounts were not inspected.
+  - `BuildLocal.Tests.ps1` no longer opens terminal windows for its stand-in installers. It passed while the desktop
+    was watched for new console windows, and none appeared.
 - CycleArc 0.15.0 release preparation (2026-12-24 Asia/Seoul): the full local gate
   `dev-run.ps1 -NoLaunch` passed (exit 0) on the final release source with synthetic accounts at
   125% host DPI (120 DPI): workflow/SDK/toolchain/release guards, Release compile, `--desktop-instance`,
