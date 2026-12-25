@@ -6,6 +6,11 @@ $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $repoRoot 'scripts/LocalInstall.ps1')
 . (Join-Path $repoRoot 'scripts/Build-Local.ps1') -LoadOnly
 
+# Setup is launched as a windowed program. Its PowerShell stand-ins here would each open a
+# console on the main monitor, over the user's work; real Setup keeps its window.
+$PSDefaultParameterValues = $PSDefaultParameterValues.Clone()
+$PSDefaultParameterValues['Start-Process:WindowStyle'] = 'Hidden'
+
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('CycleArc-build-local-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 
@@ -1771,6 +1776,7 @@ exit 0
             param($repoRoot, $pwshPath, $script, $stateFile, $approval, $install, $completion)
             . (Join-Path $repoRoot 'scripts/LocalInstall.ps1')
             . (Join-Path $repoRoot 'scripts/Build-Local.ps1') -LoadOnly
+            $PSDefaultParameterValues['Start-Process:WindowStyle'] = 'Hidden'
             # Set here, not in the caller: the child inherits it when Invoke-SetupProcess
             # starts it, and restoring it in the caller would race that start.
             $env:CYCLEARC_SETUP_STATE_FILE = $stateFile
