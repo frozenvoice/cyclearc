@@ -503,19 +503,22 @@ internal static class SettingsWindowChecks
         {
             var threshold = (ComboBox)window.FindName("UsageAlertThresholdBox");
             var restored = (CheckBox)window.FindName("UsageAlertRestoredBox");
+            var pace = (CheckBox)window.FindName("UsageAlertPaceBox");
             var hotkey = (CheckBox)window.FindName("HotkeyBox");
             var apply = (Button)window.FindName("ApplyButton");
             Check(threshold.Items.Count == UsageAlertOptions.NearLimitChoices.Count
                 && threshold.SelectedIndex == UsageAlertOptions.NearLimitChoices.ToList().IndexOf(85)
-                && restored.IsChecked == true && hotkey.IsChecked == false && !apply.IsEnabled,
+                && restored.IsChecked == true && pace.IsChecked == true && hotkey.IsChecked == false && !apply.IsEnabled,
                 "Alert and shortcut options do not open at their defaults.");
             Check(((string)threshold.SelectedItem).StartsWith("15%", StringComparison.Ordinal), "The alert level is not what is left.");
             threshold.SelectedIndex = UsageAlertOptions.NearLimitChoices.ToList().IndexOf(70);
+            pace.IsChecked = false;
+            Check(apply.IsEnabled, "The early-end alert edit does not enable Apply.");
             restored.IsChecked = false;
             hotkey.IsChecked = true;
             Check(apply.IsEnabled, "Alert or shortcut edits do not enable Apply.");
             ((Button)window.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(settings.UsageAlertNearLimitPercent == 70 && !settings.UsageAlertRestoredEnabled && settings.GlobalHotkeyEnabled,
+            Check(settings.UsageAlertNearLimitPercent == 70 && !settings.UsageAlertRestoredEnabled && !settings.UsageAlertPaceEnabled && settings.GlobalHotkeyEnabled,
                 "Save dropped the alert threshold, the available-again choice or the global shortcut.");
         }
         finally { window.Close(); }

@@ -69,8 +69,76 @@ internal static class UsagePaceUiChecks
                 }
                 finally { flyout.Close(); }
             }
+            if (theme != AppTheme.System) WidgetMarks(directory, $"{language}-{theme}");
         }
+        // Asked of the real session: somebody is running this, so it must not read as locked.
+        Check(WindowsSession.ReadFlags() is null or 1 && !WindowsSession.IsLocked() && WindowsSession.IsLocked(0),
+            "The session's lock state was misread.");
         Console.WriteLine($"[ui-smoke] usage pace checks passed: {count} layouts");
+    }
+
+    // Both widgets mark the countdown of a limit that ends well before it, and no other.
+    private static void WidgetMarks(string? directory, string suffix)
+    {
+        CodexAccountView Account(string id, string name, double used, CodexQuotaStatus status = CodexQuotaStatus.Available) =>
+            WidgetFixture.Synthetic(id, name, Live(UsageProviderId.Codex, used) with { Status = status });
+        CodexAccountView[] accounts = [Account("early", "Early", 75), Account("steady", "Steady", 30),
+            Account("stale", "Stale", 75, CodexQuotaStatus.Stale)];
+        foreach (var mini in new[] { false, true })
+        {
+            var settings = new AppSettings { WidgetMini = mini, WidgetLeft = TestDesktop.X + 300, WidgetTop = TestDesktop.Y + 300 };
+            var widget = new FloatingWidget { ShowActivated = false, ShowInTaskbar = false };
+            try
+            {
+                widget.ApplyDisplayOptions(settings);
+                widget.BindAccounts(accounts, "early", UsagePeriodPreference.FiveHour, WidgetFixture.Desktop);
+                widget.Apply(settings);
+                TestDesktop.IgnorePointer(widget);
+                widget.Show();
+                widget.UpdateLayout();
+                if (mini)
+                {
+                    var segments = widget.MiniView.Segments;
+                    Check(segments[0].SlotText.Text.StartsWith(WidgetPeriodLine.PaceMark, StringComparison.Ordinal)
+                        && !segments[1].SlotText.Text.Contains('↘') && !segments[2].SlotText.Text.Contains('↘'),
+                        $"{suffix}: the mini widget marks the wrong countdown.");
+                    Check(segments[0].Model!.AccessibleName.Contains(segments[0].Model!.Limits.Count > 0
+                            ? UiText.T("before reset", "소진 예상") : "?", StringComparison.Ordinal), $"{suffix}: the mini mark has no words.");
+                    Check(segments[0].Model!.Limits.Count(limit => limit.RunsOutEarly) == 1, $"{suffix}: the preview marks the wrong limits.");
+                    Check(segments[0].NameText.ActualWidth > 20, $"{suffix}: the mark leaves no room for the name.");
+                }
+                else
+                {
+                    var early = widget.Modules[0].Periods;
+                    Check(early[0].ResetText.Text.StartsWith(WidgetPeriodLine.PaceMark, StringComparison.Ordinal)
+                        && ((string)early[0].ResetText.ToolTip).Contains(UiText.T("Runs out", "소진 예상"), StringComparison.Ordinal),
+                        $"{suffix}: the widget does not mark an early end.");
+                    Check(early.Skip(1).Concat(widget.Modules.Skip(1).SelectMany(module => module.Periods))
+                        .All(line => !line.ResetText.Text.Contains('↘')), $"{suffix}: the widget marks a limit that is on track or stale.");
+                    if (directory is not null) WidgetFixture.RenderWidget(widget, System.IO.Path.Combine(directory, $"usage-pace-widget-{suffix}.png"));
+                    // Against the same widget without a mark; accounts in one row stretch together.
+                    // Then with the widest countdown, a weekly limit with 23 hours left.
+                    var marked = widget.LastLayout!.Height;
+                    widget.BindAccounts([Account("early", "Early", 30), .. accounts[1..]], "early", UsagePeriodPreference.FiveHour, WidgetFixture.Desktop);
+                    Check(Math.Abs(marked - widget.LastLayout!.Height) < 0.6, $"{suffix}: the mark makes the widget taller.");
+                    CodexAccountView Weekly(double used)
+                    {
+                        var at = DateTimeOffset.Now;
+                        return WidgetFixture.Synthetic("early", "Early", Live(UsageProviderId.Codex, 30) with
+                        {
+                            Windows = [new("seven_day", used, 10080, at.AddHours(23).AddMinutes(59), CodexWindowKind.Weekly)]
+                        });
+                    }
+                    widget.BindAccounts([Weekly(97)], "early", UsagePeriodPreference.Weekly, WidgetFixture.Desktop);
+                    Check(widget.Modules[0].Periods[0].ResetText.Text.Contains('↘'), $"{suffix}: the weekly limit is not marked.");
+                    marked = widget.LastLayout!.Height;
+                    widget.BindAccounts([Weekly(30)], "early", UsagePeriodPreference.Weekly, WidgetFixture.Desktop);
+                    Check(Math.Abs(marked - widget.LastLayout!.Height) < 0.6, $"{suffix}: the mark wraps a long countdown.");
+                }
+                if (mini && directory is not null) WidgetFixture.RenderWidget(widget, System.IO.Path.Combine(directory, $"usage-pace-mini-{suffix}.png"));
+            }
+            finally { widget.Close(); }
+        }
     }
 
     private static void Bind(FlyoutWindow flyout, CodexQuotaSnapshot snapshot)

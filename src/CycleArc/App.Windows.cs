@@ -463,7 +463,9 @@ public partial class App
 
     private void OnDesktopRestored()
     {
-        if (!IsExiting) _widgetController?.RecoverAfterEnvironmentChange();
+        if (IsExiting) return;
+        _widgetController?.RecoverAfterEnvironmentChange();
+        _ = RefreshAfterReturnAsync();
     }
 
     private static Color MediaColor(byte r, byte g, byte b) => Color.FromRgb(r, g, b);

@@ -2,6 +2,16 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Early-end alert and widget mark, and no scheduled checks while locked (2026-12-26 Asia/Seoul), development source:
+  - Change: a limit that its pace so far uses up well before the reset (at least 30% used, ending at least 10% of the
+    window early) is announced once per period (**Settings → Connection**, on by default) and its countdown is orange
+    with `↘` in both widgets. Scheduled checks and renewed-login checks wait while the Windows session is locked; a due
+    check runs about three seconds after unlock or resume. Manual refresh is unchanged.
+  - Checks: all 1,921 unit tests, `--usage-pace` (EN/KO, all themes, both widgets, height unchanged by the mark),
+    `--settings-window`, and the argument-free UiSmoke, with synthetic accounts at 125% host DPI. The widget and settings
+    previews were inspected in EN/KO and Dark/Light.
+  - Not verified: a real lock and unlock (only the unlocked state was read from Windows), a displayed Windows
+    notification, real accounts, 100% DPI on a real host, or an installed build.
 - CycleArc 0.15.0 published (2026-12-26 Asia/Seoul) from `4da2fa68`: the local gate `dev-run.ps1 -NoLaunch` (exit 0)
   and hosted run 51822090043 (all five jobs) passed on that commit.
   - The published Setup.exe was installed over a local 0.15.0 build on one working PC: the installed file matches the

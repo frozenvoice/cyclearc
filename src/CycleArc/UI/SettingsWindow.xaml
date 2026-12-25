@@ -329,6 +329,15 @@
                             </Border>
                             <Border Style="{StaticResource SettingsRow}">
                                 <DockPanel>
+                                    <CheckBox x:Name="UsageAlertPaceBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
+                                    <StackPanel Style="{StaticResource SettingsText}">
+                                        <TextBlock x:Name="UsageAlertPaceLabel" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="UsageAlertPaceHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource SettingsRow}">
+                                <DockPanel>
                                     <CheckBox x:Name="UsageAlertRestoredBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
                                     <StackPanel Style="{StaticResource SettingsText}">
                                         <TextBlock x:Name="UsageAlertRestoredLabel" TextWrapping="Wrap"/>

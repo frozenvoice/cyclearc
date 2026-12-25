@@ -101,6 +101,8 @@ public sealed class AppSettings
     }
     // Once a limit announced as used up has room again in a new period.
     public bool UsageAlertRestoredEnabled { get; set; } = true;
+    // Once per period when the current pace uses a limit up well before its reset.
+    public bool UsageAlertPaceEnabled { get; set; } = true;
     public Dictionary<string, string> UsageAlertMarks { get; set; } = new(StringComparer.Ordinal);
     public bool NotifyAt20 { get; set; } = true;
     public bool NotifyAt10 { get; set; } = true;

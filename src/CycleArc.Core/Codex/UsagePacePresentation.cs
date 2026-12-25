@@ -98,6 +98,21 @@ public static class UsagePacePresentation
         return new UsagePace(tight ? UsagePaceTone.Tight : UsagePaceTone.Ahead, even, null, atReset, summary, marker);
     }
 
+    // Early in a window a short burst projects far ahead, and a limit that lasts almost until its
+    // reset costs little. The popup still states those; only a clear case interrupts or marks.
+    private const double WarningUsedPercent = 30;
+    private const double WarningGapShare = 0.10;
+
+    /// <summary>
+    /// The pace when it deserves attention outside the popup: at least 30% is used and the limit
+    /// runs out before its reset by at least 10% of the window. Null otherwise.
+    /// </summary>
+    public static UsagePace? Warning(CodexQuotaSnapshot snapshot, CodexQuotaWindow? window, DateTimeOffset now) =>
+        From(snapshot, window, now) is { Tone: UsagePaceTone.RunsOut, RunsOutAt: { } runsOutAt } pace
+            && window!.UsedPercent >= WarningUsedPercent
+            && (window.ResetsAt!.Value - runsOutAt).TotalMinutes >= window.WindowDurationMinutes!.Value * WarningGapShare
+                ? pace : null;
+
     // "38m", "2h 5m", "3d 4h": the gap alone, without "left" or "in".
     internal static string Span(TimeSpan span)
     {

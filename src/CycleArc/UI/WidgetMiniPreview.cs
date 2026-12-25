@@ -74,7 +74,7 @@ internal sealed class WidgetMiniPreview
             var value = Text(limit.ShownText, "TextBrush", FontWeights.SemiBold, 11);
             value.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             Add(value, row, 3);
-            var reset = Text(limit.ResetText, "MutedBrush", FontWeights.Normal, 11);
+            var reset = Text(limit.ShownResetText, limit.RunsOutEarly ? "NearLimitTextBrush" : "MutedBrush", FontWeights.Normal, 11);
             reset.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
             Add(reset, row, 5);
         }

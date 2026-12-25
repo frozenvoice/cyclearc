@@ -76,6 +76,11 @@ public partial class SettingsWindow : Window
         UsageAlertRestoredHint.Text = UiText.T("After a used-up alert, notify once when the next period has room.",
             "모두 썼다는 알림 후 다음 기간에 여유가 생기면 한 번 알립니다.");
         UsageAlertRestoredBox.IsChecked = settings.UsageAlertRestoredEnabled;
+        UsageAlertPaceLabel.Text = UiText.T("When a limit may run out before its reset", "리셋 전에 소진될 것 같을 때");
+        UsageAlertPaceHint.Text = UiText.T("Judged from the pace so far, once per limit and period. Not available for Cursor.",
+            "지금까지의 사용 속도로 판단해 한도·기간마다 한 번 알립니다. Cursor는 지원하지 않습니다.");
+        UsageAlertPaceBox.IsChecked = settings.UsageAlertPaceEnabled;
+        SetName(UsageAlertPaceBox, UsageAlertPaceLabel.Text);
         SetName(UsageAlertThresholdBox, UsageAlertThresholdLabel.Text);
         SetName(UsageAlertRestoredBox, UsageAlertRestoredLabel.Text);
         CursorActivityLabel.Text = UiText.T("Show the model of the last Cursor request on this PC", "이 PC의 최근 Cursor 요청 모델 표시");
@@ -144,8 +149,8 @@ public partial class SettingsWindow : Window
             minutes == 1 ? UiText.T("1 minute", "1분") : UiText.T($"{minutes} minutes", $"{minutes}분")).ToArray();
         RefreshIntervalBox.SelectedIndex = AppSettings.CodexRefreshIntervals.ToList().IndexOf(settings.CodexRefreshIntervalMinutes);
         SetName(RefreshIntervalBox, RefreshScheduleTitle.Text);
-        RefreshScheduleHint.Text = UiText.T("Checks every account this often. No Claude Code model request is needed.",
-            "이 간격으로 모든 계정을 확인합니다. Claude Code 모델 요청은 쓰지 않습니다.");
+        RefreshScheduleHint.Text = UiText.T("Checks every account this often, and pauses while Windows is locked. No Claude Code model request is needed.",
+            "이 간격으로 모든 계정을 확인하고, Windows가 잠긴 동안에는 쉽니다. Claude Code 모델 요청은 쓰지 않습니다.");
         LogsButton.Content = UiText.T("Open logs", "로그 열기");
         SaveButton.Content = new System.Windows.Controls.TextBlock
         {
@@ -213,6 +218,7 @@ public partial class SettingsWindow : Window
         || (UsageAlertsBox.IsChecked == true) != _settings.UsageAlertsEnabled
         || EditedAlertThreshold != _settings.UsageAlertNearLimitPercent
         || (UsageAlertRestoredBox.IsChecked == true) != _settings.UsageAlertRestoredEnabled
+        || (UsageAlertPaceBox.IsChecked == true) != _settings.UsageAlertPaceEnabled
         || (CursorActivityBox.IsChecked == true) != _settings.CursorActivityEnabled;
 
     private void ShowAlertThresholds(int selected)
@@ -311,6 +317,7 @@ public partial class SettingsWindow : Window
         _settings.UsageAlertsEnabled = UsageAlertsBox.IsChecked == true;
         _settings.UsageAlertNearLimitPercent = EditedAlertThreshold;
         _settings.UsageAlertRestoredEnabled = UsageAlertRestoredBox.IsChecked == true;
+        _settings.UsageAlertPaceEnabled = UsageAlertPaceBox.IsChecked == true;
         _settings.CursorActivityEnabled = CursorActivityBox.IsChecked == true;
         CommitMonitoringSettings();
         if (!_settings.SnapWindowsToScreenEdges) _settings.ClearWindowEdgeAnchors();

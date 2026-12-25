@@ -534,7 +534,8 @@ public sealed class WidgetAccountModuleView : Border
     {
         var periods = model.Periods.Select(period =>
             $"{period.PeriodLabel} {period.CadenceLabel} {period.ShownText}"
-            + (string.IsNullOrEmpty(period.ResetText) ? "" : $" · {UiText.WidgetReset} {period.ResetText}"));
+            + (string.IsNullOrEmpty(period.ResetText) ? "" : $" · {UiText.WidgetReset} {period.ResetText}")
+            + (period.PaceWarning is null ? "" : $" · {period.PaceWarning}"));
         return string.Join(" · ", new[]
         {
             model.DisplayName,
@@ -703,11 +704,14 @@ public sealed class WidgetPeriodLineView : StackPanel
             UsageRingBand.NearLimit => "NearLimitTextBrush",
             _ => "TextBrush"
         });
-        ResetText.Text = line.ResetText;
+        ResetText.Text = line.ShownResetText;
+        ResetText.SetResourceReference(TextBlock.ForegroundProperty, line.PaceWarning is null ? "MutedBrush" : "NearLimitTextBrush");
         ResetText.Visibility = string.IsNullOrEmpty(line.ResetText) || (isCursor && !startsGroup)
             ? Visibility.Collapsed : Visibility.Visible;
         // The countdown stays readable; the exact local reset time is one hover away.
-        ResetText.ToolTip = line.ResetTooltip is null ? null : UiText.WidgetReset + " " + line.ResetTooltip;
+        var resetTip = line.ResetTooltip is null ? null : UiText.WidgetReset + " " + line.ResetTooltip;
+        ResetText.ToolTip = line.PaceWarning is null ? resetTip
+            : resetTip is null ? line.PaceWarning : line.PaceWarning + Environment.NewLine + resetTip;
         ToolTip = line.Tooltip;
         PeriodText.ToolTip = !line.IsRepresentative ? null
             : (isCursor ? UiText.T("Shown in the ring as the representative limit. It does not mean the model used last.",

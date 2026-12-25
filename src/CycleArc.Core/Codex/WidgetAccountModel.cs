@@ -33,6 +33,25 @@ public sealed record WidgetPeriodLine(
     public UsageRingBand? Band { get; init; }
     // One-unit countdown for the mini widget; ResetText and the tooltip keep the full wording.
     public string ShortResetText { get; init; } = CodexDeadlineFormatting.NoShortReset;
+    /// Marks a countdown this limit is not expected to last until. The words are in PaceWarning.
+    public const string PaceMark = "↘ ";
+    /// The popup's pace sentence when the limit runs out well before its reset; otherwise null.
+    public string? PaceWarning { get; init; }
+
+    /// <summary>
+    /// The countdown as drawn. The mark takes the place of "in" / "후", so a warned row needs no
+    /// more width than a plain one and never wraps because of it.
+    /// </summary>
+    public string ShownResetText
+    {
+        get
+        {
+            if (PaceWarning is null || string.IsNullOrEmpty(ResetText)) return ResetText;
+            var bare = ResetText.StartsWith("in ", StringComparison.Ordinal) ? ResetText[3..]
+                : ResetText.EndsWith(" 후", StringComparison.Ordinal) ? ResetText[..^2] : ResetText;
+            return PaceMark + bare;
+        }
+    }
 }
 
 /// <summary>
@@ -195,7 +214,8 @@ public sealed record WidgetAccountModel(
             BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(UsagePercentFormatting.EffectiveUsedPercent(window, snapshot))),
             Band = LimitBand(window, snapshot),
             ShortResetText = window.ResetObservation is null ? CodexDeadlineFormatting.ShortReset(window.ResetsAt, at)
-                : ClaudeResetPresentation.ShortCountdown(window, at)
+                : ClaudeResetPresentation.ShortCountdown(window, at),
+            PaceWarning = UsagePacePresentation.Warning(snapshot, window, at)?.Text
         }).ToArray();
     }
 

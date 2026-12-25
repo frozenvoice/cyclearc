@@ -237,6 +237,62 @@ public class UsageAlertsTests
         Assert.True(body.IndexOf("busy", StringComparison.Ordinal) < body.IndexOf("restored", StringComparison.Ordinal));
     }
 
+    private static readonly DateTimeOffset PaceNow = new(2030, 1, 1, 10, 0, 0, TimeSpan.Zero);
+
+    // Three hours into a five-hour window unless the reset says otherwise.
+    private static CodexAccountView Paced(double used, DateTimeOffset? reset = null, DateTimeOffset? checkedAt = null)
+    {
+        var account = Account("work", used, reset ?? PaceNow.AddHours(2));
+        var window = account.Snapshot.Windows[0] with { WindowDurationMinutes = 300, Kind = CodexWindowKind.FiveHour };
+        return account with { Snapshot = account.Snapshot with
+            { LastAttemptedRefresh = checkedAt ?? PaceNow, LastSuccessfulRefresh = checkedAt ?? PaceNow, Windows = [window] } };
+    }
+
+    [Fact]
+    public void AnEarlyEndIsAnnouncedOncePerPeriodAcrossRestarts()
+    {
+        var (first, marks) = UsageAlerts.Evaluate([Paced(75)], null, now: PaceNow);
+        var alert = Assert.Single(first);
+        Assert.NotNull(alert.PaceText);
+        Assert.Contains(alert.PaceText, alert.Body);
+        Assert.Contains("run out early", alert.Title);
+
+        var saved = new Dictionary<string, string>(marks);
+        var (again, kept) = UsageAlerts.Evaluate([Paced(78, PaceNow.AddHours(2).AddSeconds(30))], saved, now: PaceNow.AddMinutes(5));
+        Assert.Empty(again);
+        // A pace that eases and returns within the period stays announced.
+        var (eased, afterEase) = UsageAlerts.Evaluate([Paced(40)], kept, now: PaceNow);
+        Assert.Empty(eased);
+        Assert.Empty(UsageAlerts.Evaluate([Paced(75)], afterEase, now: PaceNow).Alerts);
+
+        var nextCheck = PaceNow.AddHours(5);
+        var (next, _) = UsageAlerts.Evaluate([Paced(75, PaceNow.AddHours(7), nextCheck)], afterEase, now: nextCheck);
+        Assert.NotNull(Assert.Single(next).PaceText);
+    }
+
+    [Fact]
+    public void AnEarlyEndDoesNotHoldBackTheLevelAlertsOrFollowThem()
+    {
+        var (_, marks) = UsageAlerts.Evaluate([Paced(75)], null, now: PaceNow);
+        var (near, _) = UsageAlerts.Evaluate([Paced(90)], marks, now: PaceNow);
+        var level = Assert.Single(near);
+        Assert.Equal(UsageAlertLevel.NearLimit, level.Level);
+        Assert.Null(level.PaceText);
+
+        var (direct, directMarks) = UsageAlerts.Evaluate([Paced(90)], null, now: PaceNow);
+        Assert.Null(Assert.Single(direct).PaceText);
+        // Within the period the near-limit alert has already said more.
+        Assert.Empty(UsageAlerts.Evaluate([Paced(80)], directMarks, now: PaceNow).Alerts);
+    }
+
+    [Fact]
+    public void TheEarlyEndAlertCanBeTurnedOffAlone()
+    {
+        var off = new UsageAlertOptions(NotifyPace: false);
+        Assert.Empty(UsageAlerts.Evaluate([Paced(75)], null, off, PaceNow).Alerts);
+        Assert.Equal(UsageAlertLevel.NearLimit, Assert.Single(UsageAlerts.Evaluate([Paced(90)], null, off, PaceNow).Alerts).Level);
+    }
+
     private static CodexAccountView Account(string id, double? used, DateTimeOffset? reset) =>
         new(new CodexAccountProfile(id, "", id) { Provider = UsageProviderId.Codex },
             CodexQuotaSnapshot.Empty(CodexQuotaStatus.Available) with
