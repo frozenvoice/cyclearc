@@ -2,6 +2,12 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.16.0 release preparation (2026-12-26 Asia/Seoul): the full local gate `dev-run.ps1 -NoLaunch` passed
+  (exit 0) on the release source with synthetic accounts at 125% host DPI, including all 1,921 unit tests,
+  `[ui-smoke] COMPLETE all default suites`, packaging and package-verify. Only this entry was added afterwards.
+  - The popup and the pictured settings tabs did not change, so the documentation previews stay those of 0.15.0.
+  - The hosted `Windows` run for the released commit is selected separately by `Release.ps1 -FullRunId`.
+  - Not verified locally: a real installed update, a real lock and unlock, a displayed notification, or real accounts.
 - Early-end alert and widget mark, and no scheduled checks while locked (2026-12-26 Asia/Seoul), development source:
   - Change: a limit that its pace so far uses up well before the reset (at least 30% used, ending at least 10% of the
     window early) is announced once per period (**Settings → Connection**, on by default) and its countdown is orange
