@@ -2,6 +2,12 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- CycleArc 0.16.0 published (2026-12-26 Asia/Seoul) from `0054370a`: hosted run 51829892301 (all five jobs) and the
+  `Release.ps1` preflight passed on that commit.
+  - The published Setup.exe was installed over a local 0.15.0 build on one working PC: the installed file matches the
+    released package, the desktop answered as 0.16.0, and Setup left the account list and settings unchanged.
+    This was a Setup install, not an in-app update; a real lock and unlock, a displayed early run-out notification
+    and screens with real accounts were not checked.
 - CycleArc 0.16.0 release preparation (2026-12-26 Asia/Seoul): the full local gate `dev-run.ps1 -NoLaunch` passed
   (exit 0) on the release source with synthetic accounts at 125% host DPI, including all 1,921 unit tests,
   `[ui-smoke] COMPLETE all default suites`, packaging and package-verify. Only this entry was added afterwards.
