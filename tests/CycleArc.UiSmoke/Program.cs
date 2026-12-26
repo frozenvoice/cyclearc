@@ -142,7 +142,7 @@ internal static class Program
                 DesktopInstanceProcessChecks.RunUiChecks();
                 return 0;
             }
-            if (args is ["--updates"]) { UpdateUiChecks.Run(); return 0; }
+            if (args is ["--updates"]) { UpdatePreparationChecks.Run(); UpdateUiChecks.Run(); return 0; }
             if (args is ["--portable-ui"]) { PortableUiChecks.Run(); return 0; }
             if (args is ["--managed-startup-ui-child", "on"] or ["--managed-startup-ui-child", "off"])
                 return ManagedStartupChecks.RunUiChild(args[1] == "on");
@@ -435,6 +435,7 @@ internal static class Program
             Begin("shutdown");
             ShutdownChecks.Run();
             Begin("updates");
+            UpdatePreparationChecks.Run();
             UpdateUiChecks.Run();
             Begin("portable-distribution-ui");
             PortableUiChecks.Run();

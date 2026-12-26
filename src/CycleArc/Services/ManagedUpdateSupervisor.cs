@@ -30,20 +30,50 @@ internal static class ManagedUpdateSupervisor
         if (!SamePath(Environment.ProcessPath, currentExecutable))
             throw new IOException("Only the running managed installation can apply this update.");
         CleanupCompleted();
-        Directory.CreateDirectory(RecoveryRoot);
-        RejectRedirected(RecoveryRoot);
-        var directory = Path.Combine(RecoveryRoot, Guid.NewGuid().ToString("N"));
+        PrepareHandoff(RecoveryRoot, installationRoot, packageFileName, packageSize, packageSha256,
+            targetVersion, currentVersion, File.WriteAllText,
+            (helperPath, jobPath) => Start(helperPath, Argument, jobPath));
+    }
+
+    // The root, job writer and helper start are parameters so checks can fail each step in an
+    // isolated directory without launching a process or touching a real installation.
+    internal static void PrepareHandoff(string recoveryRoot, string installationRoot, string packageFileName,
+        long packageSize, string packageSha256, string targetVersion, string currentVersion,
+        Action<string, string> writeJob, Func<string, string, Process> startHelper, Action<TimeSpan>? retryDelay = null)
+    {
+        Directory.CreateDirectory(recoveryRoot);
+        RejectRedirected(recoveryRoot);
+        var directory = Path.Combine(recoveryRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        var snapshot = UpdateRecoverySnapshot.Create(installationRoot, Path.Combine(directory, "snapshot"), currentVersion);
-        var packages = Path.Combine(installationRoot, "packages");
-        UpdatePackageVerifier.VerifyAsync(packages, packageFileName, packageSize, packageSha256).GetAwaiter().GetResult();
-        using var process = Process.GetCurrentProcess();
-        var job = new Job(snapshot, packageFileName, packageSize, packageSha256, targetVersion,
-            ReadPackageExecutableHash(Path.Combine(packages, packageFileName)),
-            process.Id, process.StartTime.ToUniversalTime().Ticks, UiText.IsKorean);
         var jobPath = Path.Combine(directory, "job.json");
-        File.WriteAllText(jobPath, JsonSerializer.Serialize(job));
-        using var helper = Start(Path.Combine(snapshot.SnapshotDirectory, "CycleArc.exe"), Argument, jobPath);
+        UpdateRecoverySnapshot? snapshot = null;
+        try
+        {
+            snapshot = UpdateRecoverySnapshot.Create(installationRoot, Path.Combine(directory, "snapshot"), currentVersion);
+            var packages = Path.Combine(installationRoot, "packages");
+            UpdatePackageVerifier.VerifyAsync(packages, packageFileName, packageSize, packageSha256).GetAwaiter().GetResult();
+            using var process = Process.GetCurrentProcess();
+            var job = new Job(snapshot, packageFileName, packageSize, packageSha256, targetVersion,
+                ReadPackageExecutableHash(Path.Combine(packages, packageFileName)),
+                process.Id, process.StartTime.ToUniversalTime().Ticks, UiText.IsKorean);
+            writeJob(jobPath, JsonSerializer.Serialize(job));
+        }
+        catch
+        {
+            DiscardUnstarted(directory, snapshot, retryDelay ?? Thread.Sleep);
+            throw;
+        }
+
+        Process started;
+        try { started = startHelper(Path.Combine(snapshot.SnapshotDirectory, "CycleArc.exe"), jobPath); }
+        catch (Win32Exception)
+        {
+            // Windows refused to create the process. Any other failure leaves that uncertain,
+            // so the copy is kept.
+            DiscardUnstarted(directory, snapshot, retryDelay ?? Thread.Sleep);
+            throw;
+        }
+        using var helper = started;
         // The app keeps running unless its recovery supervisor has validated the job.
         var elapsed = Stopwatch.StartNew();
         while (elapsed.Elapsed < TimeSpan.FromSeconds(20))
@@ -55,6 +85,64 @@ internal static class ManagedUpdateSupervisor
         helper.Kill();
         helper.WaitForExit(10000);
         throw new IOException("The recovery helper did not become ready.");
+    }
+
+    /// <summary>
+    /// Removes a preparation that never reached a helper, so nothing can have changed the
+    /// installation and its copy has nothing to recover. Only the job and the exact files the
+    /// snapshot recorded are ours; anything else, redirected or in use keeps the whole directory.
+    /// </summary>
+    private static void DiscardUnstarted(string directory, UpdateRecoverySnapshot? snapshot, Action<TimeSpan> retryDelay)
+    {
+        try
+        {
+            RejectRedirected(directory);
+            if (snapshot is not null)
+            {
+                var jobPath = Path.Combine(directory, "job.json");
+                var files = snapshot.Files.Select(file => Path.Combine(snapshot.SnapshotDirectory, file.RelativePath)).ToList();
+                var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { snapshot.SnapshotDirectory };
+                foreach (var file in files)
+                    for (var parent = Path.GetDirectoryName(file); parent is not null && folders.Add(parent);
+                        parent = Path.GetDirectoryName(parent)) { }
+                for (var attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        RejectRedirected(directory);
+                        foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+                            if (!SamePath(path, snapshot.SnapshotDirectory) && !SamePath(path, jobPath)) return;
+                        if (Path.Exists(jobPath))
+                        {
+                            RejectRedirected(jobPath);
+                            CheckExclusive(jobPath);
+                        }
+                        snapshot.Verify();
+                        if (folders.Any(folder => Directory.EnumerateDirectories(folder).Any(child => !folders.Contains(child))))
+                            return;
+                        foreach (var file in files) CheckExclusive(file);
+                        break;
+                    }
+                    // Antivirus may briefly hold a new executable. Re-check ownership after every
+                    // sharing/lock violation. Never retry a partial deletion or a failed validation.
+                    catch (IOException ex) when (attempt < 3 && (ex.HResult & 0xffff) is 32 or 33)
+                    {
+                        retryDelay(TimeSpan.FromMilliseconds(100));
+                    }
+                }
+                File.Delete(jobPath);
+                foreach (var file in files) File.Delete(file);
+                foreach (var folder in folders.OrderByDescending(path => path.Length)) Directory.Delete(folder);
+            }
+            // Not recursive: whatever a failed capture could not remove itself is kept.
+            Directory.Delete(directory);
+        }
+        catch { /* Preserve the original preparation failure. */ }
+
+        static void CheckExclusive(string file)
+        {
+            using var handle = File.OpenHandle(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
     }
 
     internal static int Run(string jobPath)
