@@ -1,6 +1,9 @@
 using CycleArc.Codex;
 using CycleArc.Providers.Cursor;
 using CycleArc.Services;
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace CycleArc.Tests;
@@ -546,6 +549,356 @@ public sealed class CursorLifecycleTests
 
         Assert.Equal(Now, service.Snapshot.LastSuccessfulRefresh);
         Assert.Equal(data.Sample.Windows, service.Snapshot.Windows);
+    }
+
+    private const string CycleStart = "2029-12-15T00:00:00Z";
+    private const string CycleEnd = "2030-01-15T00:00:00Z";
+    private const string NextCycleEnd = "2030-02-15T00:00:00Z";
+    private const string PaidUsage = """
+        {"plan":{"used":1200,"limit":2000,"remaining":800,"autoPercentUsed":25,"apiPercentUsed":40},"onDemand":{"enabled":true,"used":450,"limit":2000,"remaining":1550}}
+        """;
+    private const string MalformedAmounts = """
+        {"plan":{"used":"bad","autoPercentUsed":3,"apiPercentUsed":4},"onDemand":{"enabled":true,"used":"bad"}}
+        """;
+
+    // Boundaries are compared as instants, and one matching boundary identifies the cycle.
+    [Theory]
+    [InlineData(CycleStart, CycleEnd)]
+    [InlineData("2029-12-15T09:00:00+09:00", "2030-01-15T09:00:00+09:00")]
+    [InlineData(null, CycleEnd)]
+    [InlineData(CycleStart, null)]
+    public async Task SameCycleKeepsAmountsWithTheirOriginalTimeAcrossRestart(string? start, string? end)
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+        await protocol.Collector().RefreshAsync(data.Binding, default);
+        data.Clock.UtcNow = Now.AddDays(1);
+        protocol.Summary = Summary(start, end, MalformedAmounts);
+        var refreshed = await protocol.Collector().RefreshAsync(data.Binding, default);
+
+        Assert.Null(refreshed.Failure);
+        var sample = protocol.Collector().ReadCached(data.Binding).Sample!;
+        Assert.Equal(data.Clock.UtcNow, sample.ObservedAt);
+        Assert.Equal(3, sample.Windows.Single(window => window.LimitId == "cursor-auto").UsedPercent);
+        Assert.Equal(12m, sample.PlanAmounts!.UsedAmount);
+        Assert.Equal(Now, sample.PlanAmounts.ObservedAt);
+        Assert.Equal("cursor-plan-amounts-unavailable", sample.PlanAmountsFailure);
+        var demand = sample.Windows.Single(window => window.LimitId == "cursor-on-demand");
+        Assert.Equal(4.50m, demand.UsedAmount);
+        Assert.Equal(Now, demand.AmountObservedAt);
+    }
+
+    // A new cycle, no cycle evidence, disagreeing boundaries, or a cycle that has already ended.
+    [Theory]
+    [InlineData(CycleEnd, NextCycleEnd, 15)]
+    [InlineData(null, NextCycleEnd, 15)]
+    [InlineData(CycleEnd, null, 15)]
+    [InlineData(null, null, 1)]
+    [InlineData(CycleStart, NextCycleEnd, 1)]
+    [InlineData(CycleStart, CycleEnd, 15)]
+    [InlineData(CycleStart, null, 15)]
+    public async Task AmountsAreNotCarriedWithoutProofOfTheSameOpenCycle(string? start, string? end, int days)
+    {
+        foreach (var usage in new[] { MalformedAmounts, """{"onDemand":null,"plan":null,"overall":{"used":100}}""" })
+        {
+            using var data = new Data();
+            using var protocol = new Protocol(data);
+            protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+            await protocol.Collector().RefreshAsync(data.Binding, default);
+            data.Clock.UtcNow = Now.AddDays(days);
+            protocol.Summary = Summary(start, end, usage);
+            var refreshed = await protocol.Collector().RefreshAsync(data.Binding, default);
+
+            Assert.Null(refreshed.Failure);
+            var sample = protocol.Collector().ReadCached(data.Binding).Sample!;
+            Assert.Null(sample.PlanAmounts);
+            Assert.DoesNotContain(sample.Windows, window => window.LimitId == "cursor-on-demand"
+                && (window.UsedAmount is not null || window.AmountObservedAt is not null));
+        }
+    }
+
+    [Fact]
+    public async Task APreviouslyDisabledOrUnlimitedLaneDoesNotMaskANewPercentage()
+    {
+        foreach (var oldState in new[] { "\"enabled\":false", "\"isUnlimited\":true",
+            "\"enabled\":false,\"used\":123", "\"isUnlimited\":true,\"limit\":1000" })
+        {
+            using var data = new Data();
+            using var protocol = new Protocol(data);
+            protocol.Summary = Summary(CycleStart, CycleEnd,
+                "{\"plan\":{\"autoPercentUsed\":2," + oldState + "},\"onDemand\":{" + oldState + "}}");
+            await protocol.Collector().RefreshAsync(data.Binding, default);
+            data.Clock.UtcNow = Now.AddMinutes(5);
+            protocol.Summary = Summary(CycleStart, CycleEnd, """
+                {"plan":{"enabled":true,"isUnlimited":false,"autoPercentUsed":3},
+                 "onDemand":{"enabled":true,"isUnlimited":false,"percentUsed":51}}
+                """);
+            await protocol.Collector().RefreshAsync(data.Binding, default);
+            var sample = protocol.Collector().ReadCached(data.Binding).Sample!;
+            var demand = sample.Windows.Single(w => w.LimitId == "cursor-on-demand");
+            Assert.True(demand.IsEnabled);
+            Assert.False(demand.IsUnlimited);
+            Assert.Equal(51, demand.UsedPercent);
+            Assert.Contains("%", CursorUsagePresentation.ShownText(demand));
+            Assert.Null(demand.UsedAmount);
+            Assert.Null(demand.LimitAmount);
+            Assert.True(sample.PlanAmounts!.IsEnabled);
+            Assert.False(sample.PlanAmounts.IsUnlimited);
+            Assert.Null(sample.PlanAmounts.UsedAmount);
+            Assert.Null(sample.PlanAmounts.LimitAmount);
+        }
+    }
+
+    [Fact]
+    public async Task RepeatedMissingEndDatesCannotExtendLastGoodAmountsPastTheirKnownEnd()
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+        await protocol.Collector().RefreshAsync(data.Binding, default);
+        data.Clock.UtcNow = Now.AddDays(1);
+        protocol.Summary = Summary(CycleStart, null, MalformedAmounts);
+        await protocol.Collector().RefreshAsync(data.Binding, default);
+        var kept = protocol.Collector().ReadCached(data.Binding).Sample!;
+        Assert.Equal(DateTimeOffset.Parse(CycleEnd), kept.BillingCycleEnd);
+        Assert.Equal(Now, kept.PlanAmounts!.ObservedAt);
+        Assert.Equal(Now, kept.Windows.Single(w => w.LimitId == "cursor-on-demand").AmountObservedAt);
+        data.Clock.UtcNow = DateTimeOffset.Parse(CycleEnd);
+        await protocol.Collector().RefreshAsync(data.Binding, default);
+        var expired = protocol.Collector().ReadCached(data.Binding).Sample!;
+        Assert.Null(expired.PlanAmounts);
+        Assert.Null(expired.Windows.Single(w => w.LimitId == "cursor-on-demand").UsedAmount);
+        Assert.Equal(3, expired.Windows.Single(w => w.LimitId == "cursor-auto").UsedPercent);
+    }
+
+    [Fact]
+    public async Task MissingCountersKeepOnlyOpenCycleMoneyAndTheNewReportedPercentage()
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+        var service = protocol.Service();
+        await service.RefreshLiveAsync(default);
+        data.Clock.UtcNow = Now.AddMinutes(5);
+        protocol.Summary = Summary(CycleStart, CycleEnd,
+            """{"plan":{"apiPercentUsed":4},"onDemand":{"percentUsed":51}}""");
+        await service.RefreshLiveAsync(default);
+        var kept = service.Snapshot.Windows.Single(w => w.LimitId == "cursor-on-demand");
+        Assert.Equal(51, kept.UsedPercent);
+        Assert.Equal(4.50m, kept.UsedAmount);
+        Assert.Equal(Now, kept.AmountObservedAt);
+        Assert.Equal("cursor-on-demand-not-provided", kept.AmountFailure);
+        Assert.Contains("%", CursorUsagePresentation.ShownText(kept));
+        Assert.DoesNotContain("$15.5", CycleArcPresentation.TrayTooltip(service.Snapshot));
+        Assert.Contains("$15.50", UsageCreditPresentation.Create(service.Snapshot, data.Clock.UtcNow).Tooltip);
+        Assert.Equal(Now, service.Snapshot.CursorPlanAmounts!.ObservedAt);
+        Assert.Equal("cursor-plan-amounts-not-provided", service.Snapshot.CursorPlanAmountsFailure);
+
+        data.Clock.UtcNow = DateTimeOffset.Parse(CycleEnd).AddMinutes(5);
+        protocol.Summary = Summary(CycleEnd, NextCycleEnd, """{"plan":{"autoPercentUsed":5,"apiPercentUsed":10}}""");
+        await service.RefreshLiveAsync(default);
+        var fresh = service.Snapshot;
+        Assert.DoesNotContain(fresh.Windows, w => w.LimitId == "cursor-on-demand");
+        Assert.Null(fresh.CursorPlanAmounts?.UsedAmount);
+        Assert.DoesNotContain("$4.50", UsageCreditPresentation.Create(fresh, data.Clock.UtcNow).Tooltip);
+        var auto = fresh.Windows.Single(w => w.LimitId == "cursor-auto");
+        Assert.Equal(DateTimeOffset.Parse(NextCycleEnd), auto.ResetsAt);
+        var account = new CodexAccountView(data.Profile, fresh) { IsConnected = true };
+        var overview = CycleArc.Providers.Usage.UsageAccountOverview.Create([account], data.Profile.Id);
+        Assert.Equal(data.Profile.Id, overview.SelectedId);
+        Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-auto") + " " + CursorUsagePresentation.ShownText(auto),
+            overview.Tooltip);
+        protocol.Status = HttpStatusCode.InternalServerError;
+        data.Clock.UtcNow = data.Clock.UtcNow.AddMinutes(5);
+        await service.RefreshLiveAsync(default);
+        var failed = service.Snapshot;
+        Assert.Equal(CodexQuotaStatus.Stale, failed.Status);
+        Assert.Equal(fresh.LastSuccessfulRefresh, failed.LastSuccessfulRefresh);
+        Assert.Null(failed.CursorPlanAmounts?.UsedAmount);
+        var tooltip = UsageCreditPresentation.Create(failed, data.Clock.UtcNow).Tooltip;
+        Assert.DoesNotContain("$0.00", tooltip);
+        Assert.DoesNotContain("$4.50", tooltip);
+    }
+
+    [Fact]
+    public async Task OlderCacheWithCrossCycleAmountsCannotShowThemAsCurrentOnRestartOrFailedRefresh()
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+        await protocol.Collector().RefreshAsync(data.Binding, default);
+        data.Clock.UtcNow = DateTimeOffset.Parse(CycleEnd).AddMinutes(5);
+        var cache = JsonNode.Parse(File.ReadAllText(data.CachePath))!;
+        var sample = cache["lastGood"]!;
+        sample["observedAt"] = data.Clock.UtcNow.ToString("O");
+        cache["lastAttempted"] = data.Clock.UtcNow.ToString("O");
+        sample["billingCycleStart"] = CycleEnd;
+        sample["billingCycleEnd"] = NextCycleEnd;
+        sample["planAmountsFailure"] = "cursor-plan-amounts-not-provided";
+        foreach (var window in sample["windows"]!.AsArray())
+        {
+            if (window!["limitId"]!.GetValue<string>() == "cursor-on-demand")
+                window["amountFailure"] = "cursor-on-demand-not-provided";
+            else window["resetsAt"] = NextCycleEnd;
+        }
+        File.WriteAllText(data.CachePath, cache.ToJsonString());
+
+        var service = protocol.Service();
+        Check(service.Snapshot);
+        protocol.Status = HttpStatusCode.ServiceUnavailable;
+        await service.RefreshLiveAsync(default);
+        Check(service.Snapshot);
+        Assert.Equal(CodexQuotaStatus.Stale, service.Snapshot.Status);
+
+        void Check(CodexQuotaSnapshot current)
+        {
+            Assert.Equal(25, current.Windows.Single(w => w.LimitId == "cursor-auto").UsedPercent);
+            Assert.Null(current.CursorPlanAmounts);
+            Assert.DoesNotContain(current.Windows, w => w.LimitId == "cursor-on-demand" && w.UsedAmount is not null);
+            var details = UsageCreditPresentation.Create(current, data.Clock.UtcNow);
+            Assert.DoesNotContain("$4.50", details.Tooltip);
+            Assert.DoesNotContain("$0.00", details.Tooltip);
+        }
+    }
+
+    [Fact]
+    public async Task AmountsAreNotCarriedWhenNeitherSampleReportsACycle()
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(null, null, PaidUsage);
+        var first = await protocol.Collector().RefreshAsync(data.Binding, default);
+        Assert.Equal(12m, first.Sample!.PlanAmounts!.UsedAmount);
+        data.Clock.UtcNow = Now.AddMinutes(5);
+        protocol.Summary = Summary(null, null, MalformedAmounts);
+        var second = await protocol.Collector().RefreshAsync(data.Binding, default);
+        Assert.Null(second.Sample!.PlanAmounts);
+        Assert.Null(second.Sample.Windows.Single(window => window.LimitId == "cursor-on-demand").UsedAmount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "{}", "cursor-live-request-failed")]
+    [InlineData(HttpStatusCode.OK, """{"individualUsage":{"plan":{"autoPercentUsed":-1,"apiPercentUsed":130,"totalPercentUsed":33}}}""", "cursor-live-unavailable")]
+    [InlineData(HttpStatusCode.OK, "{malformed", "cursor-live-unavailable")]
+    public async Task FailedRefreshKeepsTheWholeLastGoodSampleAndTimeInTheTray(HttpStatusCode status, string body, string failure)
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+        var service = protocol.Service();
+        await service.RefreshLiveAsync(default);
+        data.Clock.UtcNow = Now.AddMinutes(5);
+        (protocol.Status, protocol.Summary) = (status, body);
+        await service.RefreshLiveAsync(default);
+
+        Assert.Equal(CodexQuotaStatus.Stale, service.Snapshot.Status);
+        Assert.Equal(failure, service.Snapshot.TechnicalDetail);
+        Assert.Equal(Now, service.Snapshot.LastSuccessfulRefresh);
+        Assert.Equal(data.Clock.UtcNow, service.Snapshot.LastAttemptedRefresh);
+        var auto = service.Snapshot.Windows.Single(window => window.LimitId == "cursor-auto");
+        Assert.Equal(25, auto.UsedPercent);
+        Assert.Equal(12m, service.Snapshot.CursorPlanAmounts!.UsedAmount);
+        var tray = CycleArcPresentation.TrayTooltip(service.Snapshot);
+        Assert.Contains(CycleArcPresentation.StatusLabel(service.Snapshot), tray);
+        Assert.Contains(CursorUsagePresentation.UpdatedText(service.Snapshot), tray);
+        Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-auto") + " "
+            + CursorUsagePresentation.ShownText(auto), tray);
+    }
+
+    [Fact]
+    public async Task TrayShowsAMalformedSplitAsUnknownBesideItsValidPeer()
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd,
+            """{"plan":{"autoPercentUsed":25,"apiPercentUsed":140,"totalPercentUsed":33}}""");
+        var service = protocol.Service();
+        await service.RefreshLiveAsync(default);
+
+        Assert.Equal(CodexQuotaStatus.Available, service.Snapshot.Status);
+        var tray = CycleArcPresentation.TrayTooltip(service.Snapshot);
+        Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-auto") + " "
+            + CursorUsagePresentation.ShownText(service.Snapshot.Windows[0]), tray);
+        Assert.Contains(CursorUsagePresentation.QuotaDisplayLabel("cursor-api") + " ?", tray);
+        Assert.DoesNotContain(CursorUsagePresentation.QuotaDisplayLabel("cursor-plan"), tray);
+        Assert.True(tray.Length <= NotifyIconText.MaximumLength);
+    }
+
+    [Fact]
+    public async Task AnotherIdentityNeverInheritsAmountsFromTheSameCycle()
+    {
+        using var data = new Data();
+        using var protocol = new Protocol(data);
+        protocol.Summary = Summary(CycleStart, CycleEnd, PaidUsage);
+        await protocol.Collector().RefreshAsync(data.Binding, default);
+        data.Clock.UtcNow = Now.AddMinutes(5);
+        protocol.Subject = "other-account";
+        var mismatch = await protocol.Collector().RefreshAsync(data.Binding, default);
+        Assert.Equal("cursor-live-identity-mismatch", mismatch.Failure);
+        Assert.Null(mismatch.Sample);
+
+        data.Clock.UtcNow = Now.AddMinutes(10);
+        protocol.Subject = "cursor-account";
+        protocol.Summary = Summary(CycleStart, CycleEnd, MalformedAmounts);
+        var recovered = await protocol.Collector().RefreshAsync(data.Binding, default);
+        Assert.Null(recovered.Failure);
+        Assert.Null(recovered.Sample!.PlanAmounts);
+        Assert.Null(recovered.Sample.Windows.Single(window => window.LimitId == "cursor-on-demand").UsedAmount);
+    }
+
+    private static string Summary(string? start, string? end, string individual) => new JsonObject
+    {
+        ["billingCycleStart"] = start, ["billingCycleEnd"] = end, ["membershipType"] = "pro", ["limitType"] = "user",
+        ["individualUsage"] = JsonNode.Parse(individual), ["teamUsage"] = new JsonObject()
+    }.ToJsonString();
+
+    /// <summary>The production client over synthetic responses; nothing leaves the process.</summary>
+    private sealed class Protocol : HttpMessageHandler, ICursorAuthSource
+    {
+        private readonly Data _data;
+        private readonly HttpClient _http;
+        private readonly CursorUsageClient _client;
+
+        public Protocol(Data data)
+        {
+            _data = data;
+            _http = new(this, disposeHandler: false);
+            _client = new(this, _http, data.Clock);
+        }
+
+        public string Subject { get; set; } = "cursor-account";
+        public string Summary { get; set; } = "{}";
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
+        public CursorUsageCollector Collector() => new(_data.Accounts, _data.Profile.Id, _client, _data.Clock);
+        public CursorQuotaService Service() => new(_data.Accounts, _data.Profile, _client, Collector(), _data.Clock);
+
+        public CursorAuthRead Read()
+        {
+            static string Encode(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return new(Encode("{\"alg\":\"none\"}") + "." + Encode(JsonSerializer.Serialize(new
+                { sub = Subject, exp = Now.AddDays(90).ToUnixTimeSeconds() })) + ".sig");
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var (status, body) = request.RequestUri!.AbsolutePath switch
+            {
+                "/api/auth/me" => (HttpStatusCode.OK, JsonSerializer.Serialize(new { sub = Subject })),
+                "/api/usage-summary" => (Status, Summary),
+                _ => (HttpStatusCode.OK, "{\"includedLimitZero\":true}")
+            };
+            return Task.FromResult(new HttpResponseMessage(status)
+                { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { _client.Dispose(); _http.Dispose(); }
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class Data : IDisposable

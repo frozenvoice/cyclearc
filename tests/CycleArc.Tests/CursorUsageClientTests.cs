@@ -334,6 +334,124 @@ public sealed class CursorUsageClientTests
         Assert.Throws<InvalidDataException>(() => CursorUsageClient.ParseUsage(document.RootElement, Now));
     }
 
+    [Theory]
+    [InlineData("-0.1", "40", null, 40d)]
+    [InlineData("100.1", "40", null, 40d)]
+    [InlineData("\"25\"", "40", null, 40d)]
+    [InlineData("25", "101", 25d, null)]
+    [InlineData("25", "{}", 25d, null)]
+    public void MalformedSplitStaysUnknownWithoutHidingItsPeerOrUsingTheTotal(string auto, string api,
+        double? expectedAuto, double? expectedApi)
+    {
+        var sample = Parse("{\"individualUsage\":{\"plan\":{\"autoPercentUsed\":" + auto
+            + ",\"apiPercentUsed\":" + api + ",\"totalPercentUsed\":33}}}");
+
+        Assert.Equal(new[] { "cursor-auto", "cursor-api" }, sample.Windows.Select(window => window.LimitId));
+        Assert.Equal(expectedAuto, sample.Windows[0].UsedPercent);
+        Assert.Equal(expectedApi, sample.Windows[1].UsedPercent);
+        Assert.True(CursorUsageCollector.ValidSample(sample, Now));
+    }
+
+    [Fact]
+    public void TwoMalformedSplitsKeepValidSpendAndNeverBecomeThePlanTotal()
+    {
+        var sample = Parse("""
+            {"individualUsage":{"plan":{"autoPercentUsed":-1,"apiPercentUsed":130,"totalPercentUsed":33},
+             "onDemand":{"enabled":true,"used":450,"limit":2000,"remaining":1550}}}
+            """);
+
+        Assert.DoesNotContain(sample.Windows, window => window.LimitId == "cursor-plan");
+        Assert.All(sample.Windows, window => Assert.Null(window.UsedPercent));
+        Assert.Equal(4.50m, sample.Windows.Single(window => window.LimitId == "cursor-on-demand").UsedAmount);
+    }
+
+    [Theory]
+    [InlineData("""{"individualUsage":{"plan":{"autoPercentUsed":-1,"apiPercentUsed":130,"totalPercentUsed":33}}}""")]
+    [InlineData("""{"individualUsage":{"plan":{"totalPercentUsed":101}}}""")]
+    [InlineData("""{"individualUsage":{"plan":"bad"},"teamUsage":{"pooled":{"used":1,"limit":2}}}""")]
+    [InlineData("""{"individualUsage":{"overall":[]},"teamUsage":{"pooled":"bad"}}""")]
+    [InlineData("""{"teamUsage":"bad"}""")]
+    [InlineData("""{"billingCycleEnd":"not-a-date","individualUsage":{"plan":{"autoPercentUsed":25}}}""")]
+    [InlineData("""{"billingCycleStart":"2030-02-01","billingCycleEnd":"2030-01-01","individualUsage":{"plan":{"autoPercentUsed":25}}}""")]
+    [InlineData("""{"teamUsage":{"pooled":{"percentUsed":-1}}}""")]
+    [InlineData("""{"individualUsage":{"onDemand":{"percentUsed":"broken"}}}""")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public void UnusableOrInvalidRequiredResponseIsRejected(string body) =>
+        Assert.Throws<InvalidDataException>(() => Parse(body));
+
+    [Theory]
+    [InlineData("cursor-team-pool", "\"bad\"", "{\"used\":100}", "{\"used\":200}")]
+    [InlineData("cursor-team-pool", "{\"used\":\"bad\"}", "{\"used\":100}", "{\"used\":200}")]
+    [InlineData("cursor-team-on-demand", "{\"used\":300}", "{\"enabled\":1}", "{\"used\":200}")]
+    [InlineData("cursor-overall", "{\"used\":300}", "{\"used\":100}", "{\"limit\":-1}")]
+    public void MalformedOptionalBudgetIsIsolatedFromEveryPeer(string broken, string pooled, string teamDemand, string overall)
+    {
+        var sample = Parse("{\"individualUsage\":{\"plan\":{\"autoPercentUsed\":25,\"apiPercentUsed\":40},\"overall\":" + overall
+            + "},\"teamUsage\":{\"pooled\":" + pooled + ",\"onDemand\":" + teamDemand + "}}");
+
+        var failed = Assert.Single(sample.Windows, window => window.AmountFailure is not null);
+        Assert.Equal(broken, failed.LimitId);
+        Assert.Equal(broken + "-unavailable", failed.AmountFailure);
+        Assert.Null(failed.UsedAmount);
+        Assert.Null(failed.LimitAmount);
+        Assert.Equal(5, sample.Windows.Count);
+        Assert.Equal(2, sample.Windows.Count(window => window.UsedAmount is not null));
+        Assert.Equal(25, sample.Windows.Single(window => window.LimitId == "cursor-auto").UsedPercent);
+        Assert.Equal(40, sample.Windows.Single(window => window.LimitId == "cursor-api").UsedPercent);
+        Assert.True(CursorUsageCollector.ValidSample(sample, Now));
+    }
+
+    [Fact]
+    public void MalformedTeamContainerKeepsPersonalAllowances()
+    {
+        var sample = Parse("""{"individualUsage":{"plan":{"autoPercentUsed":25}},"teamUsage":"bad"}""");
+        Assert.Equal(25, sample.Windows.Single(window => window.LimitId == "cursor-auto").UsedPercent);
+        Assert.DoesNotContain(sample.Windows, window => window.LimitId!.StartsWith("cursor-team", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MalformedMoneyDoesNotActivateInactiveOrUnlimitedBudgets()
+    {
+        var sample = Parse("""
+            {"individualUsage":{"onDemand":{"enabled":false,"used":"bad","percentUsed":95}},
+             "teamUsage":{"pooled":{"isUnlimited":true,"used":"bad","percentUsed":100}}}
+            """);
+        var personal = sample.Windows.Single(w => w.LimitId == "cursor-on-demand");
+        Assert.False(personal.IsEnabled);
+        Assert.Equal("cursor-on-demand-unavailable", personal.AmountFailure);
+        var pool = sample.Windows.Single(w => w.LimitId == "cursor-team-pool");
+        Assert.True(pool.IsUnlimited);
+        Assert.Equal("cursor-team-pool-unavailable", pool.AmountFailure);
+    }
+
+    [Fact]
+    public void OptionalBudgetPercentageAndMoneyFailIndependentlyAndCentsConvertOnce()
+    {
+        var sample = Parse("""
+            {"individualUsage":{"overall":{"used":125,"limit":1000,"remaining":-50,"percentUsed":112.5}},
+             "teamUsage":{"pooled":{"used":"bad","percentUsed":60}}}
+            """);
+
+        var overall = sample.Windows.Single(window => window.LimitId == "cursor-overall");
+        Assert.Null(overall.UsedPercent);
+        Assert.Null(overall.AmountFailure);
+        Assert.Equal(1.25m, overall.UsedAmount);
+        Assert.Equal(10m, overall.LimitAmount);
+        Assert.Equal(-0.50m, overall.RemainingAmount);
+        Assert.Equal("USD", overall.Unit);
+        var pool = sample.Windows.Single(window => window.LimitId == "cursor-team-pool");
+        Assert.Equal(60, pool.UsedPercent);
+        Assert.Null(pool.UsedAmount);
+        Assert.Equal("cursor-team-pool-unavailable", pool.AmountFailure);
+    }
+
+    private static CursorUsageSample Parse(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return CursorUsageClient.ParseUsage(document.RootElement, Now);
+    }
+
     private CursorConnectionBinding Binding() => new(1, Guid.NewGuid().ToString("N"),
         CursorIdentity.Fingerprint(Email, "auth0|" + Account)!, Now.AddDays(-1), Guid.NewGuid().ToString("N"));
 

@@ -94,8 +94,9 @@ public static class ClaudeUsagePresentation
                     "CycleArc 새로고침을 다시 시도하세요. Claude 서버 직접 한도 조회에 실패했으며 모델 요청은 필요하지 않습니다."),
                 "claude-live-unavailable" => UiText.T("Open Claude Desktop, sign in to the intended account, then retry CycleArc refresh. The quota check does not run a model request.",
                     "Claude Desktop을 열고 사용할 계정으로 로그인한 뒤 CycleArc 새로고침을 다시 시도하세요. 한도 조회에는 모델 요청을 실행하지 않습니다."),
-                "claude-auth-required" or "claude-identity-mismatch" => UiText.T("Reauthenticate this Claude profile, sign in to the same account in Claude Desktop, then refresh CycleArc.",
-                    "이 Claude 프로필을 다시 인증하고 Claude Desktop에 같은 계정으로 로그인한 뒤 CycleArc를 새로고침하세요."),
+                "claude-auth-required" or "claude-identity-mismatch" => UiText.T(
+                    "Choose “Sign in again” for this profile.\nSign in to the same account in Claude Desktop, then refresh.",
+                    "이 프로필에서 ‘다시 로그인’을 선택하세요.\nClaude Desktop에도 같은 계정으로 로그인한 뒤 새로고침하세요."),
                 "claude-request-failed" => UiText.T("Retry CycleArc refresh. If you use Claude Code, check its terminal if the failure continues.",
                     "CycleArc 새로고침을 다시 시도하세요. Claude Code를 사용 중이고 오류가 계속되면 해당 터미널을 확인하세요."),
                 "claude-desktop-unavailable" => UiText.T("Desktop usage history is unavailable. Sign in to the same account in Claude Desktop, then refresh CycleArc for a server check.",

@@ -197,6 +197,66 @@ public sealed class UsageHistoryTests : IDisposable
     }
 
     [Fact]
+    public void ResetJitterAndAMissingResetAreNotNewPeriods()
+    {
+        var store = Store();
+        var end = Now.AddHours(5);
+        DateTimeOffset?[] resets = [end, end.AddSeconds(30), end.AddSeconds(-30), null, end, end.AddMinutes(10)];
+        for (var i = 0; i < resets.Length; i++)
+            store.Record([WithReset(Now.AddMinutes(i), 25 + i, resets[i])], Now.AddMinutes(i));
+        var points = Points(store, resets.Length);
+        Assert.Equal(resets, points.Select(p => p.PeriodEndsAt));
+        Assert.All(points, p => Assert.Equal(UsageHistoryDiscontinuity.None, p.Discontinuity));
+    }
+
+    [Fact]
+    public void JitterAloneIsNotAChangedMeasurement()
+    {
+        var store = Store();
+        var end = Now.AddHours(5);
+        store.Record([WithReset(Now, 25, end)], Now);
+        store.Record([WithReset(Now.AddMinutes(1), 25, end.AddSeconds(30))], Now.AddMinutes(1));
+        store.Record([WithReset(Now.AddMinutes(2), 25, null)], Now.AddMinutes(2));
+        Assert.Single(Points(store, 2));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.5)]   // The missing reset replaces the first point within its minute.
+    public void ARealNewPeriodIsMarkedEvenAfterAMissingReset(double minutes)
+    {
+        var store = Store();
+        var end = Now.AddHours(5);
+        store.Record([WithReset(Now, 25, end)], Now);
+        store.Record([WithReset(Now.AddMinutes(minutes), 26, null)], Now.AddMinutes(minutes));
+        store.Record([WithReset(Now.AddMinutes(3), 27, end.AddHours(5))], Now.AddMinutes(3));
+        Assert.Equal(UsageHistoryDiscontinuity.PeriodChanged, Points(store, 3).Last().Discontinuity);
+    }
+
+    [Fact]
+    public void AFirstReportedResetIsKeptSoTheNextPeriodCanBeRecognized()
+    {
+        var store = Store();
+        var end = Now.AddHours(5);
+        store.Record([WithReset(Now, 25, null)], Now);
+        store.Record([WithReset(Now.AddMinutes(1), 25, end)], Now.AddMinutes(1));
+        store.Record([WithReset(Now.AddMinutes(2), 25, end.AddMinutes(11))], Now.AddMinutes(2));
+        Assert.Equal([UsageHistoryDiscontinuity.None, UsageHistoryDiscontinuity.None, UsageHistoryDiscontinuity.PeriodChanged],
+            Points(store, 2).Select(p => p.Discontinuity));
+    }
+
+    [Fact]
+    public void JitterDoesNotHideAGapOrADecrease()
+    {
+        var store = Store();
+        var end = Now.AddHours(5);
+        store.Record([WithReset(Now, 25, end)], Now);
+        store.Record([WithReset(Now.AddMinutes(31), 20, end.AddSeconds(30))], Now.AddMinutes(31));
+        Assert.Equal(UsageHistoryDiscontinuity.Gap | UsageHistoryDiscontinuity.CumulativeDecreased,
+            Points(store, 31).Last().Discontinuity);
+    }
+
+    [Fact]
     public void CorruptOversizedOrWrongKeyPrimaryRecoversValidatedBackup()
     {
         var store = Store();
@@ -383,6 +443,16 @@ public sealed class UsageHistoryTests : IDisposable
             Assert.Equal("history-write-unavailable", view.StorageWarning);
         });
     }
+
+    private static CodexAccountView WithReset(DateTimeOffset at, double percent, DateTimeOffset? resetsAt)
+    {
+        var account = Account(at, percent);
+        return account with { Snapshot = account.Snapshot with
+            { Windows = [account.Snapshot.Windows[0] with { ResetsAt = resetsAt }] } };
+    }
+
+    private static IReadOnlyList<UsageHistoryPoint> Points(UsageHistoryStore store, int minutes) =>
+        store.Read(Account(Now), TimeSpan.FromDays(1), Now.AddMinutes(minutes)).Points;
 
     private static CodexAccountView Account(DateTimeOffset at, double percent = 25, decimal? credits = null,
         UsageProviderId provider = UsageProviderId.Codex) => new(

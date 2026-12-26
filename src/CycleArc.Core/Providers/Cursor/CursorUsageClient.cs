@@ -140,11 +140,13 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Cursor usage is not an object.");
         var start = DateProperty(root, "billingCycleStart");
         var end = DateProperty(root, "billingCycleEnd");
+        if (end <= start) throw new InvalidDataException("Cursor billing period is invalid.");
         var membership = StringProperty(root, "membershipType");
         var limitType = StringProperty(root, "limitType");
         var windows = new List<CodexQuotaWindow>();
         CursorPlanAmounts? planAmounts = null;
         string? planAmountsFailure = null;
+        var malformed = false;
 
         if (TryObject(root, "individualUsage", out var individual))
         {
@@ -159,55 +161,46 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
                         hasBreakdown ? Amount(breakdown, "total") : null, "USD", Bool(plan, "enabled"),
                         Bool(plan, "isUnlimited") ?? false, observedAt);
                 }
-                catch (InvalidDataException) { planAmountsFailure = "cursor-plan-amounts-unavailable"; }
-                var auto = PercentProperty(plan, "autoPercentUsed");
-                var api = PercentProperty(plan, "apiPercentUsed");
-                // Cursor reports these as independently billed allowances. A reported plan
-                // total is only a fallback when neither split allowance exists.
-                if (auto.HasValue || api.HasValue)
+                catch (InvalidDataException)
                 {
-                    windows.Add(Window("cursor-auto", auto, end, plan, "auto", includeAmounts: false));
-                    windows.Add(Window("cursor-api", api, end, plan, "api", includeAmounts: false));
+                    planAmountsFailure = "cursor-plan-amounts-unavailable";
+                    malformed = true;
                 }
-                else if (PercentProperty(plan, "totalPercentUsed") is { } total)
+                // Cursor reports these as independently billed allowances. A malformed one stays
+                // unknown without hiding its peer, and a reported plan total is only a fallback
+                // when neither split allowance was sent; it never stands in for a malformed one.
+                if (HasValue(plan, "autoPercentUsed") || HasValue(plan, "apiPercentUsed"))
                 {
-                    windows.Add(Window("cursor-plan", total, end, plan, null, includeAmounts: false));
+                    var auto = LanePercent(plan, "autoPercentUsed", ref malformed);
+                    var api = LanePercent(plan, "apiPercentUsed", ref malformed);
+                    windows.Add(Allowance("cursor-auto", auto, end, plan));
+                    windows.Add(Allowance("cursor-api", api, end, plan));
                 }
                 else
                 {
-                    windows.Add(Window("cursor-plan", null, end, plan, null, includeAmounts: false));
+                    windows.Add(Allowance("cursor-plan", LanePercent(plan, "totalPercentUsed", ref malformed), end, plan));
                 }
             }
 
-            // Optional spend data must not invalidate independently reported plan percentages.
-            try
-            {
-                if (TryObject(individual, "onDemand", out var onDemand))
-                    windows.Add(Window("cursor-on-demand", SpendPercent(onDemand), end, onDemand, null)
-                        with { AmountObservedAt = observedAt });
-            }
-            catch (InvalidDataException)
-            {
-                windows.Add(new CodexQuotaWindow("cursor-on-demand", null, null, null, CodexWindowKind.Other)
-                    { AmountFailure = "cursor-on-demand-unavailable" });
-            }
+            AddOptionalBudget(windows, "cursor-on-demand", individual, "onDemand", end, ref malformed, observedAt);
         }
 
-        if (TryObject(root, "teamUsage", out var team))
+        // Team and member budgets are optional: a malformed one must not discard the others.
+        try
         {
-            if (TryObject(team, "onDemand", out var teamOnDemand))
-                windows.Add(Window("cursor-team-on-demand", PercentProperty(teamOnDemand, "percentUsed")
-                    ?? PercentProperty(teamOnDemand, "usagePercent"), end, teamOnDemand, null));
-            if (TryObject(team, "pooled", out var teamPool))
-                windows.Add(Window("cursor-team-pool", PercentProperty(teamPool, "percentUsed")
-                    ?? PercentProperty(teamPool, "usagePercent"), end, teamPool, null));
+            if (TryObject(root, "teamUsage", out var team))
+            {
+                AddOptionalBudget(windows, "cursor-team-on-demand", team, "onDemand", end, ref malformed);
+                AddOptionalBudget(windows, "cursor-team-pool", team, "pooled", end, ref malformed);
+            }
         }
-
-        if (TryObject(individual, "overall", out var overall))
-            windows.Add(Window("cursor-overall", PercentProperty(overall, "percentUsed")
-                ?? PercentProperty(overall, "usagePercent"), end, overall, null));
+        catch (InvalidDataException) { malformed = true; }
+        AddOptionalBudget(windows, "cursor-overall", individual, "overall", end, ref malformed);
 
         if (windows.Count == 0) throw new InvalidDataException("Cursor usage contains no known allowance.");
+        // A response whose only content is malformed must not replace the last good sample.
+        if (malformed && !windows.Any(HasReportedValue) && planAmounts?.HasReportedValue != true)
+            throw new InvalidDataException("Cursor usage contains no valid allowance.");
         var unique = new HashSet<string>(StringComparer.Ordinal);
         if (windows.Any(window => !unique.Add(window.LimitId ?? "")))
             throw new InvalidDataException("Cursor usage contains duplicate allowances.");
@@ -228,7 +221,7 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
         // Trial expiry is not a recurring reset timestamp.
         var percent = PercentProperty(root, "usagePercent");
         var reset = included ? DateProperty(root, "nextResetTimestampUtc") : null;
-        return Window("cursor-sand", percent, reset, root, null);
+        return WithAmounts(Budget("cursor-sand", percent, reset, root), root);
     }
 
     private async Task<JsonResult> GetJsonAsync(Uri uri, string token, CancellationToken cancellationToken) =>
@@ -365,13 +358,42 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
         return ReadPercent(value);
     }
 
-    private static double? SpendPercent(JsonElement source)
+    private static bool HasValue(JsonElement parent, string name) => parent.ValueKind == JsonValueKind.Object
+        && parent.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null;
+
+    private static double? LanePercent(JsonElement plan, string name, ref bool malformed)
     {
-        // Optional percentage and monetary counters are independent metrics. A percentage
-        // outside the supported quota range must not discard a valid over-cap spend amount.
-        try { return PercentProperty(source, "percentUsed") ?? PercentProperty(source, "usagePercent"); }
-        catch (InvalidDataException) { return null; }
+        try { return PercentProperty(plan, name); }
+        catch (InvalidDataException)
+        {
+            malformed = true;
+            return null;
+        }
     }
+
+    private static void AddOptionalBudget(List<CodexQuotaWindow> windows, string id, JsonElement parent, string name,
+        DateTimeOffset? end, ref bool malformed, DateTimeOffset? observedAt = null)
+    {
+        var window = new CodexQuotaWindow(id, null, null, end, CodexWindowKind.Other);
+        try
+        {
+            if (!TryObject(parent, name, out var source)) return;
+            // An unsupported over-cap percent cannot discard valid reported money.
+            var percent = LanePercent(source, HasValue(source, "percentUsed") ? "percentUsed" : "usagePercent", ref malformed);
+            window = Budget(id, percent, end, source);
+            windows.Add(WithAmounts(window, source) with { AmountObservedAt = observedAt });
+        }
+        catch (InvalidDataException)
+        {
+            // Malformed money cannot turn an off or unlimited allowance into an active one.
+            malformed = true;
+            windows.Add(window with { AmountFailure = id + "-unavailable" });
+        }
+    }
+
+    private static bool HasReportedValue(CodexQuotaWindow window) => window.UsedPercent is not null
+        || window.UsedAmount is not null || window.LimitAmount is not null || window.RemainingAmount is not null
+        || window.IsUnlimited || window.IsEnabled == false;
 
     private static double ReadPercent(JsonElement value)
     {
@@ -381,24 +403,22 @@ public sealed class CursorUsageClient : ICursorUsageClient, IDisposable
         return number;
     }
 
-    private static CodexQuotaWindow Window(string id, double? percent, DateTimeOffset? reset,
-        JsonElement source, string? amountPrefix, bool includeAmounts = true)
-    {
-        decimal? used = includeAmounts ? Amount(source, amountPrefix is null ? "used" : amountPrefix + "Used") : null;
-        decimal? limit = includeAmounts ? Amount(source, amountPrefix is null ? "limit" : amountPrefix + "Limit") : null;
-        decimal? remaining = includeAmounts ? Amount(source, amountPrefix is null ? "remaining" : amountPrefix + "Remaining", allowNegative: true) : null;
-        var enabled = includeAmounts ? Bool(source, "enabled") : null;
-        var unlimited = includeAmounts ? Bool(source, "isUnlimited") ?? false : false;
-        return new CodexQuotaWindow(id, percent, null, reset, CodexWindowKind.Other)
+    private static CodexQuotaWindow Allowance(string id, double? percent, DateTimeOffset? reset, JsonElement source) =>
+        new(id, percent, null, reset, CodexWindowKind.Other) { Unit = RawString(source, "unit") ?? "USD" };
+
+    private static CodexQuotaWindow Budget(string id, double? percent, DateTimeOffset? reset, JsonElement source) =>
+        Allowance(id, percent, reset, source) with
         {
-            UsedAmount = used,
-            LimitAmount = limit,
-            RemainingAmount = remaining,
-            Unit = RawString(source, "unit") ?? "USD",
-            IsUnlimited = unlimited,
-            IsEnabled = enabled
+            IsUnlimited = Bool(source, "isUnlimited") ?? false,
+            IsEnabled = Bool(source, "enabled")
         };
-    }
+
+    private static CodexQuotaWindow WithAmounts(CodexQuotaWindow window, JsonElement source) => window with
+    {
+        UsedAmount = Amount(source, "used"),
+        LimitAmount = Amount(source, "limit"),
+        RemainingAmount = Amount(source, "remaining", allowNegative: true)
+    };
 
     private static decimal? Amount(JsonElement source, string name, bool allowNegative = false)
     {

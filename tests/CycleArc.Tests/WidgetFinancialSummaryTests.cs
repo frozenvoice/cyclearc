@@ -38,6 +38,19 @@ public sealed class WidgetFinancialSummaryTests
         Assert.Equal("", WidgetFinancialSummary.Create(snapshot, false, false, Now).Text);
     }
     [Fact]
+    public void RecentCursorMoneyIsMarkedPreviousWhenThePeriodEndsBetweenChecks()
+    {
+        var snapshot = Snapshot with { Provider = UsageProviderId.Cursor,
+            Windows = [new("cursor-on-demand", null, null, Now.AddMinutes(1), CodexWindowKind.Other)
+                { UsedAmount = 45, LimitAmount = 50, AmountObservedAt = Now, Unit = "USD" }] };
+        var open = WidgetFinancialSummary.Create(snapshot, true, false, Now);
+        var ended = WidgetFinancialSummary.Create(snapshot, true, false, Now.AddMinutes(2));
+        Assert.Contains("$45.00", open.Text);
+        Assert.NotEqual(open.Text, ended.Text);
+        Assert.Contains(CycleArc.Services.UiText.T("Previous period spend", "지난 청구 기간 사용액"), ended.Tooltip);
+    }
+
+    [Fact]
     public void MoneyAndResetMeaningsStayProviderSpecific()
     {
         var codex = Snapshot with { UsageCredits = new(true, false, -1.25m, null, Now), ResetCreditsAvailable = 2 };

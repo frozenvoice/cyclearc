@@ -27,7 +27,8 @@ public sealed record UsageAccountOverview(IReadOnlyList<CodexAccountView> Accoun
             if (account.Profile.Id == Selected.Profile.Id) continue;
             var ring = CodexRingPresentation.For(account, Preference, DateTimeOffset.Now);
             var name = account.DisplayName.Length > 14 ? account.DisplayName[..13] + "…" : account.DisplayName;
-            var entry = name + " " + (ring.RemainingPercent is null ? "?" : ring.ShownValueText);
+            var entry = name + " " + (account.Snapshot.OrdinaryUsageBlocked ? UiText.T("Limited", "사용 제한")
+                : ring.RemainingPercent is null ? "?" : ring.ShownValueText);
             var next = line.Length == 0 ? UiText.T("Others: ", "다른 계정: ") + entry : line + " · " + entry;
             if (selected.Length + 1 + next.Length > NotifyIconText.MaximumLength) break;
             line = next;

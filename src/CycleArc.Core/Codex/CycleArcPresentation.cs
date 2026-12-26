@@ -83,8 +83,9 @@ public static class CycleArcPresentation
                 + Environment.NewLine + ClaudeUsagePresentation.SourceText(snapshot)
                 + Environment.NewLine + ClaudeUsagePresentation.LastReceivedText(snapshot)
                 : "";
+        var restriction = snapshot.OrdinaryUsageBlocked ? Environment.NewLine + UiText.T("Ordinary usage limited", "일반 사용 제한") : "";
         return UiText.ProductName + " · " + title + Environment.NewLine
-            + usage + Environment.NewLine + StatusLabel(snapshot) + context;
+            + usage + restriction + Environment.NewLine + StatusLabel(snapshot) + context;
     }
 
     public static string TrayTooltip(CodexQuotaSnapshot snapshot, string? accountName = null,

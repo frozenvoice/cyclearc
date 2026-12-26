@@ -151,6 +151,49 @@ public sealed class UsageCreditPresentationTests
         Assert.Equal(4.50m, demand.UsedAmount);
     }
 
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void CursorAmountsAreNeverLabelledCurrentOnceTheirBillingPeriodEnded(int endsInMinutes, bool ended)
+    {
+        var end = Now.AddMinutes(endsInMinutes);
+        var observed = Now.AddDays(-1);
+        var card = UsageCreditPresentation.Create(Snapshot(UsageProviderId.Cursor) with
+        {
+            Status = CodexQuotaStatus.Stale, TechnicalDetail = "cursor-live-request-failed", LastSuccessfulRefresh = observed,
+            CursorPlanAmounts = new(12m, 20m, 8m, null, null, null, "USD", true, false, observed),
+            Windows = [new("cursor-on-demand", null, null, end, CodexWindowKind.Other)
+                { UsedAmount = 4.50m, LimitAmount = 20m, Unit = "USD", IsEnabled = true, AmountObservedAt = observed }]
+        }, Now);
+
+        var used = Assert.Single(card.Rows, row => row.Value == "$4.50");
+        Assert.Equal(ended ? UiText.T("Previous period spend", "지난 청구 기간 사용액")
+            : UiText.T("Used this billing period", "이번 청구 기간 사용액"), used.Label);
+        var notice = UiText.T("Billing period ended · new amounts not received", "청구 기간 종료 · 새 기간 금액 미수신");
+        Assert.Equal(ended, card.Notice.Contains(notice, StringComparison.Ordinal));
+        if (ended) Assert.Equal(notice, card.Notice);
+        Assert.Contains(card.Rows, row => row.Label == UiText.LastChecked
+            && row.Value == DisplayFormatting.FormatStamp(observed));
+    }
+
+    [Fact]
+    public void MalformedTeamBudgetIsUnavailableBesideValidPersonalAndTeamAmounts()
+    {
+        using var json = JsonDocument.Parse("""
+            {"individualUsage":{"onDemand":{"enabled":true,"used":450,"limit":2000}},
+             "teamUsage":{"pooled":{"used":"bad","limit":5000},"onDemand":{"used":1250,"limit":5000}}}
+            """);
+        var card = UsageCreditPresentation.Create(Snapshot(UsageProviderId.Cursor) with
+            { Windows = CursorUsageClient.ParseUsage(json.RootElement, Now).Windows });
+
+        Assert.Contains("$4.50", card.Summary);
+        Assert.Equal(UiText.T("Not available", "확인 불가"),
+            Assert.Single(card.Rows, row => row.Label == UiText.T("Team pool", "팀 공용 한도")).Value);
+        Assert.Equal("$12.50 / $50.00",
+            Assert.Single(card.Rows, row => row.Label == UiText.T("Team on-demand", "팀 온디맨드")).Value);
+    }
+
     [Fact]
     public void InitialConnectedWaitingDoesNotBecomeMoneyFailure()
     {

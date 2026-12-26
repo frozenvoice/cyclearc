@@ -24,6 +24,16 @@ public class UsagePacePresentationTests
     }
 
     [Fact]
+    public void AnExplicitAccountRestrictionHidesThePaceOfAPartlyUsedWindow()
+    {
+        var window = FiveHour(90, resetIn: TimeSpan.FromHours(2));
+        var blocked = Snapshot(window) with { OrdinaryUsageAllowed = false };
+        Assert.Null(UsagePacePresentation.From(blocked, window, Now));
+        Assert.Null(UsagePacePresentation.Warning(blocked, window, Now));
+        Assert.NotNull(UsagePacePresentation.From(blocked with { OrdinaryUsageAllowed = true }, window, Now));
+    }
+
+    [Fact]
     public void SlowerThanEvenProjectsWhatIsLeftAtReset()
     {
         var window = FiveHour(30, resetIn: TimeSpan.FromHours(2));
@@ -75,6 +85,64 @@ public class UsagePacePresentationTests
             Assert.Contains("40%", pace.MarkerText);
         }
         finally { UiText.SetLanguage(previous); }
+    }
+
+    [Theory]
+    [InlineData(UiLanguage.English, 0, "Runs out around ", "1h 40m before reset")]
+    [InlineData(UiLanguage.English, 30, "Runs out soon", "1h 30m before reset")]
+    [InlineData(UiLanguage.Korean, 0, "쯤 소진 예상", "리셋 1시간 40분 전")]
+    [InlineData(UiLanguage.Korean, 30, "곧 소진 예상", "리셋 1시간 30분 전")]
+    public void RunsOutTextSplitsIntoTwoLinesWithoutASeparator(UiLanguage language, int minutesLater, string estimate, string gap)
+    {
+        var previous = UiText.Language;
+        UiText.SetLanguage(language);
+        try
+        {
+            var window = FiveHour(90, resetIn: TimeSpan.FromHours(2));
+            var pace = UsagePacePresentation.From(Snapshot(window), window, Now.AddMinutes(minutesLater))!;
+            Assert.Contains(estimate, pace.RunsOutText);
+            Assert.Equal(gap, pace.BeforeResetText);
+            Assert.DoesNotContain("·", pace.RunsOutText);
+            Assert.Equal($"{pace.RunsOutText} · {pace.BeforeResetText}", pace.Text);
+        }
+        finally { UiText.SetLanguage(previous); }
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(55)]
+    public void ALimitThatLastsHasNoRunsOutLines(double used)
+    {
+        var window = FiveHour(used, resetIn: TimeSpan.FromHours(2));
+        var pace = UsagePacePresentation.From(Snapshot(window), window, Now)!;
+        Assert.Null(pace.RunsOutText);
+        Assert.Null(pace.BeforeResetText);
+    }
+
+    [Theory]
+    [InlineData(0.0001)]
+    [InlineData(1e-9)]
+    [InlineData(double.Epsilon)]
+    public void TinyUsageLateInAWeekLastsInsteadOfOverflowing(double used)
+    {
+        var window = new CodexQuotaWindow(null, used, CodexWindowClassifier.WeeklyMinutes,
+            Now.AddHours(1), CodexWindowKind.Weekly);
+        var pace = UsagePacePresentation.From(Snapshot(window), window, Now);
+
+        Assert.NotNull(pace);
+        Assert.Equal(UsagePaceTone.Ahead, pace.Tone);
+        Assert.Null(pace.RunsOutAt);
+        Assert.Equal(100, pace.RemainingAtResetPercent!.Value, 3);
+        Assert.Null(UsagePacePresentation.Warning(Snapshot(window), window, Now));
+    }
+
+    [Fact]
+    public void RunningOutExactlyAtResetIsNotEarly()
+    {
+        var window = FiveHour(50, resetIn: TimeSpan.FromMinutes(150));
+        var pace = UsagePacePresentation.From(Snapshot(window), window, Now)!;
+        Assert.Equal(UsagePaceTone.Tight, pace.Tone);
+        Assert.Null(pace.RunsOutAt);
     }
 
     [Fact]

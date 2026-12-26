@@ -174,8 +174,9 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
     {
         lock (_sessionGate) _probedStamp = null;
     }
-    public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => IsConnected
-        && (Snapshot.LastAttemptedRefresh is null || now - Snapshot.LastAttemptedRefresh.Value >= interval);
+    public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => TimeUntilRefresh(now, interval) == TimeSpan.Zero;
+    public TimeSpan? TimeUntilRefresh(DateTimeOffset now, TimeSpan interval) => IsConnected
+        ? UsageProviders.RefreshDelay(Snapshot.LastAttemptedRefresh, now, interval) : null;
     public event Action<CodexQuotaSnapshot>? Changed;
 
     /// <summary>Reads the binding-scoped cache only. Explicit live refresh uses RefreshLiveAsync.</summary>
@@ -378,6 +379,7 @@ public sealed class CursorQuotaService : IUsageAccountService, ILiveUsageAccount
             sample.MembershipType, sample.ObservedAt, response.AttemptedAt ?? sample.ObservedAt, null, null,
             null, sample.Windows, response.Failure ?? response.SandFailure, null)
         { Provider = UsageProviderId.Cursor, IdentityFingerprint = binding.IdentityFingerprint,
+            CursorBillingCycleEnd = sample.BillingCycleEnd,
             CursorPlanAmounts = sample.PlanAmounts, CursorPlanAmountsFailure = response.Failure ?? sample.PlanAmountsFailure };
     }
 

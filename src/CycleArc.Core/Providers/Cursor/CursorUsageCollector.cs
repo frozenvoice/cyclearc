@@ -155,7 +155,7 @@ public sealed class CursorUsageCollector : ICursorUsageSource
             }
             if (sample is null && failure is null) failure = "cursor-live-unavailable";
             if (failure == "cursor-live-identity-mismatch") previous = null;
-            var good = sample is null ? previous?.LastGood : PreserveOnDemand(sample, previous?.LastGood);
+            var good = sample is null ? previous?.LastGood : PreserveAmounts(sample, previous?.LastGood);
             DateTimeOffset? retry = IsRetryableFailure(failure) && response.RetryAfter is { } retryAt
                 ? ClampRetry(retryAt, attempted) : null;
             var verifiedSuccess = verifiedIdentity && sample is not null;
@@ -217,38 +217,100 @@ public sealed class CursorUsageCollector : ICursorUsageSource
             if (window.ResetsAt is { } reset && reset <= DateTimeOffset.UnixEpoch) return false;
             if (window.AmountObservedAt is { } amountAt
                 && (amountAt <= DateTimeOffset.UnixEpoch || amountAt > sample.ObservedAt)) return false;
-            if (window.AmountFailure is not (null or "cursor-on-demand-unavailable" or "cursor-on-demand-not-provided")) return false;
+            if (window.AmountFailure is not (null or "cursor-on-demand-unavailable" or "cursor-on-demand-not-provided"
+                or "cursor-team-on-demand-unavailable" or "cursor-team-pool-unavailable" or "cursor-overall-unavailable")) return false;
         }
         if (sample.BillingCycleStart is { } start && start <= DateTimeOffset.UnixEpoch) return false;
         if (sample.BillingCycleEnd is { } end && end <= DateTimeOffset.UnixEpoch) return false;
+        if (sample.BillingCycleEnd <= sample.BillingCycleStart) return false;
         if (!CursorPlanAmounts.Valid(sample.PlanAmounts, sample.ObservedAt)
             || sample.PlanAmountsFailure is not (null or "cursor-plan-amounts-unavailable" or "cursor-plan-amounts-not-provided")) return false;
         return true;
     }
 
-    private static CursorUsageSample PreserveOnDemand(CursorUsageSample sample, CursorUsageSample? previous)
+    private static CursorUsageSample PreserveAmounts(CursorUsageSample sample, CursorUsageSample? previous)
     {
-        if (sample.PlanAmounts is null && previous?.PlanAmounts is { } previousPlan)
-            sample = sample with { PlanAmounts = previousPlan,
-                PlanAmountsFailure = sample.PlanAmountsFailure ?? "cursor-plan-amounts-not-provided" };
-        var lastGood = previous?.Windows.FirstOrDefault(window => window.LimitId == "cursor-on-demand"
-            && (window.AmountObservedAt is not null || window.AmountFailure is null));
-        if (lastGood is null) return sample;
+        if (previous is null) return sample;
+        if (sample.PlanAmounts?.HasReportedValue != true
+            && previous.PlanAmounts is { IsEnabled: not false, IsUnlimited: false, HasAmounts: true } previousPlan
+            && SameBillingCycle(sample, previous, previousPlan.ObservedAt))
+            sample = WithKnownBoundaries(sample, previous) with
+            {
+                PlanAmounts = previousPlan with { IsEnabled = sample.PlanAmounts?.IsEnabled ?? previousPlan.IsEnabled },
+                PlanAmountsFailure = sample.PlanAmountsFailure ?? "cursor-plan-amounts-not-provided"
+            };
+        var lastGood = previous.Windows.FirstOrDefault(window => window.LimitId == "cursor-on-demand"
+            && window.IsEnabled != false && !window.IsUnlimited
+            && CursorUsagePresentation.HasKnownAmount(window) && (window.AmountObservedAt is not null || window.AmountFailure is null));
+        if (lastGood is null
+            || !SameBillingCycle(sample, previous, lastGood.AmountObservedAt ?? previous.ObservedAt)) return sample;
         var current = sample.Windows.FirstOrDefault(window => window.LimitId == "cursor-on-demand");
-        if (current is { AmountFailure: null }) return sample;
+        if (current is not null && (CursorUsagePresentation.HasKnownAmount(current)
+            || current.Unit is not null && current.Unit != lastGood.Unit)) return sample;
         var retained = lastGood with
         {
             // Carry only the financial observation. An old percentage must not become a
             // fresh representative window or trigger/reset current usage notifications.
-            UsedPercent = null,
-            AmountObservedAt = lastGood.AmountObservedAt ?? previous!.ObservedAt,
+            IsEnabled = current?.IsEnabled ?? lastGood.IsEnabled,
+            UsedPercent = current?.UsedPercent,
+            ResetsAt = current?.ResetsAt ?? lastGood.ResetsAt,
+            AmountObservedAt = lastGood.AmountObservedAt ?? previous.ObservedAt,
             AmountFailure = current?.AmountFailure ?? "cursor-on-demand-not-provided"
         };
-        return sample with
+        return WithKnownBoundaries(sample, previous) with
         {
             Windows = current is null ? sample.Windows.Append(retained).ToArray()
                 : sample.Windows.Select(window => window.LimitId == "cursor-on-demand" ? retained : window).ToArray()
         };
+    }
+
+    // The next partial response must still be checked against the original amount's end date,
+    // including when a restart separates two responses that both omit that date.
+    private static CursorUsageSample WithKnownBoundaries(CursorUsageSample sample, CursorUsageSample previous) =>
+        sample with
+        {
+            BillingCycleStart = sample.BillingCycleStart ?? previous.BillingCycleStart,
+            BillingCycleEnd = sample.BillingCycleEnd ?? previous.BillingCycleEnd
+        };
+
+    // Older caches could attach last month's money to an otherwise valid new quota.
+    // Filter only such carried observations. A failed live check still keeps its entire
+    // original, correctly dated sample, including amounts from a now-closed period.
+    private static CursorUsageSample CheckCachedAmounts(CursorUsageSample sample)
+    {
+        bool OutsideCycle(DateTimeOffset at) =>
+            (sample.BillingCycleStart is null && sample.BillingCycleEnd is null)
+            || at < sample.BillingCycleStart || sample.ObservedAt >= sample.BillingCycleEnd;
+
+        if (sample.PlanAmountsFailure is not null && sample.PlanAmounts is { } plan && OutsideCycle(plan.ObservedAt))
+            sample = sample with { PlanAmounts = null };
+        var demand = sample.Windows.FirstOrDefault(w => w.LimitId == "cursor-on-demand");
+        if (demand is { AmountFailure: not null, AmountObservedAt: { } observed }
+            && (OutsideCycle(observed) || demand.ResetsAt <= sample.ObservedAt))
+        {
+            var missing = new CodexQuotaWindow(demand.LimitId, demand.UsedPercent, null, sample.BillingCycleEnd, demand.Kind)
+                { AmountFailure = demand.AmountFailure };
+            sample = sample with { Windows = sample.Windows.Select(w => w == demand ? missing : w).ToArray() };
+        }
+        return sample;
+    }
+
+    /// <summary>
+    /// Money counters restart with each billing cycle, so an earlier amount is carried only when a
+    /// reported boundary proves both samples share a cycle that has not ended. No evidence, or
+    /// boundaries that disagree, leaves the amount unknown.
+    /// </summary>
+    private static bool SameBillingCycle(CursorUsageSample sample, CursorUsageSample previous, DateTimeOffset amountAt)
+    {
+        var sameStart = Matches(sample.BillingCycleStart, previous.BillingCycleStart);
+        var sameEnd = Matches(sample.BillingCycleEnd, previous.BillingCycleEnd);
+        if (sameStart == false || sameEnd == false || sameStart is null && sameEnd is null) return false;
+        var start = sample.BillingCycleStart ?? previous.BillingCycleStart;
+        var end = sample.BillingCycleEnd ?? previous.BillingCycleEnd;
+        return amountAt <= sample.ObservedAt && !(amountAt < start) && !(sample.ObservedAt >= end);
+
+        static bool? Matches(DateTimeOffset? left, DateTimeOffset? right) =>
+            left is { } a && right is { } b ? a == b : null;
     }
 
     private bool Eligible(CursorConnectionBinding? binding) => binding is { Disconnected: false }
@@ -318,7 +380,7 @@ public sealed class CursorUsageCollector : ICursorUsageSource
                     || retry <= DateTimeOffset.UnixEpoch || retry > value.LastAttempted.AddDays(1)))
                 || (value.SandRetryAfter is { } sandRetry && (value.SandFailure != "cursor-sand-unavailable"
                     || sandRetry <= DateTimeOffset.UnixEpoch || sandRetry > value.LastAttempted.AddDays(1)))) return false;
-            state = value with { Version = 2 };
+            state = value with { Version = 2, LastGood = value.LastGood is null ? null : CheckCachedAmounts(value.LastGood) };
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException

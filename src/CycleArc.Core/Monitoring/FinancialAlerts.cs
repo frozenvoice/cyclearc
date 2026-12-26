@@ -8,7 +8,7 @@ using CycleArc.Services;
 namespace CycleArc.Monitoring;
 
 /// <summary>Optional alerts. Credit thresholds use the provider's raw credit unit, never currency.</summary>
-public sealed class FinancialAlertOptions
+public sealed record FinancialAlertOptions
 {
     public bool CodexLowBalanceEnabled { get; set; }
     public decimal CodexLowBalanceThreshold { get; set; } = 10;
@@ -61,6 +61,27 @@ public sealed record FinancialAlert(string ProfileId, string AccountName, string
 public static class FinancialAlerts
 {
     public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(15);
+    // A provider can report the same reset a few seconds or minutes apart; usage alerts allow the same.
+    internal static readonly TimeSpan SamePeriodTolerance = TimeSpan.FromMinutes(10);
+
+    // The third part of a mark. Older versions wrote only 0 and 1, where 1 did not say which spending
+    // alert was shown, so it counts as the approaching one: a reached cap may repeat once after an
+    // update, but is never missed.
+    private const int NotAnnounced = 0;
+    private const int Announced = 1;
+    private const int CapReached = 2;
+
+    /// <summary>
+    /// Whether this Cursor window has enough current evidence to judge spending at its own threshold.
+    /// </summary>
+    public static bool CoversCursorSpending(CodexAccountView account, CodexQuotaWindow window,
+        FinancialAlertOptions options, DateTimeOffset now) =>
+        options.CursorSpendEnabled && ValidSpendThreshold(options.CursorSpendThresholdPercent)
+        && Verified(account) && account.Snapshot.Provider == UsageProviderId.Cursor
+        && window.LimitId == "cursor-on-demand" && window.AmountFailure is null
+        && window.IsEnabled != false && !window.IsUnlimited && !((account.Snapshot.CursorBillingCycleEnd ?? window.ResetsAt) <= now)
+        && window.UsedAmount is >= 0 && window.LimitAmount is > 0
+        && Currency(window.Unit) && Fresh(window.AmountObservedAt, now);
 
     public static (IReadOnlyList<FinancialAlert> Alerts, Dictionary<string, string> Marks) Evaluate(
         IEnumerable<CodexAccountView> accounts, IReadOnlyDictionary<string, string>? marks,
@@ -79,11 +100,7 @@ public static class FinancialAlerts
             prefixes.Add(prefix);
             // Connection/identity checks remain owned by the existing account providers. An
             // unconnected cache, local CLI sample, or mismatched provider cannot alert.
-            if (!account.IsConnected || snapshot.Provider != account.Profile.Provider
-                || snapshot.Status != CodexQuotaStatus.Available
-                || CodexIdentityPresentation.NeedsReconnection(snapshot)
-                || snapshot.LastSuccessfulObservationWasServer == false
-                || !VerifiedFingerprint(snapshot.IdentityFingerprint)) continue;
+            if (!Verified(account)) continue;
             var keyRoot = prefix + Hash(snapshot.IdentityFingerprint!) + "|";
             activeRoots[prefix] = keyRoot;
             if (snapshot.Provider == UsageProviderId.Codex && options.CodexLowBalanceEnabled
@@ -94,7 +111,7 @@ public static class FinancialAlerts
                 var threshold = options.CodexLowBalanceThreshold;
                 var margin = Math.Max(1m, threshold / 10m);
                 EvaluateThreshold(keyRoot + "credits:" + Hash(credits.LimitId ?? "selected"),
-                    "", Number(threshold), balance <= threshold,
+                    "", Number(threshold), balance <= threshold ? Announced : NotAnnounced,
                     balance > threshold && balance - threshold >= margin,
                     new(account.Profile.Id, account.DisplayName, account.ProviderName,
                         FinancialAlertKind.LowCreditBalance, balance));
@@ -109,13 +126,9 @@ public static class FinancialAlerts
                 EvaluateSpend(keyRoot + "claude-extra", "",
                     used, extra.MonthlyLimitAmount!.Value, extra.Currency!, options.ClaudeSpendThresholdPercent, account);
             }
-            if (snapshot.Provider == UsageProviderId.Cursor && options.CursorSpendEnabled)
-                foreach (var window in snapshot.Windows.Where(w => w.LimitId == "cursor-on-demand"))
-                    if (window.AmountFailure is null && window.IsEnabled != false && !window.IsUnlimited
-                        && window.UsedAmount is { } spent && window.LimitAmount is > 0
-                        && Currency(window.Unit) && Fresh(window.AmountObservedAt, now))
-                        EvaluateSpend(keyRoot + "cursor-personal-on-demand", Period(window.ResetsAt), spent,
-                            window.LimitAmount.Value, window.Unit!, options.CursorSpendThresholdPercent, account);
+            foreach (var window in snapshot.Windows.Where(w => CoversCursorSpending(account, w, options, now)))
+                EvaluateSpend(keyRoot + "cursor-personal-on-demand", Period(snapshot.CursorBillingCycleEnd ?? window.ResetsAt), window.UsedAmount!.Value,
+                    window.LimitAmount!.Value, window.Unit!, options.CursorSpendThresholdPercent, account);
             if (options.ResetExpiryLeadDays is > 0 and <= 365)
             {
                 if (snapshot.Provider == UsageProviderId.Codex && options.CodexResetExpiryEnabled
@@ -143,7 +156,7 @@ public static class FinancialAlerts
                     // not repeat this bucket's notification. No credit IDs reach disk.
                     var key = root + "reset-expiry:" + Period(item.Expiry);
                     var fingerprint = Hash(Period(item.Expiry) + ":" + item.Count);
-                    EvaluateThreshold(key, fingerprint, "expiry", true, false,
+                    EvaluateThreshold(key, fingerprint, "expiry", Announced, false,
                         new(owner.Profile.Id, owner.DisplayName, owner.ProviderName, FinancialAlertKind.ResetExpiry,
                             ExpiresAt: item.Expiry, Count: (int)Math.Min(int.MaxValue, item.Count)));
                 }
@@ -160,23 +173,25 @@ public static class FinancialAlerts
         void EvaluateSpend(string key, string period, decimal used, decimal cap, string currency,
             decimal threshold, CodexAccountView account)
         {
-            if (used < 0 || threshold is <= 0 or > 100) return;
-            var reached = used >= cap * (threshold / 100m);
+            if (used < 0 || !ValidSpendThreshold(threshold)) return;
+            // Approaching and reached are announced once each; going straight to the cap says only that.
+            var level = used >= cap ? CapReached : used >= cap * (threshold / 100m) ? Announced : NotAnnounced;
             var recovered = used <= cap * (Math.Max(0, threshold - 5m) / 100m);
-            EvaluateThreshold(key, period, currency + ":" + Number(cap) + ":" + Number(threshold), reached, recovered,
+            EvaluateThreshold(key, period, currency + ":" + Number(cap) + ":" + Number(threshold), level, recovered,
                 new(account.Profile.Id, account.DisplayName, account.ProviderName, FinancialAlertKind.SpendingLimit,
                     used, cap, currency));
         }
 
-        void EvaluateThreshold(string key, string period, string policy, bool reached, bool recovered, FinancialAlert alert)
+        void EvaluateThreshold(string key, string period, string policy, int level, bool recovered, FinancialAlert alert)
         {
             var old = previous.TryGetValue(key, out var mark) ? mark.Split('|') : [];
-            var announced = old.Length == 3 && old[1] == policy && SamePeriod(old[0], period) && old[2] == "1";
-            if (reached && !announced) alerts.Add(alert);
-            if (recovered) announced = false;
-            if (reached) announced = true;
+            var marked = old.Length == 3 && SamePolicy(old[1], policy) && SamePeriod(old[0], period)
+                ? old[2] switch { "1" => Announced, "2" => CapReached, _ => NotAnnounced } : NotAnnounced;
+            if (level > marked) alerts.Add(alert);
+            // The highest level announced stays until a clear recovery, so wavering never repeats it.
+            var kept = recovered ? level : Math.Max(marked, level);
             var keptPeriod = period.Length == 0 && old.Length == 3 ? old[0] : period;
-            next[key] = keptPeriod + "|" + policy + "|" + (announced ? "1" : "0");
+            next[key] = keptPeriod + "|" + policy + "|" + kept.ToString(CultureInfo.InvariantCulture);
         }
     }
 
@@ -201,15 +216,41 @@ public static class FinancialAlerts
             Clip(string.Join("\n", lines), 255), first.ProfileId);
     }
 
+    private static bool Verified(CodexAccountView account) =>
+        account.IsConnected && !account.IsSigningIn && !account.IsRefreshing
+        && account.Snapshot.Provider == account.Profile.Provider
+        && account.Snapshot.Status == CodexQuotaStatus.Available
+        && !CodexIdentityPresentation.NeedsReconnection(account.Snapshot)
+        && account.Snapshot.LastSuccessfulObservationWasServer != false
+        && VerifiedFingerprint(account.Snapshot.IdentityFingerprint);
+    private static bool ValidSpendThreshold(decimal percent) => percent is > 0 and <= 100;
     private static bool Fresh(DateTimeOffset? observed, DateTimeOffset now) =>
         observed is { } time && time > DateTimeOffset.UnixEpoch && time <= now && now - time <= MaximumAge;
     private static bool Currency(string? unit) => unit is { Length: 3 } && unit.All(c => c is >= 'A' and <= 'Z');
     private static bool VerifiedFingerprint(string? fingerprint) => fingerprint is { Length: 64 }
         && fingerprint.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F' or >= 'a' and <= 'f');
-    private static string Number(decimal number) => number.ToString(CultureInfo.InvariantCulture);
+    private static string Number(decimal number) => number.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    // Older marks kept trailing zeroes. A different decimal scale on the next reading
+    // or in an edited threshold does not represent a policy change.
+    private static bool SamePolicy(string previous, string policy)
+    {
+        if (previous == policy) return true;
+        if (policy == "expiry") return false;
+        var parts = previous.Split(':');
+        return parts.Length switch
+        {
+            1 => Normalize(parts[0]) == policy,
+            3 => $"{parts[0]}:{Normalize(parts[1])}:{Normalize(parts[2])}" == policy,
+            _ => false
+        };
+
+        static string? Normalize(string text) => decimal.TryParse(text, NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var amount) ? Number(amount) : null;
+    }
     private static string Period(DateTimeOffset? time) => time?.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) ?? "";
     private static bool SamePeriod(string previous, string current) => previous == current || previous.Length == 0 || current.Length == 0
-        || (long.TryParse(previous, out var before) && long.TryParse(current, out var after) && Math.Abs((decimal)before - after) <= 600);
+        || (long.TryParse(previous, out var before) && long.TryParse(current, out var after) && Math.Abs((decimal)before - after) <= (decimal)SamePeriodTolerance.TotalSeconds);
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..24];
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..(max - 1)] + "…";
 }

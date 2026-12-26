@@ -278,6 +278,10 @@ public sealed record CursorPlanAmounts(decimal? UsedAmount, decimal? LimitAmount
     decimal? IncludedAmount, decimal? BonusAmount, decimal? TotalAmount, string Currency,
     bool? IsEnabled, bool IsUnlimited, DateTimeOffset ObservedAt)
 {
+    internal bool HasAmounts => UsedAmount is not null || LimitAmount is not null || RemainingAmount is not null
+        || IncludedAmount is not null || BonusAmount is not null || TotalAmount is not null;
+    internal bool HasReportedValue => HasAmounts || IsUnlimited || IsEnabled == false;
+
     public static bool Valid(CursorPlanAmounts? value, DateTimeOffset now) => value is null
         || (value.ObservedAt > DateTimeOffset.UnixEpoch && value.ObservedAt <= now
             && value.UsedAmount is null or >= 0 && value.LimitAmount is null or >= 0

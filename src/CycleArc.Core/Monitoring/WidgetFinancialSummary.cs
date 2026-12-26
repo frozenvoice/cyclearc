@@ -19,7 +19,8 @@ public static class WidgetFinancialSummary
                 UsageProviderId.Codex => snapshot.UsageCredits is not null && (!Fresh(snapshot.UsageCredits.ObservedAt, now) || snapshot.UsageCreditsFailure is not null),
                 UsageProviderId.Claude => snapshot.ExtraUsage is not null && (!Fresh(snapshot.ExtraUsage.ObservedAt, now) || snapshot.ExtraUsageFailure is not null),
                 UsageProviderId.Cursor => snapshot.Windows.FirstOrDefault(w => w.LimitId == "cursor-on-demand") is { } demandWindow
-                    && (!Fresh(demandWindow.AmountObservedAt, now) || demandWindow.AmountFailure is not null),
+                    && (!Fresh(demandWindow.AmountObservedAt, now) || demandWindow.AmountFailure is not null
+                        || (snapshot.CursorBillingCycleEnd ?? demandWindow.ResetsAt) <= now),
                 _ => false
             };
             if (snapshot.Provider == UsageProviderId.Codex && snapshot.UsageCredits is { Unlimited: false, Balance: { } balance })
@@ -41,7 +42,7 @@ public static class WidgetFinancialSummary
         }
         var text = string.Join(" · ", values);
         if (text.Length > 0 && previous) text = UiText.T("Previous · ", "이전 · ") + text;
-        var tooltip = UsageCreditPresentation.Create(snapshot).Tooltip;
+        var tooltip = UsageCreditPresentation.Create(snapshot, now).Tooltip;
         if (resets && snapshot.Provider == UsageProviderId.Claude)
             tooltip += Environment.NewLine + UiText.T("Claude resets: read-only. Use the official Usage page.", "Claude 리셋권: 조회 전용. 공식 Usage 페이지에서 사용하세요.");
         if (resets && snapshot.Provider == UsageProviderId.Codex)

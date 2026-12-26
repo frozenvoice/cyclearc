@@ -241,12 +241,12 @@ public sealed record WidgetAccountModel(
             Tooltip = CursorWindowTooltip(window),
             // Round directly from the percentage, never from an already formatted string.
             // Amounts, disabled/unlimited states and all tooltip text retain their own format.
-            ShownWidgetText = window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null
+            ShownWidgetText = window.IsEnabled != false && !window.IsUnlimited && CursorUsagePresentation.CurrentBalance(window) is null
                 ? UsageDisplay.Widget(window)
                 : CursorUsagePresentation.ShownText(window),
             // A percentage allowance gets the same small bar as other providers; money,
             // unlimited and disabled allowances keep their text only.
-            RemainingPercent = window.IsEnabled != false && !window.IsUnlimited && window.RemainingAmount is null
+            RemainingPercent = window.IsEnabled != false && !window.IsUnlimited && CursorUsagePresentation.CurrentBalance(window) is null
                 && window.UsedPercent is >= 0 and <= 100 ? window.RemainingPercent : null,
             BarBrushKey = UsageRingBands.ArcBrushKey(UsageRingBands.From(window.UsedPercent)),
             Band = LimitBand(window),

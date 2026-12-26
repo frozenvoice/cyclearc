@@ -8,6 +8,12 @@ public enum UsageProviderId { Codex, Claude, Cursor }
 
 public static class UsageProviders
 {
+    internal static TimeSpan RefreshDelay(DateTimeOffset? last, DateTimeOffset now, TimeSpan interval)
+    {
+        if (last is not { } attempted || now - attempted >= interval) return TimeSpan.Zero;
+        return attempted >= now ? interval : interval - (now - attempted);
+    }
+
     public static string Name(this UsageProviderId provider) => provider switch
     {
         UsageProviderId.Codex => "Codex",
@@ -36,6 +42,9 @@ public interface IUsageAccountService
     bool IsRefreshing { get; }
     bool ReceivesPassiveUpdates { get; }
     bool ShouldRefresh(DateTimeOffset now, TimeSpan interval);
+    // A live source with its own attempt clock overrides the snapshot-based schedule.
+    TimeSpan? TimeUntilRefresh(DateTimeOffset now, TimeSpan interval) =>
+        UsageProviders.RefreshDelay(Snapshot.LastAttemptedRefresh, now, interval);
     event Action<CodexQuotaSnapshot>? Changed;
     Task<CodexRefreshResult> RefreshAsync(CancellationToken token);
 }

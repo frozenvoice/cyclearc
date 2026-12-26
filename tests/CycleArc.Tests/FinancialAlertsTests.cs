@@ -143,6 +143,113 @@ public class FinancialAlertsTests
         Assert.Single(Evaluate(Spend("a", 90, 95), initial.Marks).Alerts);
     }
 
+    [Theory]
+    [InlineData(UsageProviderId.Cursor)]
+    [InlineData(UsageProviderId.Claude)]
+    public void ApproachingAndReachedCapsAreAnnouncedOnceEach(UsageProviderId provider)
+    {
+        var near = Evaluate(Spent(90));
+        Assert.True(Assert.Single(near.Alerts).Value < 100);
+        Assert.Empty(Evaluate(Spent(95), near.Marks).Alerts);
+        // Persisted marks are plain strings, so a copy stands for a restart.
+        var reached = Evaluate(Spent(100), new Dictionary<string, string>(near.Marks));
+        Assert.Equal(100, Assert.Single(reached.Alerts).Value);
+        Assert.NotEqual(near.Alerts[0].Title, reached.Alerts[0].Title);
+        Assert.Empty(Evaluate(Spent(120), new Dictionary<string, string>(reached.Marks)).Alerts);
+        // Wavering below the cap, or above the recovery margin, repeats neither.
+        var wavering = Evaluate(Spent(83), reached.Marks);
+        Assert.Empty(Evaluate(Spent(90), wavering.Marks).Alerts);
+        Assert.Empty(Evaluate(Spent(100), wavering.Marks).Alerts);
+        // A clear recovery re-arms both.
+        var recovered = Evaluate(Spent(80), reached.Marks);
+        Assert.Empty(recovered.Alerts);
+        var again = Evaluate(Spent(90), recovered.Marks);
+        Assert.Single(again.Alerts);
+        Assert.Single(Evaluate(Spent(100), again.Marks).Alerts);
+
+        CodexAccountView Spent(decimal used) =>
+            provider == UsageProviderId.Cursor ? Spend("a", used, 100) : Claude("a", used, 100);
+    }
+
+    [Fact]
+    public void GoingStraightToTheCapNeverAnnouncesApproachingAfterwards()
+    {
+        var reached = Evaluate(Spend("a", 100, 100));
+        Assert.Single(reached.Alerts);
+        Assert.Empty(Evaluate(Spend("a", 90, 100), reached.Marks).Alerts);
+        var options = Options;
+        options.CursorSpendThresholdPercent = 100;
+        Assert.Empty(FinancialAlerts.Evaluate([Spend("a", 99, 100)], null, options, Now).Alerts);
+        var only = FinancialAlerts.Evaluate([Spend("a", 100, 100)], null, options, Now);
+        Assert.Single(only.Alerts);
+        Assert.Empty(FinancialAlerts.Evaluate([Spend("a", 110, 100)], only.Marks, options, Now).Alerts);
+    }
+
+    [Fact]
+    public void AReachedCapFollowsItsBillingPeriod()
+    {
+        var reached = Evaluate(Spend("a", 100, 100));
+        Assert.Empty(Evaluate(Spend("a", 100, 100, Now.AddMonths(1).AddMinutes(10)), reached.Marks).Alerts);
+        Assert.Single(Evaluate(Spend("a", 100, 100, Now.AddMonths(2)), reached.Marks).Alerts);
+        // A missing reset keeps the known period, so the same one coming back stays quiet.
+        var account = Spend("a", 100, 100);
+        var unknown = Evaluate(account with { Snapshot = account.Snapshot with
+            { Windows = [account.Snapshot.Windows[0] with { ResetsAt = null }] } }, reached.Marks);
+        Assert.Empty(unknown.Alerts);
+        Assert.Equal(reached.Marks, unknown.Marks);
+    }
+
+    [Fact]
+    public void OlderMarksCountAsApproachingAndStillAnnounceAReachedCapOnce()
+    {
+        var key = Assert.Single(Evaluate(Spend("a", 90, 100)).Marks).Key;
+        var period = Now.AddMonths(1).ToUnixTimeSeconds();
+        var older = new Dictionary<string, string> { [key] = $"{period}|USD:100:85|1" };
+        Assert.Empty(Evaluate(Spend("a", 90, 100), older).Alerts);
+        var reached = Evaluate(Spend("a", 100, 100), older);
+        Assert.Single(reached.Alerts);
+        Assert.Empty(Evaluate(Spend("a", 100, 100), reached.Marks).Alerts);
+        Assert.Single(Evaluate(Spend("a", 90, 100),
+            new Dictionary<string, string> { [key] = $"{period}|USD:100:85|0" }).Alerts);
+        Assert.Single(Evaluate(Spend("a", 90, 100), new Dictionary<string, string> { [key] = "damaged" }).Alerts);
+    }
+
+    [Fact]
+    public void ChangingOnlyDecimalPrecisionDoesNotRearmTheAlert()
+    {
+        var mark = Assert.Single(Evaluate(Spend("a", 90, 100)).Marks);
+        var legacy = new Dictionary<string, string>
+        {
+            [mark.Key] = $"{Now.AddMonths(1).ToUnixTimeSeconds()}|USD:100.00:85.0|1"
+        };
+        var next = FinancialAlerts.Evaluate([Spend("a", 92, 100.0m)], legacy,
+            Options with { CursorSpendThresholdPercent = 85.00m }, Now);
+        Assert.Empty(next.Alerts);
+        Assert.Equal(mark.Value, next.Marks[mark.Key]);
+        Assert.Single(Evaluate(Spend("a", 92, 101), next.Marks).Alerts);
+    }
+
+    [Fact]
+    public void CursorSpendingIsCoveredOnlyWhenItCanBeJudged()
+    {
+        var account = Spend("a", 90, 100);
+        var window = account.Snapshot.Windows[0];
+        Assert.True(FinancialAlerts.CoversCursorSpending(account, window, Options, Now));
+        Assert.False(FinancialAlerts.CoversCursorSpending(account, window, new FinancialAlertOptions(), Now));
+        Assert.False(FinancialAlerts.CoversCursorSpending(account with { IsConnected = false }, window, Options, Now));
+        foreach (var other in new[]
+        {
+            window with { LimitId = "cursor-api" },
+            window with { LimitAmount = null },
+            window with { UsedAmount = -1 },
+            window with { AmountFailure = "cursor-on-demand-unavailable" },
+            window with { AmountObservedAt = Now.AddMinutes(-16) }
+        }) Assert.False(FinancialAlerts.CoversCursorSpending(account, other, Options, Now));
+        var disabled = Options;
+        disabled.CursorSpendThresholdPercent = 0;
+        Assert.False(FinancialAlerts.CoversCursorSpending(account, window, disabled, Now));
+    }
+
     [Fact]
     public void ChangingThresholdCreatesANewPolicyWithoutInferringSpend()
     {

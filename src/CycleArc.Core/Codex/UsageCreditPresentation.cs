@@ -17,7 +17,7 @@ public static class UsageCreditPresentation
     private static string Off => UiText.T("Off", "꺼짐");
     private static string On => UiText.T("On", "켜짐");
 
-    public static UsageCreditCard Create(CodexQuotaSnapshot snapshot)
+    public static UsageCreditCard Create(CodexQuotaSnapshot snapshot, DateTimeOffset? now = null)
     {
         var title = snapshot.Provider switch
         {
@@ -30,7 +30,7 @@ public static class UsageCreditPresentation
         return snapshot.Provider switch
         {
             UsageProviderId.Claude => Claude(snapshot, title),
-            UsageProviderId.Cursor => Cursor(snapshot, title),
+            UsageProviderId.Cursor => Cursor(snapshot, title, now ?? DateTimeOffset.UtcNow),
             _ => Codex(snapshot, title)
         };
     }
@@ -114,12 +114,16 @@ public static class UsageCreditPresentation
         return Card(title, extra is null && notice.Length > 0 ? Unknown : summary, notice, rows);
     }
 
-    private static UsageCreditCard Cursor(CodexQuotaSnapshot snapshot, string title)
+    private static UsageCreditCard Cursor(CodexQuotaSnapshot snapshot, string title, DateTimeOffset now)
     {
         // Only the personal on-demand allowance; never combine it with team or plan windows.
         var window = snapshot.Windows.FirstOrDefault(item => item.LimitId == "cursor-on-demand");
         var rows = new List<UsageCreditRow>();
         var summary = Missing;
+        // A cached amount can pass its billing boundary while the app is asleep or offline.
+        var periodEnd = snapshot.CursorBillingCycleEnd ?? window?.ResetsAt ?? snapshot.Windows.FirstOrDefault(item =>
+            item.LimitId is "cursor-auto" or "cursor-api" or "cursor-plan")?.ResetsAt;
+        var ended = periodEnd <= now;
         if (window is not null)
         {
             var enabled = window.IsEnabled is true ? On : window.IsEnabled is false ? Off : Missing;
@@ -130,17 +134,25 @@ public static class UsageCreditPresentation
                 var used = Money(window.UsedAmount, window.Unit);
                 var limit = window.IsUnlimited ? Unlimited : Money(window.LimitAmount, window.Unit);
                 summary = UiText.T($"{used} used / {limit} cap", $"{used} 사용 / 상한 {limit}");
-                rows.Add(new(UiText.T("Used this billing period", "이번 청구 기간 사용액"), used));
+                rows.Add(new(ended ? UiText.T("Previous period spend", "지난 청구 기간 사용액")
+                    : UiText.T("Used this billing period", "이번 청구 기간 사용액"), used));
                 rows.Add(new(UiText.T("Spending cap", "지출 상한"), limit));
                 // Server remaining is authoritative. No fallback or percentage-to-money conversion.
                 rows.Add(new(UiText.T("Until cap", "상한까지 남음"), Money(window.RemainingAmount, window.Unit)));
             }
-            if (window.ResetsAt is { } end)
-                rows.Add(new(UiText.T("Billing period ends", "청구 기간 종료"), Stamp(end)));
+            if (periodEnd is { } end)
+                rows.Add(new(ended ? UiText.T("Billing period ended", "청구 기간 종료됨")
+                    : UiText.T("Billing period ends", "청구 기간 종료"), Stamp(end)));
             AddChecked(rows, window.AmountObservedAt ?? (window.AmountFailure is null ? snapshot.LastSuccessfulRefresh : null));
         }
         var notice = Failure(snapshot, window?.AmountFailure, window is not null
             && (window.AmountObservedAt is not null || window.AmountFailure is null));
+        if (ended && (window is { UsedAmount: not null } or { LimitAmount: not null } or { RemainingAmount: not null }
+            || snapshot.CursorPlanAmounts?.HasAmounts == true))
+        {
+            if (window?.UsedAmount is not null) summary = UiText.T("Previous · ", "이전 · ") + summary;
+            notice = UiText.T("Billing period ended · new amounts not received", "청구 기간 종료 · 새 기간 금액 미수신");
+        }
         if (window is { UsedAmount: { } usedAmount, LimitAmount: { } limitAmount } && usedAmount > limitAmount)
             notice = Join(notice, UiText.T("Spending cap exceeded", "상한 초과"));
         if (snapshot.CursorPlanAmounts is { } plan)
@@ -159,7 +171,8 @@ public static class UsageCreditPresentation
             rows.Add(new(team.LimitId == "cursor-overall" ? UiText.T("Member cap", "구성원 상한")
                 : team.LimitId == "cursor-team-on-demand" ? UiText.T("Team on-demand", "팀 온디맨드")
                 : UiText.T("Team pool", "팀 공용 한도"),
-                Money(team.UsedAmount, team.Unit) + " / " + (team.IsUnlimited ? Unlimited : Money(team.LimitAmount, team.Unit))));
+                team.AmountFailure is not null ? Unknown
+                    : Money(team.UsedAmount, team.Unit) + " / " + (team.IsUnlimited ? Unlimited : Money(team.LimitAmount, team.Unit))));
         if (snapshot.CursorPlanAmountsFailure is not null)
             notice = Join(notice, UiText.T("Plan amounts unavailable; check the original observation time.", "플랜 금액 조회 불가 · 원래 관측 시각 확인 필요"));
         rows.Add(new(UiText.T("Source", "출처"), "usage-summary", "GET https://cursor.com/api/usage-summary"));

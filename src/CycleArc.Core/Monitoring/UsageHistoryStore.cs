@@ -193,14 +193,20 @@ public sealed class UsageHistoryStore(string root)
         var index = state.Points.FindLastIndex(p => p.SeriesId == candidate.SeriesId && p.Metric == candidate.Metric);
         var previous = index < 0 ? null : state.Points[index];
         if (previous is not null && candidate.ObservedAt <= previous.ObservedAt) return;
+        // A reset the provider left out is unknown, not a new period: compare with the last one reported.
+        var knownPeriod = candidate.PeriodEndsAt is null ? null : previous?.PeriodEndsAt
+            ?? state.Points.FindLast(p => p.SeriesId == candidate.SeriesId && p.Metric == candidate.Metric && p.PeriodEndsAt is not null)?.PeriodEndsAt;
+        var periodChanged = candidate.PeriodEndsAt is { } end && knownPeriod is { } known
+            && (end - known).Duration() > FinancialAlerts.SamePeriodTolerance;
+        var periodLearned = candidate.PeriodEndsAt is not null && knownPeriod is null;
         var changed = recoveredGap || previous is null || previous.Value != candidate.Value || previous.Unit != candidate.Unit
-            || previous.Source != candidate.Source || previous.PeriodEndsAt != candidate.PeriodEndsAt;
+            || previous.Source != candidate.Source || periodChanged || periodLearned;
         if (!changed && candidate.ObservedAt - previous!.ObservedAt < UnchangedInterval) return;
         var discontinuity = recoveredGap ? UsageHistoryDiscontinuity.Gap : UsageHistoryDiscontinuity.None;
         if (previous is not null)
         {
             if (previous.Source != candidate.Source || previous.Unit != candidate.Unit) discontinuity |= UsageHistoryDiscontinuity.SourceChanged;
-            if (previous.PeriodEndsAt != candidate.PeriodEndsAt) discontinuity |= UsageHistoryDiscontinuity.PeriodChanged;
+            if (periodChanged) discontinuity |= UsageHistoryDiscontinuity.PeriodChanged;
             if (candidate.Metric == UsageHistoryMetric.SpendingLimit && previous.Value != candidate.Value) discontinuity |= UsageHistoryDiscontinuity.LimitChanged;
             if (candidate.Metric is UsageHistoryMetric.ActualSpend or UsageHistoryMetric.ReportedUsageAmount or UsageHistoryMetric.UsagePercent
                 && candidate.Value < previous.Value) discontinuity |= UsageHistoryDiscontinuity.CumulativeDecreased;
@@ -216,7 +222,9 @@ public sealed class UsageHistoryStore(string root)
         Touch(state, candidate.SeriesId, candidate.Metric, coalesced ? previous!.ObservedAt : candidate.ObservedAt);
         if (coalesced)
         {
-            state.Points[index] = candidate with { Discontinuity = candidate.Discontinuity | previous!.Discontinuity };
+            // The replaced point may hold the only reported reset; keep it for the next comparison.
+            state.Points[index] = candidate with { Discontinuity = candidate.Discontinuity | previous!.Discontinuity,
+                PeriodEndsAt = candidate.PeriodEndsAt ?? previous.PeriodEndsAt };
             state.Points.RemoveAll(p => p.SeriesId == candidate.SeriesId && p.Metric == UsageHistoryMetric.BalanceChange && p.ObservedAt == previous!.ObservedAt);
             if (candidate.Metric == UsageHistoryMetric.CreditBalance)
                 Touch(state, candidate.SeriesId, UsageHistoryMetric.BalanceChange, previous!.ObservedAt);

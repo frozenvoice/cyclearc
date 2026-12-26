@@ -26,7 +26,14 @@ public sealed record UsagePace(
     DateTimeOffset? RunsOutAt,
     double? RemainingAtResetPercent,
     string Text,
-    string MarkerText);
+    string MarkerText)
+{
+    /// <summary>The estimate alone, for a two-line layout. Null when the limit lasts until reset.</summary>
+    public string? RunsOutText { get; init; }
+
+    /// <summary>How long before the reset it runs out, alone. Null when the limit lasts until reset.</summary>
+    public string? BeforeResetText { get; init; }
+}
 
 public static class UsagePacePresentation
 {
@@ -49,7 +56,7 @@ public static class UsagePacePresentation
         var basis = snapshot.Status == CodexQuotaStatus.Refreshing && snapshot.RefreshOriginStatus is { } origin
             ? snapshot with { Status = origin }
             : snapshot;
-        if (window is null || CursorUsagePresentation.IsCursor(basis.Provider)
+        if (window is null || basis.OrdinaryUsageBlocked || CursorUsagePresentation.IsCursor(basis.Provider)
             || !WidgetStatusPresentation.HasHealthyServerSample(basis)
             || basis.LastSuccessfulRefresh is not { } observedAt || observedAt > now
             || window.UsedPercent is not { } used || !double.IsFinite(used)
@@ -76,20 +83,29 @@ public static class UsagePacePresentation
             : UiText.T($"Even-pace mark: {shownEven:0}% left by now", $"적정 잔량 눈금: 지금 {shownEven:0}%");
 
         var ratePerMinute = usedShare / elapsed.TotalMinutes;
-        var runsOutAt = observedAt + TimeSpan.FromMinutes(remaining / ratePerMinute);
+        var minutesLeft = remaining / ratePerMinute;
+        var minutesToReset = (resetsAt - observedAt).TotalMinutes;
+        // A tiny rate lasts for millennia, past what a date can hold. Compare lengths first, so a
+        // date exists only for a limit that runs out before its reset.
+        var runsOutAt = minutesLeft < minutesToReset
+            ? observedAt.ToUniversalTime() + TimeSpan.FromMinutes(minutesLeft) : resetsAt;
         if (runsOutAt < resetsAt)
         {
             var at = runsOutAt > now ? runsOutAt : now;
             var gap = Span(resetsAt - at);
-            var text = runsOutAt > now
-                ? UiText.T($"Runs out around {CodexDisplayFormatting.ResetStamp(runsOutAt, now)} · {gap} before reset",
-                    $"{CodexDisplayFormatting.ResetStamp(runsOutAt, now)}쯤 소진 예상 · 리셋 {gap} 전")
-                : UiText.T($"Runs out soon · {gap} before reset",
-                    $"곧 소진 예상 · 리셋 {gap} 전");
-            return new UsagePace(UsagePaceTone.RunsOut, even, runsOutAt, null, text, marker);
+            var estimate = runsOutAt > now
+                ? UiText.T($"Runs out around {CodexDisplayFormatting.ResetStamp(runsOutAt, now)}",
+                    $"{CodexDisplayFormatting.ResetStamp(runsOutAt, now)}쯤 소진 예상")
+                : UiText.T("Runs out soon", "곧 소진 예상");
+            var beforeReset = UiText.T($"{gap} before reset", $"리셋 {gap} 전");
+            return new UsagePace(UsagePaceTone.RunsOut, even, runsOutAt, null, $"{estimate} · {beforeReset}", marker)
+            {
+                RunsOutText = estimate,
+                BeforeResetText = beforeReset
+            };
         }
 
-        var atReset = Math.Clamp(remaining - ratePerMinute * (resetsAt - observedAt).TotalMinutes, 0, 100);
+        var atReset = Math.Clamp(remaining - ratePerMinute * minutesToReset, 0, 100);
         var expected = UsageDisplay.Phrase($"{UsageDisplay.Fill(Math.Round(atReset)):0}%");
         var tight = atReset < TightRemainingPercent;
         var summary = tight

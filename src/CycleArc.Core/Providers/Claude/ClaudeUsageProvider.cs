@@ -82,9 +82,9 @@ public sealed class ClaudeQuotaService : IUsageAccountService, ILiveUsageAccount
     public bool IsConnected => HasBoundConnection;
     public bool IsRefreshing { get; private set; }
     public bool ReceivesPassiveUpdates => true;
-    public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => _live is not null
-        && HasBoundConnection
-        && (_lastLiveAttemptAt is null || now - _lastLiveAttemptAt.Value >= interval);
+    public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => TimeUntilRefresh(now, interval) == TimeSpan.Zero;
+    public TimeSpan? TimeUntilRefresh(DateTimeOffset now, TimeSpan interval) => _live is not null && HasBoundConnection
+        ? UsageProviders.RefreshDelay(_lastLiveAttemptAt, now, interval) : null;
 
     /// <summary>
     /// True once when a Claude Desktop session that expired while Claude Desktop was closed has

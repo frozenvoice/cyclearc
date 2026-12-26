@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using CycleArc.Providers.Usage;
 
 namespace CycleArc.Codex;
 
@@ -76,19 +77,18 @@ public sealed class CodexQuotaService
         _identityVerified ? _identity?.StableAccountFingerprint : null;
     public event Action<CodexQuotaSnapshot>? Changed;
 
-    public static bool ShouldRefreshOnFlyoutOpen(CodexQuotaSnapshot snapshot, DateTimeOffset now, TimeSpan? refreshInterval = null)
+    public static bool ShouldRefreshOnFlyoutOpen(CodexQuotaSnapshot snapshot, DateTimeOffset now, TimeSpan? refreshInterval = null) =>
+        TimeUntilRefresh(snapshot, now, refreshInterval ?? FlyoutRefreshAge) == TimeSpan.Zero;
+
+    internal static TimeSpan? TimeUntilRefresh(CodexQuotaSnapshot snapshot, DateTimeOffset now, TimeSpan age)
     {
-        if (snapshot.Status == CodexQuotaStatus.Refreshing)
-        {
-            return false;
-        }
+        if (snapshot.Status == CodexQuotaStatus.Refreshing) return null;
 
         var last = snapshot.LastSuccessfulRefresh;
         if (snapshot.LastAttemptedRefresh is { } attempt && (last is null || attempt > last)) last = attempt;
-        var age = refreshInterval ?? FlyoutRefreshAge;
         // Short schedules must not turn failures into rapid automatic retries.
         if (snapshot.Status != CodexQuotaStatus.Available && age < FlyoutRefreshAge) age = FlyoutRefreshAge;
-        return last is null || now - last.Value >= age;
+        return UsageProviders.RefreshDelay(last, now, age);
     }
 
     public async Task<CodexRefreshResult> RefreshAsync(string? configuredPath, CancellationToken cancellationToken)

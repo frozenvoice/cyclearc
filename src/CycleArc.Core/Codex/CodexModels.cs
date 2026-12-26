@@ -78,6 +78,8 @@ public sealed record CodexQuotaSnapshot(
     public CycleArc.Providers.Cursor.CursorPlanAmounts? CursorPlanAmounts { get; init; }
     public string? CursorPlanAmountsFailure { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? CursorBillingCycleEnd { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public CodexQuotaStatus? RefreshOriginStatus { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool? LastSuccessfulObservationWasServer { get; init; }
@@ -87,6 +89,12 @@ public sealed record CodexQuotaSnapshot(
         new(status, null, null, null, null, null, null, [], detail);
 
     public bool HasUsablePercentages => Windows.Any(window => window.UsedPercent is not null);
+
+    // An explicit stop applies to the account, even if the displayed period has room.
+    // A rounded percentage alone is not an account-level stop.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OrdinaryUsageBlocked => Provider == UsageProviderId.Codex
+        && (OrdinaryUsageAllowed == false || RateLimitReachedType == "rate_limit_reached");
 
     public CodexQuotaWindow? CompactWindow => DisplayWindow();
 

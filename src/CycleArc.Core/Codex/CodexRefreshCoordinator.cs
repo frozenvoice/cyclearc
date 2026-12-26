@@ -10,7 +10,11 @@ public sealed class CodexRefreshCoordinator
     public bool IsRefreshing { get { lock (_gate) return _active is { IsCompleted: false }; } }
     public event Action? StateChanged;
 
-    public Task<CodexRefreshResult> RefreshAsync(CancellationToken cancellationToken)
+    public Task<CodexRefreshResult> RefreshAsync(CancellationToken cancellationToken) => RefreshAsync(cancellationToken, _refresh);
+
+    // The caller that wins the slot owns its request scope; joiners never alter it.
+    internal Task<CodexRefreshResult> RefreshAsync(CancellationToken cancellationToken,
+        Func<CancellationToken, Task<CodexRefreshResult>> refresh)
     {
         cancellationToken.ThrowIfCancellationRequested();
         TaskCompletionSource<CodexRefreshResult> owner;
@@ -21,7 +25,7 @@ public sealed class CodexRefreshCoordinator
             _active = owner.Task;
         }
         StateChanged?.Invoke();
-        _ = RunOwnedAsync(owner, cancellationToken);
+        _ = RunOwnedAsync(owner, cancellationToken, refresh);
         return owner.Task;
     }
 
@@ -30,11 +34,12 @@ public sealed class CodexRefreshCoordinator
         lock (_gate) return _active ?? Task.CompletedTask;
     }
 
-    private async Task RunOwnedAsync(TaskCompletionSource<CodexRefreshResult> owner, CancellationToken token)
+    private async Task RunOwnedAsync(TaskCompletionSource<CodexRefreshResult> owner, CancellationToken token,
+        Func<CancellationToken, Task<CodexRefreshResult>> refresh)
     {
         CodexRefreshResult? result = null;
         Exception? error = null;
-        try { result = await _refresh(token).ConfigureAwait(false); }
+        try { result = await refresh(token).ConfigureAwait(false); }
         catch (Exception ex) { error = ex; }
         lock (_gate)
         {

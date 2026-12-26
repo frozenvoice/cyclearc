@@ -24,6 +24,7 @@ public sealed class CodexAccountManager : IDisposable
     private readonly HashSet<string> _identityConflictMarkersPending = new(StringComparer.Ordinal);
     private readonly HashSet<string> _identityConflictMarkerWrites = new(StringComparer.Ordinal);
     private readonly HashSet<string> _refreshingProfiles = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _pendingPathChecks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _draftProfiles = new(StringComparer.Ordinal);
 
     public CodexAccountManager(CodexAccountStore store, string defaultHome,
@@ -52,7 +53,7 @@ public sealed class CodexAccountManager : IDisposable
             throw;
         }
         RefreshIdentityConflicts(); // Preserve legacy duplicate conflicts before asynchronous identity migration.
-        Refresh = new CodexRefreshCoordinator(RefreshAllAsync);
+        Refresh = new CodexRefreshCoordinator(token => RefreshAllAsync(token));
         Refresh.StateChanged += () => Changed?.Invoke();
     }
 
@@ -309,6 +310,7 @@ public sealed class CodexAccountManager : IDisposable
             if (_serviceHandlers.Remove(id, out var handler)) service.Changed -= handler;
             _identityConflicts.Remove(id);
             _identityConflictMarkersPending.Remove(id);
+            _pendingPathChecks.Remove(id);
             _services.Remove(id);
             removed = service;
         }
@@ -320,7 +322,25 @@ public sealed class CodexAccountManager : IDisposable
     public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval)
     {
         lock (_gate) return _services.Any(pair => pair.Key != _loginProfile && !_draftProfiles.Contains(pair.Key)
-            && pair.Value.ShouldRefresh(now, interval));
+            && (_pendingPathChecks.Contains(pair.Key) || pair.Value.ShouldRefresh(now, interval)));
+    }
+
+    // The current tick handles accounts already due, including ones in server backoff.
+    // Arm the next tick for the earliest *future* deadline, even during a Codex-only check.
+    public TimeSpan NextRefreshDelay(DateTimeOffset now, TimeSpan interval)
+    {
+        var next = interval;
+        lock (_gate)
+        {
+            foreach (var (id, service) in _services)
+            {
+                if (id == _loginProfile || _draftProfiles.Contains(id)) continue;
+                if (service.TimeUntilRefresh(now, interval) is { } delay && delay > TimeSpan.Zero && delay < next)
+                    next = delay;
+            }
+        }
+        // DispatcherTimer truncates to milliseconds. Do not spin just before a deadline.
+        return next < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : next;
     }
 
     // Passive sources need no remote probe. Poll their projected inbox independently of
@@ -393,34 +413,53 @@ public sealed class CodexAccountManager : IDisposable
     }
     private readonly SemaphoreSlim _claudeSessionGate = new(1, 1);
 
-    public Task<CodexRefreshResult> RefreshAutomaticallyAsync(TimeSpan interval, CancellationToken token)
-    {
-        // All entry points join the same coordinator, including automatic checks.
-        // Each service has its own failure cooldown; the batch itself never overlaps.
-        lock (_gate)
-        {
-            if (!Refresh.IsRefreshing) _automaticInterval = interval;
-            return Refresh.RefreshAsync(token);
-        }
-    }
-    private TimeSpan? _automaticInterval;
+    public Task<CodexRefreshResult> RefreshAutomaticallyAsync(TimeSpan interval, CancellationToken token,
+        Func<bool>? paused = null) =>
+        Refresh.RefreshAsync(token, ct => RefreshAllAsync(ct, interval, paused: paused));
 
-    public Task<CodexRefreshResult> RefreshManuallyAsync(CancellationToken token)
+    public Task RefreshDueAfterIdleAsync(TimeSpan interval, CancellationToken token, Func<bool>? paused = null) =>
+        RefreshScheduledAsync(interval, token, paused);
+
+    private async Task RefreshScheduledAsync(TimeSpan? interval, CancellationToken token, Func<bool>? paused)
     {
-        lock (_gate)
+        // A batch that was in flight when Windows locked may have skipped queued profiles.
+        // Its owner handles its result. Re-evaluate deadlines even if that batch failed.
+        await Refresh.WaitForIdleAsync().WaitAsync(token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        token.ThrowIfCancellationRequested();
+        if (paused?.Invoke() == true) return;
+        if (interval is { } age)
         {
-            if (!Refresh.IsRefreshing) _automaticInterval = null;
-            return Refresh.RefreshAsync(token);
+            if (ShouldRefresh(DateTimeOffset.Now, age))
+                await RefreshAutomaticallyAsync(age, token, paused).ConfigureAwait(false);
         }
+        else
+            await Refresh.RefreshAsync(token, ct => RefreshAllAsync(ct, pendingPathsOnly: true, paused: paused)).ConfigureAwait(false);
     }
 
-    private async Task<CodexRefreshResult> RefreshAllAsync(CancellationToken token)
+    public Task<CodexRefreshResult> RefreshManuallyAsync(CancellationToken token, Func<bool>? paused = null) =>
+        paused is null ? Refresh.RefreshAsync(token) : Refresh.RefreshAsync(token, ct => RefreshAllAsync(ct, paused: paused));
+
+    // A changed executable invalidates only the Codex lookup. An accompanying interval change
+    // checks other providers only if due under the new schedule, respecting their cooldowns.
+    public Task RefreshAfterPathChangeAsync(TimeSpan? changedInterval, CancellationToken token, Func<bool>? paused = null)
+    {
+        token.ThrowIfCancellationRequested();
+        // Keep the invalidation across a lock, even if an old-path check is still running.
+        lock (_gate)
+            foreach (var profile in _configuration.Profiles)
+                if (profile.Provider == UsageProviderId.Codex) _pendingPathChecks.Add(profile.Id);
+        return RefreshScheduledAsync(changedInterval, token, paused);
+    }
+
+    private async Task<CodexRefreshResult> RefreshAllAsync(CancellationToken token, TimeSpan? interval = null,
+        bool pendingPathsOnly = false, Func<bool>? paused = null)
     {
         CodexAccountProfile[] profiles;
-        TimeSpan? interval;
-        lock (_gate) { profiles = _configuration.Profiles.ToArray(); interval = _automaticInterval; }
+        lock (_gate) profiles = _configuration.Profiles.ToArray();
         await Task.WhenAll(profiles.Select(async profile =>
         {
+            bool Eligible(IUsageAccountService service) => _pendingPathChecks.Contains(profile.Id)
+                || !pendingPathsOnly && (interval is null || service.ShouldRefresh(DateTimeOffset.Now, interval.Value));
             var tracked = false;
             var acquired = false;
             try
@@ -431,7 +470,7 @@ public sealed class CodexAccountManager : IDisposable
                 {
                     if (profile.Id == _loginProfile || _draftProfiles.Contains(profile.Id)
                         || !_services.TryGetValue(profile.Id, out service)) return;
-                    if (interval is { } age && !service.ShouldRefresh(DateTimeOffset.Now, age)) return;
+                    if (!Eligible(service)) return;
                     tracked = _refreshingProfiles.Add(profile.Id);
                 }
                 Changed?.Invoke();
@@ -444,8 +483,11 @@ public sealed class CodexAccountManager : IDisposable
                     if (profile.Id == _loginProfile || _draftProfiles.Contains(profile.Id)
                         || !_services.TryGetValue(profile.Id, out var current)
                         || !ReferenceEquals(current, service)) return;
-                    if (interval is { } age && !service.ShouldRefresh(DateTimeOffset.Now, age)) return;
+                    if (!Eligible(service)) return;
                 }
+                // Windows may have been locked while this account waited for a slot.
+                if (paused?.Invoke() == true) return;
+                lock (_gate) _pendingPathChecks.Remove(profile.Id);
                 await RefreshActiveAsync(service, token).ConfigureAwait(false);
             }
             finally

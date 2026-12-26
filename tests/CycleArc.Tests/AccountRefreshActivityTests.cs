@@ -162,6 +162,161 @@ public sealed class AccountRefreshActivityTests
     }
 
     [Fact]
+    public async Task PathChangeOnlyRefreshesCodexAndAConcurrentCallerCannotExpandTheOwnedBatch()
+    {
+        await using var data = new AccountTestDirectory();
+        var store = new CodexAccountStore(data.Root);
+        var profiles = Enum.GetValues<UsageProviderId>().Select(provider => Profile(data, provider)).ToArray();
+        store.Save(new(3, profiles[0].Id, profiles));
+        var services = profiles.ToDictionary(p => p.Provider, p => new GatedService(Snapshot(p.Provider))
+            { Due = p.Provider == UsageProviderId.Cursor });
+        var manager = data.TrackManager(new CodexAccountManager(store, data.Home("unused"),
+            profiles.Select(p => new FakeProvider(p.Provider, services[p.Provider]))));
+        var owner = manager.RefreshAfterPathChangeAsync(null, default);
+        try
+        {
+            await services[UsageProviderId.Codex].Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var joining = manager.RefreshManuallyAsync(default);
+            Assert.False(joining.IsCompleted);
+            Assert.Equal([UsageProviderId.Codex], manager.Accounts.Where(a => a.IsRefreshing).Select(a => a.Profile.Provider));
+            services[UsageProviderId.Codex].Release.SetResult();
+            await Task.WhenAll(owner, joining).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(services[UsageProviderId.Claude].Started.Task.IsCompleted);
+            Assert.False(services[UsageProviderId.Cursor].Started.Task.IsCompleted);
+        }
+        finally { foreach (var service in services.Values) service.Release.TrySetResult(); }
+
+        await manager.RefreshAfterPathChangeAsync(TimeSpan.FromMinutes(2), default);
+        Assert.True(services[UsageProviderId.Cursor].Started.Task.IsCompleted);
+        Assert.False(services[UsageProviderId.Claude].Started.Task.IsCompleted);
+        await manager.RefreshManuallyAsync(default);
+        Assert.True(services[UsageProviderId.Claude].Started.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task LockWhileAChangedPathWaitsDoesNotLoseItsCheckOrForceOtherProviders()
+    {
+        await using var data = new AccountTestDirectory();
+        var store = new CodexAccountStore(data.Root);
+        var profiles = Enum.GetValues<UsageProviderId>().Select(provider => Profile(data, provider)).ToArray();
+        store.Save(new(3, profiles[0].Id, profiles));
+        var services = profiles.ToDictionary(p => p.Provider, p => new GatedService(Snapshot(p.Provider)) { Due = false });
+        var manager = data.TrackManager(new CodexAccountManager(store, data.Home("unused"),
+            profiles.Select(p => new FakeProvider(p.Provider, services[p.Provider]))));
+        var interval = TimeSpan.FromMinutes(60);
+        var locked = false;
+        var active = manager.RefreshManuallyAsync(default);
+        var path = manager.RefreshAfterPathChangeAsync(null, default, () => locked);
+        Assert.False(path.IsCompleted);
+        locked = true;
+        foreach (var service in services.Values) service.Release.TrySetResult();
+        await Task.WhenAll(active, path).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(manager.ShouldRefresh(Now, interval));
+        Assert.All(services.Values, s => Assert.Equal(1, s.Calls));
+        locked = false;
+        await manager.RefreshDueAfterIdleAsync(interval, default, () => locked);
+        Assert.False(manager.ShouldRefresh(Now, interval));
+        Assert.Equal(2, services[UsageProviderId.Codex].Calls);
+        Assert.Equal(1, services[UsageProviderId.Cursor].Calls);
+        Assert.Equal(1, services[UsageProviderId.Claude].Calls);
+    }
+
+    [Fact]
+    public async Task LockDuringAnAutomaticBatchDefersQueuedAccountsUntilUnlock()
+    {
+        await using var data = new AccountTestDirectory();
+        var store = new CodexAccountStore(data.Root);
+        var profiles = Enum.GetValues<UsageProviderId>().Select(provider => Profile(data, provider)).ToArray();
+        store.Save(new(3, profiles[0].Id, profiles));
+        var services = profiles.Select(p => new GatedService(Snapshot(p.Provider))).ToArray();
+        var manager = data.TrackManager(new CodexAccountManager(store, data.Home("unused"),
+            profiles.Select((p, i) => new FakeProvider(p.Provider, services[i]))));
+        var locked = false;
+        var interval = TimeSpan.FromMinutes(5);
+        var refresh = manager.RefreshAutomaticallyAsync(interval, default, () => locked);
+        try
+        {
+            await Task.WhenAll(services.Take(2).Select(s => s.Started.Task)).WaitAsync(TimeSpan.FromSeconds(5));
+            locked = true;
+        }
+        finally { foreach (var service in services) service.Release.TrySetResult(); }
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(services[2].Started.Task.IsCompleted);
+        Assert.All(manager.Accounts, a => Assert.False(a.IsRefreshing));
+        locked = false;
+        await manager.RefreshAutomaticallyAsync(interval, default, () => locked);
+        Assert.True(services[2].Started.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task ReturningDuringTheLastRunningRequestRechecksOnlyAccountsSkippedWhileLocked()
+    {
+        await using var data = new AccountTestDirectory();
+        var store = new CodexAccountStore(data.Root);
+        var profiles = Enum.GetValues<UsageProviderId>().Select(provider => Profile(data, provider)).ToArray();
+        store.Save(new(3, profiles[0].Id, profiles));
+        var services = profiles.Select(p => new GatedService(Snapshot(p.Provider))).ToArray();
+        var manager = data.TrackManager(new CodexAccountManager(store, data.Home("unused"),
+            profiles.Select((p, i) => new FakeProvider(p.Provider, services[i]))));
+        var locked = false;
+        var interval = TimeSpan.FromMinutes(5);
+        var refresh = manager.RefreshAutomaticallyAsync(interval, default, () => locked);
+        var skipped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await Task.WhenAll(services.Take(2).Select(s => s.Started.Task)).WaitAsync(TimeSpan.FromSeconds(5));
+            manager.Changed += () =>
+            {
+                if (!manager.Accounts.Single(a => a.Profile.Id == profiles[2].Id).IsRefreshing) skipped.TrySetResult();
+            };
+            locked = true;
+            services[0].Due = services[1].Due = false;
+            services[0].Release.SetResult();
+            await skipped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(services[2].Started.Task.IsCompleted);
+            Assert.True(manager.Refresh.IsRefreshing);
+            locked = false;
+            var returning = manager.RefreshDueAfterIdleAsync(interval, default, () => locked);
+            Assert.False(returning.IsCompleted);
+            services[1].Release.SetResult();
+            await services[2].Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(returning.IsCompleted);
+            services[2].Release.SetResult();
+            await returning.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.All(services, service => Assert.Equal(1, service.Calls));
+        }
+        finally
+        {
+            foreach (var service in services) service.Release.TrySetResult();
+            await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Theory]
+    [InlineData(60, 59)]
+    [InlineData(30, 29)]
+    public async Task ChangedPathOrIntervalPreservesTheEarliestOtherDeadline(int intervalMinutes, int ageMinutes)
+    {
+        await using var data = new AccountTestDirectory();
+        var store = new CodexAccountStore(data.Root);
+        var profiles = Enum.GetValues<UsageProviderId>().Select(provider => Profile(data, provider)).ToArray();
+        store.Save(new(3, profiles[0].Id, profiles));
+        var services = profiles.Select(p => new GatedService(Snapshot(p.Provider) with
+        {
+            LastAttemptedRefresh = p.Provider == UsageProviderId.Codex ? Now
+                : Now.AddMinutes(p.Provider == UsageProviderId.Claude ? -ageMinutes : -10)
+        })).ToArray();
+        var manager = data.TrackManager(new CodexAccountManager(store, data.Home("unused"),
+            profiles.Select((p, i) => new FakeProvider(p.Provider, services[i]))));
+        var interval = TimeSpan.FromMinutes(intervalMinutes);
+        Assert.Equal(TimeSpan.FromMinutes(1), manager.NextRefreshDelay(Now, interval));
+        Assert.Equal(TimeSpan.FromSeconds(1), manager.NextRefreshDelay(Now.AddMilliseconds(59990), interval));
+        // The due account is handled this tick. The next one is timed from the third account.
+        Assert.Equal(TimeSpan.FromMinutes(intervalMinutes - 11), manager.NextRefreshDelay(Now.AddMinutes(1), interval));
+        Assert.Equal(interval, manager.NextRefreshDelay(Now + interval, interval));
+    }
+
+    [Fact]
     public async Task AutomaticRefreshDoesNotMarkSkippedAccountsBusy()
     {
         await using var data = new AccountTestDirectory();
@@ -219,7 +374,8 @@ public sealed class AccountRefreshActivityTests
         public bool IsConnected => true;
         public bool IsRefreshing => false;
         public bool ReceivesPassiveUpdates => false;
-        public bool Due { get; init; } = true;
+        public bool Due { get; set; } = true;
+        public int Calls { get; private set; }
         public bool Fail { get; init; }
         public bool IgnoreCancellation { get; init; }
         public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) => Due;
@@ -229,6 +385,7 @@ public sealed class AccountRefreshActivityTests
         public Task<CodexRefreshResult> RefreshAsync(CancellationToken token) => Task.FromResult(new CodexRefreshResult(snapshot, true, null));
         public async Task<CodexRefreshResult> RefreshLiveAsync(CancellationToken token)
         {
+            Calls++;
             Started.TrySetResult();
             if (IgnoreCancellation) await Release.Task;
             else await Release.Task.WaitAsync(token);

@@ -24,6 +24,8 @@ public sealed class CodexUsageProvider(
         public bool ReceivesPassiveUpdates => false;
         public bool ShouldRefresh(DateTimeOffset now, TimeSpan interval) =>
             CodexQuotaService.ShouldRefreshOnFlyoutOpen(Snapshot, now, interval);
+        public TimeSpan? TimeUntilRefresh(DateTimeOffset now, TimeSpan interval) =>
+            CodexQuotaService.TimeUntilRefresh(Snapshot, now, interval);
         public event Action<CodexQuotaSnapshot>? Changed
         {
             add => service.Changed += value;

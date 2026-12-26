@@ -54,6 +54,64 @@ public class AccountComparisonFeatureTests
     }
 
     [Fact]
+    public void ExplicitCodexStopOverridesAnOtherwiseAttractiveFiveHourWindow()
+    {
+        var result = CodexRateLimitParser.Parse(null, JsonNode.Parse("""
+            {"result":{"ordinaryUsageAllowed":false,"rateLimits":{"limitId":"codex",
+             "rateLimitReachedType":"rate_limit_reached",
+             "primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":1894051200},
+             "secondary":{"usedPercent":10,"windowDurationMins":300,"resetsAt":1893456000}}}}
+            """));
+        var blocked = Account("B", 0) with { Snapshot = new(result.Status, result.PlanType, Reset, Reset,
+            result.OrdinaryUsageAllowed, result.RateLimitReachedType, null, result.Windows, result.Detail) };
+        var current = Account("A", 70);
+        current = current with { Snapshot = current.Snapshot with { Windows =
+            [new("codex", 70, 300, Reset, CodexWindowKind.FiveHour)] } };
+        var overview = UsageAccountOverview.Create([current, blocked], "A");
+        Assert.Null(AccountRecommendation.For(overview));
+        Assert.Contains("B " + UiText.T("Limited", "사용 제한"), overview.Tooltip);
+        var selected = UsageAccountOverview.Create([current, blocked], "B");
+        Assert.Contains(UiText.T("Ordinary usage limited", "일반 사용 제한"), selected.Tooltip);
+        Assert.Equal("B", selected.SelectedId);
+        Assert.Equal(90, CodexRingPresentation.From(selected.Snapshot).RemainingPercent);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1893456000), selected.Snapshot.DisplayWindow()!.ResetsAt);
+        Assert.Null(AccountRecommendation.For(UsageAccountOverview.Create([current,
+            blocked with { Snapshot = blocked.Snapshot with { RateLimitReachedType = null } }], "A")));
+
+        // The weekly 100 alone may be rounded. Explicit allowance still permits a recommendation.
+        var allowed = blocked with { Snapshot = blocked.Snapshot with { OrdinaryUsageAllowed = true, RateLimitReachedType = null } };
+        var recommendation = AccountRecommendation.For(UsageAccountOverview.Create([current, allowed], "A"));
+        Assert.Equal("B", recommendation!.Account.Profile.Id);
+        Assert.Contains(CodexDisplayFormatting.DurationLabel(300), recommendation.Text);
+        Assert.Contains("90%", recommendation.Text);
+    }
+
+    [Fact]
+    public void RecommendationsDoNotCompareDifferentFallbackPeriodsOrDifferentCursorPools()
+    {
+        var week = Account("weekly", 90);
+        var five = Account("five", 5);
+        five = five with { Snapshot = five.Snapshot with { Windows = [new("codex", 5, 300, Reset, CodexWindowKind.FiveHour)] } };
+        Assert.Null(AccountRecommendation.For(UsageAccountOverview.Create([week, five], "weekly")));
+        Assert.Equal("peer", AccountRecommendation.For(UsageAccountOverview.Create(
+            [week, five, Account("peer", 30)], "weekly"))!.Account.Profile.Id);
+        var unknown = Account("unknown", null);
+        Assert.Null(AccountRecommendation.For(UsageAccountOverview.Create([unknown, week, Account("peer", 20)], "unknown")));
+
+        CodexAccountView Cursor(string id, double used, string pool)
+        {
+            var account = Account(id, used, UsageProviderId.Cursor);
+            return account with { Snapshot = account.Snapshot with { Windows =
+                [new(pool, used, null, Reset, CodexWindowKind.Other)] } };
+        }
+        var a = Cursor("a", 90, "cursor-api");
+        var b = Cursor("b", 10, "cursor-auto");
+        Assert.Null(AccountRecommendation.For(UsageAccountOverview.Create([a, b], "a")));
+        Assert.Equal("c", AccountRecommendation.For(UsageAccountOverview.Create(
+            [a, b, Cursor("c", 25, "cursor-api")], "a"))!.Account.Profile.Id);
+    }
+
+    [Fact]
     public void TrayTooltip_AddsOtherAccountsOnlyWithinTheNativeLimit()
     {
         var two = UsageAccountOverview.Create([Account("Personal", 40), Account("Work", 75)], "Personal");

@@ -1,5 +1,6 @@
 using System.Globalization;
 using CycleArc.Providers.Cursor;
+using CycleArc.Monitoring;
 using CycleArc.Providers.Usage;
 using CycleArc.Services;
 
@@ -17,6 +18,7 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
 {
     /// <summary>A limit announced as used up has room again in a new period.</summary>
     public bool Restored { get; init; }
+    internal string? LimitId { get; init; }
 
     /// <summary>At the current pace the limit runs out well before its reset; the sentence the popup shows.</summary>
     public string? PaceText { get; init; }
@@ -56,6 +58,8 @@ public sealed record UsageAlert(string ProfileId, string AccountName, string Pro
 public sealed record UsageAlertOptions(double NearLimitPercent = UsageRingBands.NearLimitPercent, bool NotifyRestored = true,
     bool NotifyPace = true)
 {
+    // When evaluating a delayed desktop notification, require a recent, still-open observation.
+    internal TimeSpan? MaximumAge { get; init; }
     public static IReadOnlyList<int> NearLimitChoices { get; } = [50, 70, 80, 85, 90, 95];
     public static double Normalize(double percent) =>
         NearLimitChoices.Contains((int)percent) && percent == Math.Floor(percent) ? percent : UsageRingBands.NearLimitPercent;
@@ -75,9 +79,6 @@ public sealed record UsageAlertOptions(double NearLimitPercent = UsageRingBands.
 /// </summary>
 public static class UsageAlerts
 {
-    // A provider can report the same reset a few seconds or minutes apart between checks.
-    private static readonly TimeSpan SamePeriodTolerance = TimeSpan.FromMinutes(10);
-
     public static UsageAlertLevel LevelFor(double used) => LevelFor(used, UsageRingBands.NearLimitPercent);
 
     public static UsageAlertLevel LevelFor(double used, double nearLimitPercent) => used >= UsageRingBands.ExhaustedPercent
@@ -100,12 +101,16 @@ public static class UsageAlerts
             var snapshot = account.Snapshot;
             if (!UsageAccountOverview.CanDisplay(account) || snapshot.Status != CodexQuotaStatus.Available)
                 continue;
+            if (options.MaximumAge is { } age && (snapshot.LastSuccessfulRefresh is not { } observed
+                || observed > at || at - observed > age || account.IsSigningIn || account.IsRefreshing
+                || WidgetStatusPresentation.HidesQuota(snapshot))) continue;
             foreach (var window in snapshot.Windows)
             {
                 // The same validity rule as the rings: a value outside 0-100 is unknown, so it
                 // neither alerts nor moves the mark.
                 if (!UsagePercentFormatting.IsValid(window.UsedPercent)
-                    || window.IsEnabled == false || window.IsUnlimited)
+                    || window.IsEnabled == false || window.IsUnlimited
+                    || options.MaximumAge is not null && window.ResetsAt <= at)
                     continue;
                 var used = UsagePercentFormatting.EffectiveUsedPercent(window, snapshot)!.Value;
                 var key = account.Profile.Id + "|" + WindowKey(window);
@@ -121,7 +126,7 @@ public static class UsageAlerts
                 if (newPeriod) marked = UsageAlertLevel.None;
                 if (level > marked)
                     alerts.Add(new UsageAlert(account.Profile.Id, account.DisplayName, account.ProviderName,
-                        LimitName(window, snapshot.Provider), level, used));
+                        LimitName(window, snapshot.Provider), level, used) { LimitId = window.LimitId });
                 // Within one period the mark keeps the highest level announced, so usage wavering
                 // around a threshold never repeats an alert. Only a clear fall below the threshold
                 // (a reset without a reported time, or a redeemed credit) re-arms it.
@@ -205,7 +210,7 @@ public static class UsageAlerts
             : CodexDisplayFormatting.DurationLabel(window.WindowDurationMinutes);
 
     private static bool SamePeriod(DateTimeOffset? marked, DateTimeOffset? current) =>
-        marked is null || current is null || (marked.Value - current.Value).Duration() <= SamePeriodTolerance;
+        marked is null || current is null || (marked.Value - current.Value).Duration() <= FinancialAlerts.SamePeriodTolerance;
 
     private static string Format(DateTimeOffset? resetsAt, UsageAlertLevel level) =>
         (resetsAt is { } reset ? reset.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) : "-")

@@ -150,13 +150,18 @@ public static class CursorUsagePresentation
 
     /// <summary>What <see cref="ShownText(CodexQuotaWindow)"/> counts. A money or request balance is always what is left.</summary>
     public static string ShownLabel(CodexQuotaWindow window) =>
-        window.RemainingAmount is null ? UsageDisplay.Caption : UiText.CodexLegendRemaining;
+        CurrentBalance(window) is null ? UsageDisplay.Caption : UiText.CodexLegendRemaining;
+
+    // Only the financial card can explain the age of a carried amount. Compact quota surfaces
+    // show the current percentage (or unknown) instead of presenting old money as a new reading.
+    internal static decimal? CurrentBalance(CodexQuotaWindow window) =>
+        window.AmountFailure is null ? window.RemainingAmount : null;
 
     private static string ShownText(CodexQuotaWindow window, Func<double?, string> percentText)
     {
         if (window.IsEnabled == false) return UiText.T("Off", "꺼짐");
         if (window.IsUnlimited == true) return UiText.T("Unlimited", "무제한");
-        if (window.RemainingAmount is { } remaining)
+        if (CurrentBalance(window) is { } remaining)
             return AmountText(remaining, window.Unit);
         if (window.RemainingPercent is { } percent && double.IsFinite(percent))
             return percentText(UsageDisplay.ShowsUsed ? Math.Clamp(window.UsedPercent!.Value, 0, 100) : percent);

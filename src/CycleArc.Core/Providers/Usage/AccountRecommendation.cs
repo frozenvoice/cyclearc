@@ -1,5 +1,5 @@
 using CycleArc.Codex;
-using CycleArc.Models;
+using CycleArc.Providers.Cursor;
 using CycleArc.Services;
 
 namespace CycleArc.Providers.Usage;
@@ -10,41 +10,43 @@ namespace CycleArc.Providers.Usage;
 /// and unknown limits never win, and different services are never compared with each other
 /// because their limits measure different things.
 /// </summary>
-public sealed record AccountRecommendation(CodexAccountView Account, double RemainingPercent)
+public sealed record AccountRecommendation(CodexAccountView Account, double RemainingPercent, string LimitLabel)
 {
     public string Text => UiText.T(
-        $"Most room now: {Account.DisplayName} ({Amount})",
-        $"지금 여유가 가장 많은 계정: {Account.DisplayName} ({Amount})");
+        $"Most room · {LimitLabel} · {Account.DisplayName} ({Amount})",
+        $"잔량이 가장 많은 계정 · {LimitLabel} · {Account.DisplayName} ({Amount})");
 
     private string Amount => UsageDisplay.Phrase(UsagePercentFormatting.Detail(UsageDisplay.Fill(RemainingPercent)));
 
     public static AccountRecommendation? For(UsageAccountOverview overview)
     {
-        if (overview.Selected is not { } selected) return null;
-        var candidates = overview.Accounts
-            .Where(account => account.Profile.Provider == selected.Profile.Provider)
-            .Select(account => (Account: account, Remaining: Remaining(account, overview.Preference),
-                Reset: account.Snapshot.DisplayWindow(overview.Preference)?.ResetsAt))
-            .Where(candidate => candidate.Remaining is not null)
-            .ToArray();
-        if (candidates.Length < 2) return null;
-        var best = candidates
-            .OrderByDescending(candidate => candidate.Remaining)
-            .ThenBy(candidate => candidate.Reset ?? DateTimeOffset.MaxValue)
-            .First();
-        var current = candidates.FirstOrDefault(candidate => candidate.Account.Profile.Id == selected.Profile.Id);
-        // Suggest a switch only for a clear difference, not for a point or two.
-        if (best.Account.Profile.Id == selected.Profile.Id
-            || current.Remaining is { } mine && best.Remaining - mine < 10)
+        if (overview.Selected is not { } selected || !Current(selected)) return null;
+        var now = DateTimeOffset.Now;
+        var current = CodexRingPresentation.For(selected, overview.Preference, now);
+        if (current is not { Window: { IsEnabled: not false, IsUnlimited: false } shown, RemainingPercent: { } mine })
             return null;
-        return new(best.Account, best.Remaining!.Value);
+
+        // Compare what the popup actually shows, including a recent Cursor request's pool.
+        // Auto and unavailable period fallbacks can otherwise compare a week with five hours.
+        var cursor = selected.Profile.Provider == UsageProviderId.Cursor;
+        if (cursor ? string.IsNullOrEmpty(shown.LimitId) : shown.WindowDurationMinutes is not > 0) return null;
+        var best = overview.Accounts
+            .Where(account => account.Profile.Id != selected.Profile.Id && account.Profile.Provider == selected.Profile.Provider
+                && Current(account) && !account.Snapshot.OrdinaryUsageBlocked)
+            .Select(account => (Account: account, Ring: CodexRingPresentation.For(account, overview.Preference, now)))
+            .Where(candidate => candidate.Ring.Window is { IsEnabled: not false, IsUnlimited: false } window
+                && window.Kind == shown.Kind && window.WindowDurationMinutes == shown.WindowDurationMinutes
+                && (!cursor || window.LimitId == shown.LimitId)
+                && candidate.Ring.RemainingPercent is > 0)
+            .OrderByDescending(candidate => candidate.Ring.RemainingPercent)
+            .ThenBy(candidate => candidate.Ring.Window!.ResetsAt ?? DateTimeOffset.MaxValue)
+            .FirstOrDefault();
+        if (best.Ring?.RemainingPercent is not { } remaining || remaining - mine < 10) return null;
+        var label = cursor ? CursorUsagePresentation.QuotaDisplayLabel(shown.LimitId)
+            : CodexDisplayFormatting.DurationLabel(shown.WindowDurationMinutes);
+        return new(best.Account, remaining, label);
     }
 
-    private static double? Remaining(CodexAccountView account, UsagePeriodPreference preference)
-    {
-        var snapshot = account.Snapshot;
-        if (account.IsSigningIn || snapshot.Status != CodexQuotaStatus.Available
-            || !WidgetAccountModel.HasHealthyServerSample(snapshot)) return null;
-        return CodexRingPresentation.From(snapshot, preference).RemainingPercent;
-    }
+    private static bool Current(CodexAccountView account) => !account.IsSigningIn
+        && account.Snapshot.Provider == account.Profile.Provider && WidgetAccountModel.HasHealthyServerSample(account.Snapshot);
 }
