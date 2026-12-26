@@ -84,8 +84,12 @@ an external recovery copy under `%LOCALAPPDATA%\CycleArc-update-recovery` starts
 during Velopack replacement, and releases it only to start the verified new executable. A bounded
 IPC readiness check covers initialized settings, accounts and tray. Replacement/startup failure
 restores the verified previous files and restarts them; recovery failures preserve the external
-backup and display its location. Completed backups are cleaned after the helper exits. This is
-startup verification, not ongoing health monitoring or user-data schema rollback.
+backup and display its location. Completed backups are cleaned after the helper exits.
+Before handoff, a failed preparation or a Windows refusal to create the helper can discard
+only the new, verified copy and job. Brief sharing violations get three 100 ms retries, each
+with renewed ownership checks. Unknown entries, redirection, changed files, persistent locks,
+an uncertain launch or a helper that has started all preserve the preparation. Recovery
+covers initial desktop readiness only.
 
 The first setup launch can close the canonical legacy desktop only after verifying its current
 session IPC identity and executable metadata. A development build running from a different path
@@ -370,7 +374,14 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
 - Tray, flyout, widget and timer all share one bounded refresh. Cancelling a
   waiting caller does not cancel the active owner's work. File/process work runs off the UI thread.
   Successful-check timestamps use completion time, while attempt timestamps retain start time.
-  Automatic checks use the newest attempt/completion and the saved interval, with a minimum two-minute cooldown after failures; manual checks remain available.
+  Codex uses the newest attempt or completion with a two-minute minimum after a failure.
+  Claude uses its live attempt clock and Cursor its own last attempt. The timer wakes at
+  the earliest upcoming account deadline. Eligibility always uses the configured interval.
+  A display-only save leaves the schedule alone. A new Codex executable checks only Codex
+  unless the interval also changed and another provider is due.
+  Locking holds queued automatic checks and prevents recording or sending account alerts.
+  After unlock, a delayed check waits for any active batch, evaluates any overdue accounts
+  and rechecks notifications against recent readings. Manual refresh remains available.
 - All three providers show actual provided periods, used/remaining percentages and reset times. Codex additionally shows reset-credit metadata. Claude labels a successful Desktop live response **Updated** with its fetched time, labels statusLine/history fallback data **Received**, preserves previous values as stale on failure, and hides live quota on identity mismatch. Signed-out or unavailable states remain distinct.
 - The desktop never constructs ChatGPT transports, collectors, pairing servers
   or Pro reset services. Retired WPF views, WebView2, taskbar overlays, ChatGPT reconstruction
@@ -398,8 +409,11 @@ installed, signed-in Codex CLI (`app-server --stdio`) → account/rate-limit met
 - Windows owns the notification icon's allocated slot through NotifyIcon. The retired taskbar
   overlay and TaskbarWin32 are excluded from the desktop build, with no geometry/fullscreen
   polling. Its old JSON settings remain compatible but startup/save disable the overlay.
-- Settings has General, Widget and Connection tabs with themed switches, sliders and explicit
-  Save/Cancel behavior. Korean/English and dark/light themes use the existing resources.
+- Settings has General, Widget, Alerts and Connection tabs with themed controls.
+  Apply, Save and close-with-save validate all financial inputs before changing settings.
+  A failed validation selects Alerts, expands the group and focuses the first invalid entry.
+  Login recovery opens the matching profile without signing in. Shortcut registration
+  warnings focus the shortcut setting. Every tray notification has an explicit click action. Korean/English and dark/light themes use the existing resources.
   Writes flush a same-directory temporary file before atomic replacement, retaining the previous
   valid primary as `.bak`. Missing or corrupt primary files recover from backup; corrupt data never replaces it.
   System theme/display, power-resume and session-unlock/connect events marshal through the
@@ -492,13 +506,18 @@ Retention is 31 days with 8,192 points / 256 statuses / 2 MiB primary per accoun
 series tails/status additions and their write clock; failed writes preserve those overlays and
 show a storage warning. Admission beyond 64 dirty identities reports a capacity warning.
 The optional persisted write timestamp keeps the one-minute limit across reloads. Changed values coalesce at one minute; unchanged newly
-observed values at 15 minutes. Aging thins measured points to 15 minutes after one day and one
+observed values at 15 minutes. A missing reset timestamp or a shift of at most ten minutes
+does not create a new period. The next known reset is compared with the last known one.
+Aging thins measured points to 15 minutes after one day and one
 hour after seven days, keeping source/period/cap/decrease/gap boundaries until hard limits.
 Files use bounded validation and atomic replacement with backup recovery. No credentials,
 emails, labels, prompts or project content enter the measurement files. Optional widget summaries
 and financial alerts are opt-in settings; existing quota alerts and user caches remain compatible.
 The financial evaluator accepts only identity-verified current amounts and dates, retains marks
-during failures and rearms after recovery or a reported new period. Claude's undisclosed billing
+during failures and rearms after recovery or a reported new period. Spending marks keep the
+highest stage reached (0 clear, 1 approaching, 2 reached). Old single-stage marks count as
+approaching. If both usage and spending policies report the same Cursor on-demand stage in
+one evaluation, only the spending message is shown and both marks advance. Claude's undisclosed billing
 boundary remains unknown. Source-gated read-only Claude reset fields add no requests or actions;
 see [provider evidence](CREDIT-SOURCES.md).
 

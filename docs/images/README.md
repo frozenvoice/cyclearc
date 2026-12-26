@@ -1,5 +1,11 @@
 # Documentation previews
 
+On **2026-12-26**, the development build based on **0.16.0** refreshed `settings.png`,
+`settings-ko-dark.png`, `accounts-overview-*` and `claude-live-*`. New
+`settings-alerts-{en,ko}-dark.png` and `claude-auth-required-{en-light,ko-dark}.png`
+show the Alerts tab and the profile recovery action. These are production WPF views
+with synthetic accounts on a 96 DPI host, rendered at 192 DPI (2×).
+
 On **2026-12-24** for **0.15.0**, `settings.png`, `settings-ko-dark.png`, `tray-preview-*`,
 `overview-*`, `accounts-overview-*`, `claude-{live,waiting,overview}-*` and the new
 `mini-widget-preview-ko-light.png` were generated from the 0.15.0 release source at 125% host DPI.
@@ -25,8 +31,8 @@ except `--updates`, which writes `artifacts/update-ui`):
 | Option | Files |
 | --- | --- |
 | `--usage-period-screenshots` | `overview-*`, `accounts-overview-*`, `claude-{live,waiting,overview}-*` |
-| `--screenshots` | `accounts-manage-*`, `claude-connection-*`, `widget.png` |
-| `--settings-window` | `settings-en-dark.png` (kept as `settings.png`), `settings-ko-dark.png` |
+| `--screenshots` | `accounts-manage-*`, `claude-connection-*`, `claude-auth-required-*`, `widget.png` |
+| `--settings-window` | `settings-en-dark.png` (kept as `settings.png`), `settings-ko-dark.png`, `settings-alerts-{en,ko}-dark.png` |
 | `--cursor-ui`, `--tray-icons` | `cursor-{popup,widget,accounts}-*`; `cursor-tray-icons.png` |
 | `--monitoring`, `--claude-reset`, `--ring-bands`, `--account-features` | the files of the same name; `compact-widget-*` |
 | `--tray-widget` | `tray-menu-*`; `tray-widget-menu-{English,Korean}.png` (kept as `-en`, `-ko`) |

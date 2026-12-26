@@ -2,6 +2,31 @@
 
 ## Current work — Codex, Claude and Cursor
 
+- Post-0.16.0 development checks (2026-12-26 Asia/Seoul, source recorded in `1b740e6`, based on `6313ecc`).
+  - Windows, .NET SDK 10.0.401 and a 96 DPI host. `dev-run.ps1 -DevelopmentOnly` built
+    Release with zero warnings or errors and passed 2,007 tests. The desktop-instance
+    process checks passed. The first default UiSmoke run exposed a portable check that
+    called the old private save method. It now invokes Apply and verifies both the edited
+    value and preserved startup consent. After rebuilding, argument-free UiSmoke exited
+    0 with `[ui-smoke] COMPLETE all default suites`.
+  - Synthetic Codex and Cursor fixtures exercised selection, blocked recommendations,
+    reset times, cents, missing balances, cross-period cache reads and failed refreshes.
+    Simulated lock and deadline tests covered pending accounts and alert marks.
+    Reviewed EN/KO light and dark WPF captures. The suite covered 152 settings checks,
+    108 pace layouts and 204 credit-card states, including the 80/100/150% zoom matrix
+    for pace and credits.
+  - Update preparation used fake helper starts and isolated snapshots. The symbolic-link
+    case was skipped for lack of privileges. A separate NTFS junction probe verified
+    that cleanup kept the linked preparation and outside sentinel, then removed the
+    same preparation with the junction detached. SDK, setup prerequisites, installed
+    update script planning and idle comparison fixture tests passed.
+  - The Native AOT wrapper built without a bundled installer engine. The single-file
+    application publish contained only `CycleArc.exe` and used the 10.0.16 .NET and
+    Windows Desktop runtime packs. The test-flavour native SQLite probe passed with a
+    synthetic Cursor row. These are component checks. No live accounts, real Windows
+    lock cycle, notification delivery, installed update, release package or remote CI
+    were exercised.
+
 - CycleArc 0.16.0 published (2026-12-26 Asia/Seoul) from `0054370a`: hosted run 51829892301 (all five jobs) and the
   `Release.ps1` preflight passed on that commit.
   - The published Setup.exe was installed over a local 0.15.0 build on one working PC: the installed file matches the

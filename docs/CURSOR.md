@@ -120,7 +120,8 @@ receipt time, the linked limit and the caveat that the pool does not confirm bil
 | Scope and period | Personal allowance under the verified Cursor identity, current billing cycle; `billingCycleEnd` is a period end, not a card payment date |
 | Missing / zero / unlimited | Null/missing amount is unknown; explicit zero remains zero. Only an explicit allowance `isUnlimited` flag means unlimited. `enabled=false` means Off |
 | Remaining | Server `remaining` wins even when it differs from `limit-used`; no inferred fallback or conversion from model percentages |
-| Excess / optional failure | Spend above cap is preserved. No division by a zero cap. Missing/malformed personal on-demand data preserves subscription percentages; the same binding's previous money and `AmountObservedAt` survive independently with a warning. Its stale percentage is not carried into current rings or alerts; an unsupported optional percentage does not discard valid amounts |
+| Excess / optional failure | Preserve spend above cap and never divide by a zero cap. In a confirmed open cycle, keep previous numeric amounts and their original check time with a warning. Keep any fresh percentage and current enabled/unlimited status. A missing percentage stays unknown |
+| Billing boundary | Require at least one matching start or end instant, no conflicting boundaries and an observation within the open cycle. Keep the known boundary with a retained amount through partial responses and restart. Discard the amount on a new, expired or unconfirmed cycle |
 | Cache | Optional window metadata reads old caches. Failure/restart retain original observation; identity mismatch, disconnect and superseded binding checks retain their existing protection |
 
 The card replaces the duplicate personal on-demand row only in the selected detail. Other
@@ -222,7 +223,8 @@ Cursor's own support response says that `totalPercentUsed`,
   separately with its own remaining percentage.
 - `totalPercentUsed` is an aggregate source metric, not a third independent
   quota. Only when both split percentages are absent, it is shown as the
-  explicitly labelled **Plan total** fallback. Do not derive a bar from
+  explicitly labelled **Plan total** fallback. An invalid split is unknown and
+  does not make the total a substitute for it. Do not derive a bar from
   `plan.used / plan.limit`, and do not merge the Auto and API lanes.
 - `billingCycleEnd` is the reset timestamp for the monthly lanes. The app's
   `updatedAt` is the actual successful response time, not the billing-cycle
@@ -294,4 +296,14 @@ plan unknown instead of mixing request counts with token-based Auto/API lanes.
 
 ## Aggregate plan currency projection — 2026-10-13
 
-The selected-account card now displays `individualUsage.plan.{used,limit,remaining}` and `breakdown.{included,bonus,total}` independently from personal on-demand, member caps and shared-team amounts. USD cents are normalized once and reported negative remaining is retained. Malformed optional plan amounts preserve Auto/API percentages and retain an older amount observation only with a warning. There is no verified monetary split for Auto/API percentage lanes: speculative prefix fields are not parsed and percentages never become dollars. See [Credit sources](CREDIT-SOURCES.md).
+An invalid Auto, API or total percentage (including a value outside 0–100) stays
+unknown. An invalid optional budget leaves other valid readings intact. Personal,
+team on-demand, team pool and member-cap errors use separate failure keys
+(`cursor-on-demand-unavailable`, `cursor-team-on-demand-unavailable`,
+`cursor-team-pool-unavailable`, `cursor-overall-unavailable`). Older builds may
+ignore a cache containing a new failure key and fetch again. Malformed required
+containers, contradictory cycle dates and wholly malformed responses still fail
+the check. Failed checks retain the verified previous sample and its original
+time. After the known end, the card identifies the expired period.
+
+The selected-account card now displays `individualUsage.plan.{used,limit,remaining}` and `breakdown.{included,bonus,total}` independently from personal on-demand, member caps and shared-team amounts. USD cents are normalized once and reported negative remaining is retained. Malformed optional plan amounts preserve Auto/API percentages and retain an older amount observation only in the same confirmed open period with a warning. There is no verified monetary split for Auto/API percentage lanes: speculative prefix fields are not parsed and percentages never become dollars. See [Credit sources](CREDIT-SOURCES.md).
