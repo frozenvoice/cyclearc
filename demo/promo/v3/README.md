@@ -2,7 +2,7 @@
 
 A 34-second film in one uncut camera move: 2560×1440, 60 fps, H.264 High + AAC stereo, about −14 LUFS. It is made from CycleArc 0.17.0 (`fe13d4b`), in English and the dark theme.
 
-The published copies are in `frozenvoice/frozenvoice-assets` under `cyclearc/site-v3/`, for the [CycleArc page on dtype.one](https://dtype.one/en/projects/cyclearc). V1 and V2 stay as they are, one folder up.
+The published copies are in `frozenvoice/frozenvoice-assets` under `cyclearc/site-v3/` at commit `80c8e21`, for the [CycleArc page on dtype.one](https://dtype.one/en/projects/cyclearc). V1 and V2 stay as they are, one folder up.
 
 ## The film
 
@@ -66,6 +66,7 @@ The clock says 10:24 AM on 12/27/2026. All of it is invented. The host never rea
 - Real: every CycleArc surface is the production WPF view, rendered at up to twelve times its size: the tray number, the popup, both widget layouts, the mini widget with its previews and tools, and all 73 states between 72 % and 0 %. Ring colours follow actual usage as in the app. The switch between accounts in the mini widget is the app's own animation, captured frame by frame. Pointer targets come from the captured layout.
 - Added: the taskbar strip and its icons, the pointer, the camera, light and shadows, captions, the large opening ring, the dial of a hundred marks, the rings' flight from the popup to the widget, the closing mark and the sound. Waiting is shortened; the five hours pass in about four seconds.
 - The last scene sets the four surfaces side by side. On a desktop the widget is either full size or mini, not both.
+- The stacked widget in that scene and in the site's tall picture is the app's own layout for a narrow screen. The app chooses it from the width it has; there is no setting for it.
 
 ## Encoding
 
