@@ -1,0 +1,18 @@
+<Project>
+  <!-- The SDK declares its bundled patch after Directory.Build.props. Keep newer SDK packs,
+       but never ship an older Brotli decoder (GHSA-p3jp-9v83-76w9) in AOT or self-contained builds. -->
+  <Choose>
+    <When Condition="'$(RuntimeFrameworkVersion)' == '' and '$(BundledNETCoreAppPackageVersion)' != ''
+        and $([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '$(CycleArcMinimumRuntimePatch)'))">
+      <PropertyGroup Condition="'$(MSBuildProjectName)' == 'CycleArc.Setup'">
+        <RuntimeFrameworkVersion>$(CycleArcMinimumRuntimePatch)</RuntimeFrameworkVersion>
+      </PropertyGroup>
+      <!-- A project-wide version here would also override the unrelated Windows SDK reference pack. -->
+      <ItemGroup Condition="'$(MSBuildProjectName)' == 'CycleArc'
+          and ('$(SelfContained)' == 'true' or '$(PublishSelfContained)' == 'true')">
+        <FrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App"
+                            RuntimeFrameworkVersion="$(CycleArcMinimumRuntimePatch)" />
+      </ItemGroup>
+    </When>
+  </Choose>
+</Project>
