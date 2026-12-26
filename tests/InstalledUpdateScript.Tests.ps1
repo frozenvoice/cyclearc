@@ -74,4 +74,30 @@ Assert-InstalledScript ($text.Contains("Invoke-FailedStartRecovery -PreviousBuil
     $text.IndexOf("Invoke-FailedStartRecovery -PreviousBuild `$Builds.A") -lt $text.IndexOf('Starting the installed app and driving the real in-app update to build B')) 'cross-runtime rollback must precede the successful baseline upgrade'
 Assert-InstalledScript ($text.Contains("Invoke-FailedStartRecovery -PreviousBuild `$Builds.B -EvidencePrefix 'recovery'")) 'current-runtime rollback must use the same strong recovery verification'
 Assert-InstalledScript ($text.Contains("@('--desktop-shutdown')")) 'phase transitions must stop the recovered installed desktop gracefully'
+# The nested historical checkout can find the outer Directory.Build.targets even
+# though its own props do not define a servicing floor. Evaluate only, without a
+# restore, a separate SDK installation or any installer activity.
+$desktop = Join-Path $repoRoot 'src/CycleArc/CycleArc.csproj'
+foreach ($case in @(
+    @{ Framework = 'net8.0'; Bundled = '8.0.30'; Floor = ''; Override = $false },
+    @{ Framework = 'net8.0'; Bundled = '8.0.30'; Floor = '10.0.16'; Override = $false },
+    @{ Framework = 'net10.0'; Bundled = '10.0.12'; Floor = '10.0.16'; Override = $true },
+    @{ Framework = 'net10.0'; Bundled = '10.0.17'; Floor = '10.0.16'; Override = $false }
+)) {
+    $arguments = @('msbuild', $desktop, '-nologo', '-p:SelfContained=true', '-p:RuntimeIdentifier=win-x64',
+        "-p:TargetFramework=$($case.Framework)-windows10.0.17763.0", "-p:BundledNETCoreAppPackageVersion=$($case.Bundled)",
+        "-p:CycleArcMinimumRuntimePatch=$($case.Floor)", '-getItem:FrameworkReference', '-getProperty:RuntimeFrameworkVersion')
+    $output = & dotnet @arguments
+    Assert-InstalledScript ($LASTEXITCODE -eq 0) "runtime pack evaluation failed for $($case.Framework) with $($case.Bundled)"
+    $evaluation = $output | ConvertFrom-Json
+    Assert-InstalledScript (!$evaluation.Properties.RuntimeFrameworkVersion) 'the desktop must not override the Windows SDK version'
+    $overrides = @($evaluation.Items.FrameworkReference | Where-Object { $_.PSObject.Properties['RuntimeFrameworkVersion'] -and $_.RuntimeFrameworkVersion })
+    if ($case.Override) {
+        Assert-InstalledScript ($overrides.Count -eq 2 -and $overrides.Identity -contains 'Microsoft.NETCore.App' -and
+            $overrides.Identity -contains 'Microsoft.WindowsDesktop.App' -and !($overrides.RuntimeFrameworkVersion -ne $case.Floor)) 'expected only the two bundled .NET desktop runtime packs to be serviced'
+    }
+    else {
+        Assert-InstalledScript ($overrides.Count -eq 0) "an unrelated or newer runtime was overridden for $($case.Bundled)"
+    }
+}
 Write-Host 'PASS: installed E2E version planning, .NET 8 baseline routing, bound failed-start recovery evidence, publish scope and disposable guards.'

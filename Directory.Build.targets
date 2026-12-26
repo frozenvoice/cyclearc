@@ -1,8 +1,12 @@
 <Project>
   <!-- The SDK declares its bundled patch after Directory.Build.props. Keep newer SDK packs,
        but never ship an older Brotli decoder (GHSA-p3jp-9v83-76w9) in AOT or self-contained builds. -->
+  <!-- The installed-update workflow checks out the .NET 8 baseline under this tree.
+       It imports this targets file but owns its own props and runtime selection. -->
   <Choose>
-    <When Condition="'$(RuntimeFrameworkVersion)' == '' and '$(BundledNETCoreAppPackageVersion)' != ''
+    <When Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp' and '$(TargetFrameworkVersion)' == 'v10.0'
+        and '$(CycleArcMinimumRuntimePatch)' != '' and '$(RuntimeFrameworkVersion)' == ''
+        and '$(BundledNETCoreAppPackageVersion)' != ''
         and $([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '$(CycleArcMinimumRuntimePatch)'))">
       <PropertyGroup Condition="'$(MSBuildProjectName)' == 'CycleArc.Setup'">
         <RuntimeFrameworkVersion>$(CycleArcMinimumRuntimePatch)</RuntimeFrameworkVersion>
