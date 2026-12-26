@@ -1,5 +1,9 @@
 # Documentation previews
 
+On **2026-12-26**, the **0.17.0** source build refreshed the four English and Korean
+General and Alerts settings previews with the new version label. They were generated
+with `--settings-window` on a 96 DPI host and rendered at 192 DPI (2×).
+
 On **2026-12-26**, the development build based on **0.16.0** refreshed `settings.png`,
 `settings-ko-dark.png`, `accounts-overview-*` and `claude-live-*`. New
 `settings-alerts-{en,ko}-dark.png` and `claude-auth-required-{en-light,ko-dark}.png`
