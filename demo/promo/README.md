@@ -36,3 +36,7 @@ node demo/promo/render-v2.cjs --html cyclearc-promo-v2.html --soundtrack ./sound
 ```
 
 The published copy is `cyclearc/site-v2/cyclearc-demo.mp4` in `frozenvoice/frozenvoice-assets`.
+
+## V3
+
+[`v3/`](v3/README.md) is a separate film of CycleArc 0.17.0 with its own capture, engine, soundtrack and renderer. Nothing above is used by it or changed for it.

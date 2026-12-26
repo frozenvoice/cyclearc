@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>CycleArc promo V3</title>
+<style>html, body { margin: 0; background: #000 } canvas { display: block; width: 100vw; height: auto }</style>
+<canvas id="film"></canvas>
+<script src="/.capture/v3/scene.js"></script>
+<script src="timeline.js"></script>
+<script src="engine.js"></script>
+<script src="film.js"></script>
+<script>
+  // render.cjs drives this page: prepare once, then one frame at a time.
+  window.Promo = {
+    async open(options) {
+      this.stage = new Engine.Stage(document.getElementById('film'), options);
+      return FILM.prepare(this.stage, '/.capture/v3');
+    },
+    /// Sends finished frames to the server in order, always one ahead of the encoder.
+    async record(first, last, fps) {
+      let sent = Promise.resolve(), started = performance.now();
+      for (let frame = first; frame < last; frame++) {
+        this.stage.frame(frame / fps, fps, FILM.draw);
+        await sent;
+        // As a Blob: Chrome sends it ten times faster than the same bytes. The browser holds every
+        // one until it is collected, and a film's worth does not fit, so collect them as we go.
+        const body = new Blob([this.stage.read()]);
+        if (frame % 8 === 0) window.gc?.();
+        sent = fetch('/frame', { method: 'POST', body }).then(answer => { if (!answer.ok) throw new Error('The encoder stopped.'); });
+      }
+      await sent;
+      return (performance.now() - started) / (last - first);
+    },
+    async still(time, name, fps = 60) {
+      this.stage.frame(time, fps, FILM.draw);
+      await this.save(name);
+    },
+    /// One of the site's pictures, in the middle of the frame; the server cuts it to its own shape.
+    async picture(name) {
+      let size;
+      this.stage.frame(0, 60, stage => { size = FILM.picture(stage, name); });
+      await this.save(name, `&width=${size.width}&height=${size.height}`);
+    },
+    async save(name, size = '') {
+      const answer = await fetch('/still?name=' + encodeURIComponent(name) + size, { method: 'POST', body: new Blob([this.stage.read()]) });
+      if (!answer.ok) throw new Error('The still was not saved.');
+    }
+  };
+</script>
