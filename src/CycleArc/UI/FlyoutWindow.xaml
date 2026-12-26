@@ -471,6 +471,9 @@
                             Margin="0,8,0,0" Visibility="Collapsed" Click="OnRecommendationClick"/>
                     <StackPanel x:Name="CodexCard" Margin="0,14,0,0">
                         <TextBlock x:Name="CodexStatusText" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
+                        <Button x:Name="AccountRecoveryButton" HorizontalAlignment="Left" Style="{StaticResource CreditUseButton}"
+                                FontSize="12" MinHeight="32" Padding="12,5" Margin="0,0,0,14" Visibility="Collapsed"
+                                Click="OnAccountRecoveryClick"/>
                         <!-- The ring and, beside it, the one limit it shows. -->
                         <Grid x:Name="CodexBodyGrid" Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
@@ -528,7 +531,11 @@
                                 <TextBlock x:Name="RingCountdownText" FontSize="12" TextWrapping="Wrap" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}"/>
                                 <!-- The shown limit's pace: only for a healthy server sample with a known reset. -->
                                 <Border x:Name="PaceNotice" Margin="0,10,0,0" Background="Transparent" Visibility="Collapsed">
-                                    <TextBlock x:Name="PaceText" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                    <StackPanel>
+                                        <TextBlock x:Name="PaceText" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock x:Name="PaceGapText" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   Foreground="{DynamicResource MutedBrush}" Visibility="Collapsed"/>
+                                    </StackPanel>
                                 </Border>
                                 <TextBlock x:Name="UsagePeriodFallback" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
                             </StackPanel>

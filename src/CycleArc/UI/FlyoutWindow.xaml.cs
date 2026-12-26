@@ -16,6 +16,7 @@ public partial class FlyoutWindow : Window
 {
     public event Action? SyncRequested;
     public event Action? AccountsRequested;
+    public event Action<string>? AccountRecoveryRequested;
     public event Action<string>? AccountSelected;
     public event Action<UsagePeriodPreference>? UsagePeriodChanged;
     public UsagePeriodPreference UsagePeriod { get; private set; } = UsagePeriodPreference.Auto;
@@ -147,6 +148,7 @@ public partial class FlyoutWindow : Window
                 ? UiText.T("Unknown", "미확인") : CycleArcPresentation.StatusLabel(snapshot);
         _headerStatusDetail = status.DetailText;
         BindCodex(snapshot);
+        AccountRecoveryButton.Visibility = Visibility.Collapsed;
         BindCreditCard(snapshot);
         BindUsageCard(snapshot);
         SetRefreshPresentation(new FlyoutRefreshPresentation(!refreshing, refreshing,
@@ -162,6 +164,12 @@ public partial class FlyoutWindow : Window
         var selected = overview.Selected;
         _cursorActivity = selected?.CursorActivity;
         BindSnapshot(selected?.Snapshot ?? CodexQuotaSnapshot.Empty(CodexQuotaStatus.SignedOut), refreshing, overview.Preference);
+        if (selected is { IsSigningIn: false } && AccountsWindow.NeedsConnection(selected))
+        {
+            AccountRecoveryButton.Visibility = Visibility.Visible;
+            System.Windows.Automation.AutomationProperties.SetHelpText(AccountRecoveryButton,
+                UiText.T($"Open connection options for {selected.DisplayName}.", $"{selected.DisplayName} 계정의 연결 옵션을 엽니다."));
+        }
         BindHistoryAccount(selected);
         _displayedIdentities.Record(accounts);
         var multiple = accounts.Count > 1;
@@ -247,6 +255,12 @@ public partial class FlyoutWindow : Window
         _displayedIdentities.Withdrawn(accounts);
 
     private void OnAccountsClick(object sender, RoutedEventArgs e) => AccountsRequested?.Invoke();
+
+    private void OnAccountRecoveryClick(object sender, RoutedEventArgs e)
+    {
+        if (!_redeemingCredit && AccountRecoveryButton.Visibility == Visibility.Visible && SelectedProfileId is { } id)
+            AccountRecoveryRequested?.Invoke(id);
+    }
 
     private string? _recommendedProfileId;
 
@@ -394,6 +408,7 @@ public partial class FlyoutWindow : Window
         CreditHelpButton.ToolTip = _creditHelpTip;
         System.Windows.Automation.AutomationProperties.SetName(CreditHelpButton, UiText.T("Reset credit count and help", "리셋권 보유 수와 안내"));
         AccountsButton.ToolTip = UiText.T("Manage accounts", "계정 관리");
+        AccountRecoveryButton.Content = UiText.T("Open account settings", "계정 관리 열기");
         System.Windows.Automation.AutomationProperties.SetName(AccountsButton, UiText.T("Manage accounts", "계정 관리"));
         ShowDetails(_detailsExpanded);
         ApplyHistoryLink();

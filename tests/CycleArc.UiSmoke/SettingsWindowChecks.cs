@@ -68,7 +68,7 @@ internal static class SettingsWindowChecks
                         "The settings version must match the running assembly and expose its full build version.");
                     checks++;
 
-                    foreach (var name in new[] { "GeneralTab", "WidgetTab", "ConnectionTab" })
+                    foreach (var name in new[] { "GeneralTab", "WidgetTab", "AlertsTab", "ConnectionTab" })
                     {
                         var tab = (TabItem)window.FindName(name);
                         var scroller = ArrangeTab(content, tabs, tab, new Size(width, height));
@@ -115,11 +115,15 @@ internal static class SettingsWindowChecks
                     }
 
                     var compactSize = new Size(window.MinWidth, window.MinHeight);
-                    foreach (var name in new[] { "GeneralTab", "WidgetTab", "ConnectionTab" })
+                    foreach (var name in new[] { "GeneralTab", "WidgetTab", "AlertsTab", "ConnectionTab" })
                     {
                         var tab = (TabItem)window.FindName(name);
                         var scroller = ArrangeTab(content, tabs, tab, compactSize);
                         var where = $"{name} at compact {language}/{theme}";
+                        var heading = (TextBlock)window.FindName("WindowHeading");
+                        var first = (TabItem)window.FindName("GeneralTab");
+                        Check(heading.TranslatePoint(new Point(heading.ActualWidth, 0), content).X + 6
+                            <= first.TranslatePoint(new Point(), content).X, $"{where}: heading meets the tabs.");
                         Check(scroller.VerticalScrollBarVisibility == ScrollBarVisibility.Auto,
                             $"{where} cannot scroll, so overflowing content would be unreachable.");
                         CheckTextNotClipped(scroller, where);
@@ -149,6 +153,8 @@ internal static class SettingsWindowChecks
                     checks += 2;
                     checks += CheckHelpExpander(window, content, tabs, "GeneralTab", "TrayDetails", language, theme);
                     checks += CheckHelpExpander(window, content, tabs, "ConnectionTab", "ConnectionHelp", language, theme);
+                    CheckFinancialInput(language, theme, directory);
+                    checks++;
                 }
                 finally { window.Close(); }
             }
@@ -167,6 +173,8 @@ internal static class SettingsWindowChecks
             CheckAlertAndShortcutOptions();
             checks++;
             CheckCaptionTabsTakeClicks();
+            checks++;
+            CheckInvalidCloseAndHotkey();
             checks++;
         }
         finally
@@ -187,6 +195,110 @@ internal static class SettingsWindowChecks
             + "default/compact EN/KO and Dark/Light previews were rendered.");
     }
 
+    private static void CheckFinancialInput(UiLanguage language, AppTheme theme, string? directory)
+    {
+        var settings = new AppSettings { Theme = theme, UiLanguage = language, UsageAlertsEnabled = false,
+            FinancialAlerts = new() { ClaudeSpendEnabled = true, ClaudeSpendThresholdPercent = 70 } };
+        var window = new SettingsWindow(settings);
+        try
+        {
+            var saves = 0;
+            window.Saved += _ => saves++;
+            var tabs = (TabControl)window.FindName("SettingsTabs");
+            var tab = (TabItem)window.FindName("AlertsTab");
+            var scroller = ArrangeTab((FrameworkElement)window.Content, tabs, tab, new Size(window.Width, window.Height));
+            var expander = (Expander)((StackPanel)window.FindName("FinancialSettingsHost")).Children[0];
+            var claude = (TextBox)window.FindName("ClaudeThreshold");
+            void Click(string name) => ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(expander.IsEnabled && expander.Header.ToString()!.Contains('1')
+                && !((CheckBox)window.FindName("UsageAlertPaceBox")).IsEnabled,
+                "Independent financial alerts should show their enabled count even with usage alerts off.");
+            ((CheckBox)window.FindName("HotkeyBox")).IsChecked = true;
+            foreach (var (name, bad) in new[] { ("ClaudeThreshold", "101%"), ("ClaudeThreshold", "90%%"),
+                ("CursorThreshold", ""), ("BalanceThreshold", "-1"), ("BalanceThreshold", "1,2,3"),
+                ("ExpiryDays", "1.5"), ("ExpiryDays", "31") })
+            {
+                var input = (TextBox)window.FindName(name);
+                var saved = input.Text;
+                input.Text = bad;
+                Check(AutomationProperties.GetHelpText(input).Length > 0 && window.HasPendingChanges,
+                    $"{name}: missing immediate validation feedback.");
+                tabs.SelectedIndex = 0;
+                expander.IsExpanded = false;
+                Click("ApplyButton");
+                Check(tab.IsSelected && expander.IsExpanded && saves == 0 && !settings.GlobalHotkeyEnabled
+                    && settings.FinancialAlerts.ClaudeSpendThresholdPercent == 70 && input.Text == bad,
+                    $"{name}: invalid Apply changed the live settings or hid the edit.");
+                Click("SaveButton");
+                Check(saves == 0 && settings.FinancialAlerts.ResetExpiryLeadDays == 3,
+                    $"{name}: invalid Save committed an edit.");
+                if (directory is not null && bad == "101%")
+                {
+                    ((FrameworkElement)window.Content).UpdateLayout();
+                    CheckTextNotClipped(scroller, "alerts validation");
+                    DocumentationScreenshots.Save(window, Path.Combine(directory,
+                        $"settings-alerts-validation-{language}-{theme}.png"), window.Width, window.Height);
+                }
+                input.Text = saved;
+                Check(string.IsNullOrEmpty(AutomationProperties.GetHelpText(input)), $"{name}: error stayed after correction.");
+            }
+
+            claude.Text = "90%";
+            ((TextBox)window.FindName("CursorThreshold")).Text = " 85.5 % ";
+            ((TextBox)window.FindName("BalanceThreshold")).Text = "0";
+            Click("ApplyButton");
+            Check(saves == 1 && claude.Text == "90" && !window.HasPendingChanges
+                && settings.FinancialAlerts is { ClaudeSpendThresholdPercent: 90, CursorSpendThresholdPercent: 85.5m,
+                    CodexLowBalanceThreshold: 0 } && settings.GlobalHotkeyEnabled,
+                "Valid percent, zero or fractional input did not reach the saved settings intact.");
+            Check(!window.RefreshIntervalChanged && !window.CodexPathChanged, "A local edit requests a usage check.");
+            ((TextBox)window.FindName("CodexExeBox")).Text = @"C:\CycleArc-Samples\codex.exe";
+            Click("ApplyButton");
+            Check(window.CodexPathChanged && !window.RefreshIntervalChanged, "A Codex path change did not stay scoped.");
+            ((ComboBox)window.FindName("RefreshIntervalBox")).SelectedIndex = 0;
+            Click("ApplyButton");
+            Check(window.RefreshIntervalChanged && !window.CodexPathChanged, "An interval edit reused a prior path change.");
+            ((Slider)window.FindName("WidgetOpacityBox")).Value = 0.6;
+            Click("ApplyButton");
+            Check(!window.RefreshIntervalChanged && !window.CodexPathChanged, "An opacity change requests a usage check.");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void CheckInvalidCloseAndHotkey()
+    {
+        var settings = new AppSettings();
+        var window = new SettingsWindow(settings) { ShowActivated = false, ShowInTaskbar = false,
+            Left = TestDesktop.X + 40, Top = TestDesktop.Y + 40, WindowStartupLocation = WindowStartupLocation.Manual };
+        try
+        {
+            window.Show();
+            window.ConfirmCloseForTest = () => SettingsCloseChoice.Save;
+            var input = (TextBox)window.FindName("ExpiryDays");
+            input.Text = "0";
+            window.Close();
+            window.UpdateLayout();
+            Check(window.IsVisible && ((TabItem)window.FindName("AlertsTab")).IsSelected && input.IsVisible
+                && settings.FinancialAlerts.ResetExpiryLeadDays == 3, "Save on close accepted an invalid day count.");
+            var page = (ScrollViewer)((TabItem)window.FindName("AlertsTab")).Content;
+            var error = AccountUiChecks.Descendants<TextBlock>(page).Single(t => t.Text == AutomationProperties.GetHelpText(input));
+            Check(input.SelectionLength == input.Text.Length && input.TranslatePoint(new Point(0, 0), page).Y >= -1
+                && error.TranslatePoint(new Point(0, error.ActualHeight), page).Y <= page.ActualHeight + 1,
+                "After save on close, the invalid input and its error must both be in view.");
+            window.ShowHotkeySetting();
+            Check(((TabItem)window.FindName("GeneralTab")).IsSelected && ((CheckBox)window.FindName("HotkeyBox")).IsVisible
+                && input.Text == "0", "A shortcut warning must reveal its option and preserve other edits.");
+            input.Text = "7";
+            window.Close();
+            Check(!window.IsVisible && settings.FinancialAlerts.ResetExpiryLeadDays == 7, "Corrected close did not commit.");
+        }
+        finally
+        {
+            window.ConfirmCloseForTest = () => SettingsCloseChoice.Discard;
+            if (window.IsVisible) window.Close();
+        }
+    }
+
     // The tabs sit in the window caption. Without the chrome flag a click on one would drag the
     // window instead of switching pages, which an offscreen render cannot show.
     private static void CheckCaptionTabsTakeClicks()
@@ -197,7 +309,7 @@ internal static class SettingsWindowChecks
             window.Show();
             window.UpdateLayout();
             var caption = System.Windows.Shell.WindowChrome.GetWindowChrome(window).CaptionHeight;
-            foreach (var name in new[] { "GeneralTab", "WidgetTab", "ConnectionTab", "CloseSettingsButton" })
+            foreach (var name in new[] { "GeneralTab", "WidgetTab", "AlertsTab", "ConnectionTab", "CloseSettingsButton" })
             {
                 var target = (FrameworkElement)window.FindName(name);
                 var centre = target.TranslatePoint(new Point(target.ActualWidth / 2, target.ActualHeight / 2), window);
@@ -227,6 +339,7 @@ internal static class SettingsWindowChecks
     {
         "GeneralTab" => "settings",
         "WidgetTab" => "settings-widget",
+        "AlertsTab" => "settings-alerts",
         "ConnectionTab" => "settings-connection",
         _ => throw new ArgumentOutOfRangeException(nameof(tabName))
     };
@@ -235,6 +348,7 @@ internal static class SettingsWindowChecks
     {
         "GeneralTab" => "settings-compact",
         "WidgetTab" => "settings-widget-compact",
+        "AlertsTab" => "settings-alerts-compact",
         "ConnectionTab" => "settings-connection-compact",
         _ => throw new ArgumentOutOfRangeException(nameof(tabName))
     };

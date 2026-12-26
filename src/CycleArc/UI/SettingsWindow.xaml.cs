@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
         AutomationProperties.SetName(VersionText, UiText.T("Current version", "현재 실행 버전") + " " + buildVersion);
         GeneralTab.Header = UiText.T("General", "일반");
         WidgetTab.Header = UiText.T("Widget", "위젯");
+        AlertsTab.Header = UiText.T("Alerts", "알림");
         ConnectionTab.Header = UiText.T("Connection", "연결");
         ThemeLabel.Text = UiText.T("Theme", "테마");
         ThemeBox.ItemsSource = new[] { UiText.T("System", "시스템"), UiText.T("Light", "밝게"), UiText.T("Dark", "어둡게") };
@@ -66,27 +67,27 @@ public partial class SettingsWindow : Window
         SetName(HotkeyBox, HotkeyLabel.Text);
         UsageAlertsLabel.Text = UiText.T("Usage alerts", "사용량 알림");
         UsageAlertsBox.IsChecked = settings.UsageAlertsEnabled;
-        UsageAlertsHint.Text = UiText.T("Notify once when a limit reaches the level below and again when it is used up, per account and period.",
-            "계정·기간마다 한도가 아래 기준에 도달했을 때와 모두 썼을 때 한 번씩 알립니다.");
+        UsageAlertsHint.Text = UiText.T("Once near the limit and once when it runs out, per account and period.",
+            "계정과 기간별로 한도 임박과 소진을 한 번씩 알립니다.");
         UsageAlertThresholdLabel.Text = UiText.T("Near-limit alert at", "한도 임박 알림 기준");
         ShowAlertThresholds(UsageAlertOptions.NearLimitChoices.ToList().IndexOf(settings.UsageAlertNearLimitPercent));
         // The same thresholds, worded in the basis chosen above before it is even applied.
         UsageBasisBox.SelectionChanged += (_, _) => ShowAlertThresholds(UsageAlertThresholdBox.SelectedIndex);
-        UsageAlertRestoredLabel.Text = UiText.T("When a used-up limit is available again", "다 쓴 한도를 다시 쓸 수 있을 때");
-        UsageAlertRestoredHint.Text = UiText.T("After a used-up alert, notify once when the next period has room.",
-            "모두 썼다는 알림 후 다음 기간에 여유가 생기면 한 번 알립니다.");
+        UsageAlertRestoredLabel.Text = UiText.T("Available again", "다시 사용 가능");
+        UsageAlertRestoredHint.Text = UiText.T("After a limit runs out, notify when it resets and has room again.",
+            "소진된 한도가 리셋되어 다시 쓸 수 있을 때 알립니다.");
         UsageAlertRestoredBox.IsChecked = settings.UsageAlertRestoredEnabled;
-        UsageAlertPaceLabel.Text = UiText.T("When a limit may run out before its reset", "리셋 전에 소진될 것 같을 때");
-        UsageAlertPaceHint.Text = UiText.T("Judged from the pace so far, once per limit and period. Not available for Cursor.",
-            "지금까지의 사용 속도로 판단해 한도·기간마다 한 번 알립니다. Cursor는 지원하지 않습니다.");
+        UsageAlertPaceLabel.Text = UiText.T("Likely to run out before reset", "리셋 전 소진 예상");
+        UsageAlertPaceHint.Text = UiText.T("Once per period based on your current pace in Codex or Claude.",
+            "Codex와 Claude에서 현재 속도로 리셋 전에 소진될 때 한 번 알립니다.");
         UsageAlertPaceBox.IsChecked = settings.UsageAlertPaceEnabled;
         SetName(UsageAlertPaceBox, UsageAlertPaceLabel.Text);
         SetName(UsageAlertThresholdBox, UsageAlertThresholdLabel.Text);
         SetName(UsageAlertRestoredBox, UsageAlertRestoredLabel.Text);
         CursorActivityLabel.Text = UiText.T("Show the model of the last Cursor request on this PC", "이 PC의 최근 Cursor 요청 모델 표시");
         CursorActivityHint.Text = UiText.T(
-            "Adds CycleArc's entries to Cursor's user hooks.json and keeps your other hooks. Only the model, reasoning setting, a hashed account and the receipt time are kept; prompts, code and tool output are not. Turning this off removes only CycleArc's entries. Remaining usage is still checked on the usual schedule.",
-            "Cursor 사용자 hooks.json에 CycleArc 항목만 추가하고 기존 훅은 그대로 둡니다. 모델·추론 설정·해시된 계정·수신 시각만 보관하며 대화·코드·도구 출력은 보관하지 않습니다. 끄면 CycleArc 항목만 제거합니다. 잔여량은 기존 주기대로 확인합니다.");
+            "Adds or removes only CycleArc’s entries in hooks.json. Stores the model, reasoning setting, account hash and time. Never stores prompts, code or tool output. Quota checks stay on schedule.",
+            "hooks.json에서 CycleArc 항목만 추가하거나 제거합니다. 모델·추론 설정·계정 해시·수신 시각만 저장합니다. 대화·코드·도구 출력은 저장하지 않으며 잔여량 확인 주기는 그대로입니다.");
         CursorActivityBox.IsChecked = settings.CursorActivityEnabled;
         EdgeSnapBox.ToolTip = UiText.T("Applies to the widget and detail popup. Hold Shift when releasing a drag to skip snapping.",
             "위젯과 상세 팝업에 적용합니다. Shift를 누른 채 드래그를 끝내면 이번 정렬을 생략합니다.");
@@ -126,12 +127,12 @@ public partial class SettingsWindow : Window
         SetName(WidgetCompactBox, WidgetCompactLabel.Text);
         InitializeMonitoringSettings(settings);
         AccountsLabel.Text = UiText.T("Accounts", "계정");
-        AccountSummary.Text = UiText.T("Connect, rename and arrange your accounts. Each keeps its own limits.", "계정을 연결하고 별명과 순서를 정하세요. 계정별 한도는 각각 유지됩니다.");
+        AccountSummary.Text = UiText.T("Connect, rename and reorder accounts.", "계정을 연결하고 별명과 표시 순서를 정하세요.");
         ConnectionHelp.Header = UiText.T("Connection guide", "계정 연결 안내");
         CodexHint.Text = UiText.T("CycleArc uses the Codex CLI installed on this PC for sign-in and quota checks. Codex CLI must be installed separately.",
             "CycleArc는 이 PC에 설치된 Codex CLI로 로그인과 사용량 조회를 진행합니다. Codex CLI는 별도로 설치되어 있어야 합니다.");
-        ConnectionSteps.Text = UiText.T("1. Open account management → Add an account. Codex can sign in or find an existing local login; Cursor reads the account already signed in on this Windows PC.\n2. For a new Codex login, select the intended ChatGPT account in the browser, then return to CycleArc.\n3. Check each account's provider-specific usage. Select an account for the tray/widget; its … button sets a nickname and changes the display order.",
-            "1. 계정 관리 → 계정 추가를 여세요. Codex는 로그인하거나 이 PC의 기존 로그인을 찾을 수 있고, Cursor는 Windows에 이미 로그인된 계정을 읽습니다.\n2. 새 Codex 로그인은 브라우저에서 사용할 ChatGPT 계정을 선택한 뒤 CycleArc로 돌아오세요.\n3. 서비스별 사용량을 확인하세요. 계정을 누르면 트레이·위젯에 표시되며, … 버튼에서 별명과 표시 순서를 바꿀 수 있습니다.");
+        ConnectionSteps.Text = UiText.T("Open Manage accounts → Add an account. Sign in to Codex or find a local login. For Claude, sign in to the same account in Claude Desktop. Cursor uses the account signed in on this PC.\n\nSelect an account to show it in CycleArc. Open … to reconnect it, rename it or move it.",
+            "계정 관리 → 계정 추가를 여세요. Codex는 새로 로그인하거나 이 PC의 로그인을 찾을 수 있습니다. Claude는 Claude Desktop에도 같은 계정으로 로그인하세요. Cursor는 이 PC에 로그인한 계정을 사용합니다.\n\n계정을 선택하면 CycleArc에 표시됩니다. … 버튼에서 다시 연결하거나 별명과 순서를 바꿀 수 있습니다.");
         ManageAccountsButton.Content = UiText.T("Manage accounts", "계정 관리");
         CodexExeLabel.Text = UiText.CodexExecutable;
         CodexExeBox.Text = settings.CodexExePath ?? "";
@@ -141,16 +142,16 @@ public partial class SettingsWindow : Window
         CodexExeBox.TextChanged += (_, _) => UpdateCodexPathProblem();
         UpdateCodexPathProblem();
         AutoDetectHint.Text = UiText.T("Detect automatically", "자동으로 찾기");
-        CodexPathHint.Text = UiText.T("Usually leave this empty for automatic detection. If Codex cannot be found, enter the full path to codex.exe or codex.cmd. Save a changed path before reopening account management.",
-            "보통은 비워 두면 자동으로 찾습니다. Codex를 찾지 못할 때 codex.exe 또는 codex.cmd의 전체 경로를 입력하세요. 경로를 바꿨다면 저장한 뒤 계정 관리를 다시 여세요.");
+        CodexPathHint.Text = UiText.T("Leave blank to detect automatically, or enter the full path to codex.exe or codex.cmd. Apply changes before opening Manage accounts.",
+            "비워 두면 자동으로 찾습니다. 직접 지정하려면 codex.exe 또는 codex.cmd의 전체 경로를 입력하고 적용한 뒤 계정 관리를 여세요.");
         RefreshScheduleTitle.Text = UiText.T("Automatic refresh", "자동 확인");
         RefreshIntervalBox.ItemsSource = AppSettings.CodexRefreshIntervals.Select(minutes =>
             minutes == 5 ? UiText.T("5 minutes (default)", "5분 (기본값)") :
             minutes == 1 ? UiText.T("1 minute", "1분") : UiText.T($"{minutes} minutes", $"{minutes}분")).ToArray();
         RefreshIntervalBox.SelectedIndex = AppSettings.CodexRefreshIntervals.ToList().IndexOf(settings.CodexRefreshIntervalMinutes);
         SetName(RefreshIntervalBox, RefreshScheduleTitle.Text);
-        RefreshScheduleHint.Text = UiText.T("Checks every account this often, and pauses while Windows is locked. No Claude Code model request is needed.",
-            "이 간격으로 모든 계정을 확인하고, Windows가 잠긴 동안에는 쉽니다. Claude Code 모델 요청은 쓰지 않습니다.");
+        RefreshScheduleHint.Text = UiText.T("Pauses while Windows is locked. No Claude Code model requests.",
+            "Windows 잠금 중에는 쉽니다. Claude Code 모델 요청은 쓰지 않습니다.");
         LogsButton.Content = UiText.T("Open logs", "로그 열기");
         SaveButton.Content = new System.Windows.Controls.TextBlock
         {
@@ -279,7 +280,7 @@ public partial class SettingsWindow : Window
 
     private void OnSave(object sender, RoutedEventArgs e)
     {
-        Commit();
+        if (!TryCommit()) return;
         _discardConfirmed = true;
         Close();
     }
@@ -288,7 +289,7 @@ public partial class SettingsWindow : Window
     // popup can be checked before closing. Cancel afterwards keeps what was applied.
     private void OnApply(object sender, RoutedEventArgs e)
     {
-        Commit();
+        if (!TryCommit()) return;
         ResetWidgetPositionOnSave = false;
         ResetWidgetLabel.Text = UiText.T("Widget position", "위젯 위치");
         ResetWidgetPositionButton.Content = UiText.T("Reset", "초기화");
@@ -296,8 +297,15 @@ public partial class SettingsWindow : Window
         UpdateApplyState();
     }
 
-    private void Commit()
+    internal bool RefreshIntervalChanged { get; private set; }
+    internal bool CodexPathChanged { get; private set; }
+
+    private bool TryCommit()
     {
+        // Validate the whole edit before touching the shared live settings object.
+        if (!ValidateMonitoringInputs()) return false;
+        RefreshIntervalChanged = EditedRefreshInterval != _settings.CodexRefreshIntervalMinutes;
+        CodexPathChanged = !string.Equals(EditedCodexExePath, _settings.CodexExePath, StringComparison.OrdinalIgnoreCase);
         _settings.CodexExePath = EditedCodexExePath;
         _settings.CodexRefreshIntervalMinutes = EditedRefreshInterval;
         _settings.Theme = EditedTheme;
@@ -323,6 +331,7 @@ public partial class SettingsWindow : Window
         if (!_settings.SnapWindowsToScreenEdges) _settings.ClearWindowEdgeAnchors();
         _outside = OutsideOptions();
         Saved?.Invoke(_settings);
+        return true;
     }
 
     private void OnOpacityChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -349,7 +358,7 @@ public partial class SettingsWindow : Window
         if (_discardConfirmed || !IsVisible || !HasPendingChanges
             || Dispatcher.HasShutdownStarted || (System.Windows.Application.Current as App)?.IsExiting == true) return;
         var choice = (ConfirmCloseForTest ?? DefaultCloseChoiceForTest)?.Invoke() ?? AskToSaveChanges();
-        if (choice == SettingsCloseChoice.Save) { Commit(); return; }
+        if (choice == SettingsCloseChoice.Save) { e.Cancel = !TryCommit(); return; }
         if (choice == SettingsCloseChoice.Discard) { _discardConfirmed = true; return; }
         e.Cancel = true;
     }
@@ -402,6 +411,14 @@ public partial class SettingsWindow : Window
     }
 
     private void OnOpenLogs(object sender, RoutedEventArgs e) => OpenLogsRequested?.Invoke();
+    internal void ShowHotkeySetting()
+    {
+        GeneralTab.IsSelected = true;
+        UpdateLayout();
+        HotkeyBox.BringIntoView();
+        HotkeyBox.Focus();
+    }
+
     private void OnAccounts(object sender, RoutedEventArgs e) => AccountsRequested?.Invoke();
 }
 

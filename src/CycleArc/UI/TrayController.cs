@@ -53,12 +53,7 @@ public sealed class TrayController : IDisposable
                 LeftClick?.Invoke();
             }
         };
-        // A usage alert opens its account; the update notice (no action of its own) opens updates.
-        _icon.BalloonTipClicked += (_, _) =>
-        {
-            if (_balloonClick is { } click) click();
-            else UpdatesRequested?.Invoke();
-        };
+        _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
         RebuildMenu(startWithWindows: true);
     }
 
@@ -223,7 +218,7 @@ public sealed class TrayController : IDisposable
         menu.Show(System.Windows.Forms.Control.MousePosition);
     }
 
-    public void Balloon(string title, string body, Action? onClick = null)
+    public void Balloon(string title, string body, Action onClick)
     {
         _preview.Dismiss();
         _balloonClick = onClick;

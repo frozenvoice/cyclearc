@@ -44,7 +44,7 @@
             <!-- The tabs sit in the caption, where a click would otherwise move the window. -->
             <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
-                <Border x:Name="Chrome" CornerRadius="8" Background="Transparent" Padding="14,5">
+                <Border x:Name="Chrome" CornerRadius="8" Background="Transparent" Padding="11,6" MinWidth="52">
                     <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" TextBlock.Foreground="{TemplateBinding Foreground}">
                         <!-- The app-wide TextBlock style would paint over the segment's own text color. -->
                         <ContentPresenter.Resources><Style TargetType="TextBlock"/></ContentPresenter.Resources>
@@ -122,7 +122,7 @@
     <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Background="{DynamicResource BgBrush}">
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="60"/><RowDefinition Height="*"/><RowDefinition Height="60"/></Grid.RowDefinitions>
-            <TextBlock x:Name="WindowHeading" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="24,0,0,0"/>
+            <TextBlock x:Name="WindowHeading" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="24,0,0,0"/>
             <TabControl x:Name="SettingsTabs" Grid.RowSpan="2" ItemContainerStyle="{StaticResource SegmentTab}" BorderThickness="0" Background="{x:Null}">
                 <TabControl.Template><ControlTemplate TargetType="TabControl">
                     <Grid>
@@ -285,6 +285,53 @@
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
+                <TabItem x:Name="AlertsTab">
+                    <ScrollViewer Style="{StaticResource SettingsPage}">
+                        <StackPanel Margin="24,0,16,0">
+                            <Border Style="{StaticResource SettingsRow}" BorderThickness="0">
+                                <DockPanel>
+                                    <CheckBox x:Name="UsageAlertsBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
+                                    <StackPanel Style="{StaticResource SettingsText}">
+                                        <TextBlock x:Name="UsageAlertsLabel" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="UsageAlertsHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel Margin="16,0,0,4" IsEnabled="{Binding IsChecked, ElementName=UsageAlertsBox}">
+                                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+                                </Style.Triggers></Style></StackPanel.Style>
+                                <Border Style="{StaticResource SettingsRow}">
+                                    <DockPanel>
+                                        <ComboBox x:Name="UsageAlertThresholdBox" DockPanel.Dock="Right" Style="{StaticResource SettingsChoice}"/>
+                                        <StackPanel Style="{StaticResource SettingsText}">
+                                            <TextBlock x:Name="UsageAlertThresholdLabel" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}">
+                                    <DockPanel>
+                                        <CheckBox x:Name="UsageAlertPaceBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
+                                        <StackPanel Style="{StaticResource SettingsText}">
+                                            <TextBlock x:Name="UsageAlertPaceLabel" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="UsageAlertPaceHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}">
+                                    <DockPanel>
+                                        <CheckBox x:Name="UsageAlertRestoredBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
+                                        <StackPanel Style="{StaticResource SettingsText}">
+                                            <TextBlock x:Name="UsageAlertRestoredLabel" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="UsageAlertRestoredHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel x:Name="FinancialSettingsHost"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
                 <TabItem x:Name="ConnectionTab">
                     <ScrollViewer Style="{StaticResource SettingsPage}">
                         <StackPanel Margin="24,0,16,0">
@@ -308,48 +355,6 @@
                             </Border>
                             <Border Style="{StaticResource SettingsRow}">
                                 <DockPanel>
-                                    <CheckBox x:Name="UsageAlertsBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
-                                    <StackPanel Style="{StaticResource SettingsText}">
-                                        <TextBlock x:Name="UsageAlertsLabel" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="UsageAlertsHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=UsageAlertsBox}">
-                                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
-                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
-                                </Style.Triggers></Style></StackPanel.Style>
-                            <Border Style="{StaticResource SettingsRow}">
-                                <DockPanel>
-                                    <ComboBox x:Name="UsageAlertThresholdBox" DockPanel.Dock="Right" Style="{StaticResource SettingsChoice}"/>
-                                    <StackPanel Style="{StaticResource SettingsText}">
-                                        <TextBlock x:Name="UsageAlertThresholdLabel" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                            <Border Style="{StaticResource SettingsRow}">
-                                <DockPanel>
-                                    <CheckBox x:Name="UsageAlertPaceBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
-                                    <StackPanel Style="{StaticResource SettingsText}">
-                                        <TextBlock x:Name="UsageAlertPaceLabel" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="UsageAlertPaceHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                            <Border Style="{StaticResource SettingsRow}">
-                                <DockPanel>
-                                    <CheckBox x:Name="UsageAlertRestoredBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
-                                    <StackPanel Style="{StaticResource SettingsText}">
-                                        <TextBlock x:Name="UsageAlertRestoredLabel" TextWrapping="Wrap"/>
-                                        <TextBlock x:Name="UsageAlertRestoredHint" Style="{StaticResource SettingsHint}" Margin="0,2,0,0"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                            </StackPanel>
-                            <!-- Credit and spending alerts belong with usage alerts, before the Cursor-only option. -->
-                            <StackPanel x:Name="FinancialSettingsHost"/>
-                            <Border Style="{StaticResource SettingsRow}">
-                                <DockPanel>
                                     <CheckBox x:Name="CursorActivityBox" DockPanel.Dock="Right" Style="{StaticResource SettingsSwitch}"/>
                                     <StackPanel Style="{StaticResource SettingsText}">
                                         <TextBlock x:Name="CursorActivityLabel" TextWrapping="Wrap"/>
@@ -357,7 +362,7 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
-                            <Border Style="{StaticResource SettingsRow}" Padding="0,14">
+                            <Border Style="{StaticResource SettingsRow}" Padding="0,10">
                                 <StackPanel>
                                     <TextBlock x:Name="CodexExeLabel" Margin="0,0,0,8"/>
                                     <DockPanel>

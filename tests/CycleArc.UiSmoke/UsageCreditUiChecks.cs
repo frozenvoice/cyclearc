@@ -71,6 +71,40 @@ internal static class UsageCreditUiChecks
                     flyout.BindAccounts(accounts, AccountId, false);
                     Require(Details().Visibility == Visibility.Visible, "Account switch lost expansion.");
                 }
+                if (provider == UsageProviderId.Cursor)
+                {
+                    var now = DateTimeOffset.UtcNow;
+                    var end = now.AddMinutes(-5);
+                    var previous = account.Snapshot with
+                    {
+                        LastSuccessfulRefresh = end.AddMinutes(-5), LastAttemptedRefresh = now,
+                        CursorBillingCycleEnd = end, Status = CodexQuotaStatus.Stale, TechnicalDetail = "cursor-live-request-failed",
+                        Windows = [new("cursor-auto", 70, null, end, CodexWindowKind.Other),
+                            new("cursor-on-demand", 90, null, end, CodexWindowKind.Other)
+                            {
+                                IsEnabled = true, UsedAmount = 45, LimitAmount = 50, RemainingAmount = 5,
+                                Unit = "USD", AmountObservedAt = end.AddMinutes(-5)
+                            }]
+                    };
+                    flyout.BindAccounts([account with { Snapshot = previous }], AccountId, false);
+                    Render("ended-period");
+                    var rows = (ItemsControl)flyout.FindName("UsageCreditsRows");
+                    Require(rows.Items.Cast<Grid>().Any(row =>
+                        ((TextBlock)row.Children[0]).Text == UiText.T("Previous period spend", "지난 청구 기간 사용액")
+                        && ((TextBlock)row.Children[1]).Text == "$45.00"), "The ended period was labelled current.");
+                    var fresh = account.Snapshot with
+                    {
+                        LastSuccessfulRefresh = now, LastAttemptedRefresh = now, CursorBillingCycleEnd = end.AddMonths(1),
+                        Windows = [new("cursor-auto", 5, null, end.AddMonths(1), CodexWindowKind.Other),
+                            new("cursor-api", 10, null, end.AddMonths(1), CodexWindowKind.Other)]
+                    };
+                    flyout.BindAccounts([account with { Snapshot = fresh }], AccountId, false);
+                    Render("new-period");
+                    Require(((TextBlock)flyout.FindName("UsageCreditsSummary")).Text == UiText.T("Not provided", "미제공")
+                        && !rows.Items.Cast<Grid>().Any(row => ((TextBlock)row.Children[1]).Text.Contains('$')),
+                        "Missing new-period money was zeroed or left over from the old card.");
+                    count += 2;
+                }
                 foreach (var state in new[] { "off", "missing", "failed", "large", "identity" })
                 {
                     flyout.BindAccounts([Sample(provider, state)], AccountId, false);

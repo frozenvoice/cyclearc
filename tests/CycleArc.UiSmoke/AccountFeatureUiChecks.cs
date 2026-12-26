@@ -12,7 +12,7 @@ using CycleArc.UI;
 namespace CycleArc.UiSmoke;
 
 /// <summary>
-/// Compact widget modules, the "most room now" suggestion and the trends CSV export, in the
+/// Compact widget modules, comparable account suggestions and the trends CSV export, in the
 /// production windows with synthetic accounts.
 /// </summary>
 internal static class AccountFeatureUiChecks
@@ -34,12 +34,13 @@ internal static class AccountFeatureUiChecks
                 var stem = directory is null ? null : Path.Combine(directory,
                     $"compact-widget-{(language == UiLanguage.Korean ? "ko" : "en")}-{theme.ToString().ToLowerInvariant()}");
                 CheckCompactWidget(accounts, stem);
-                CheckRecommendation(accounts, now);
+                CheckRecommendation(accounts, now, directory, theme);
+                CheckRecovery(accounts);
             }
             CheckCsvExport(now);
         }
         finally { UiText.SetLanguage(previous); }
-        Console.WriteLine("PASS: compact widget modules, same-service 'most room now' suggestion and trends CSV export in EN/KO Dark/Light.");
+        Console.WriteLine("PASS: compact widget, comparable account recommendations, profile recovery and trends CSV in EN/KO Dark/Light.");
     }
 
     private static CodexAccountView Codex(string id, string label, double used, DateTimeOffset now)
@@ -90,7 +91,7 @@ internal static class AccountFeatureUiChecks
         finally { widget.Close(); }
     }
 
-    private static void CheckRecommendation(CodexAccountView[] accounts, DateTimeOffset now)
+    private static void CheckRecommendation(CodexAccountView[] accounts, DateTimeOffset now, string? directory, AppTheme theme)
     {
         var flyout = new FlyoutWindow();
         try
@@ -106,8 +107,91 @@ internal static class AccountFeatureUiChecks
             Check(selected.SequenceEqual(["free"]), "Choosing the suggestion did not select that account.");
             flyout.BindAccounts(accounts, "free", false);
             Check(button.Visibility == Visibility.Collapsed, "The popup suggests switching away from the best account.");
+            var blocked = accounts[1] with { Snapshot = accounts[1].Snapshot with
+                { OrdinaryUsageAllowed = false, RateLimitReachedType = "rate_limit_reached" } };
+            flyout.BindAccounts([accounts[0], blocked], "busy", false);
+            Check(button.Visibility == Visibility.Collapsed, "An explicitly blocked account was recommended.");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(selected.Count == 1, "A hidden recommendation kept its old target.");
+            flyout.BindAccounts([accounts[0], blocked, accounts[2]], "busy", false);
+            Check(button.Visibility == Visibility.Visible && ((string)button.Content).Contains("Mid")
+                && ((string)button.Content).Contains(CodexDisplayFormatting.DurationLabel(10080)),
+                "A blocked account hid the next eligible peer, or the suggestion omitted its period.");
+
+            // The five-hour number is still meaningful when the weekly limit stops the account.
+            var first = accounts[0] with { Profile = accounts[0].Profile with { Label = UiText.T("Account A", "계정 A") },
+                Snapshot = accounts[0].Snapshot with { UsageCredits = null,
+                    Windows = [new("codex", 70, 300, now.AddHours(2), CodexWindowKind.FiveHour)] } };
+            var second = blocked with { Profile = blocked.Profile with { Label = UiText.T("Account B", "계정 B") },
+                Snapshot = blocked.Snapshot with { UsageCredits = null,
+                    Windows = [new("codex", 10, 300, now.AddHours(2), CodexWindowKind.FiveHour),
+                        new("codex", 100, 10080, now.AddDays(3), CodexWindowKind.Weekly)] } };
+            flyout.BindAccounts([first, second], second.Profile.Id, false);
+            AccountUiChecks.Render(flyout, 440, null, null);
+            var restriction = (TextBlock)flyout.FindName("CodexStatusText");
+            Check(restriction.Visibility == Visibility.Visible && restriction.Text.Contains(UiText.T("Ordinary usage limited", "일반 사용 제한"))
+                && flyout.Pace is null, "The selected account appeared usable despite a confirmed stop.");
+            if (directory is not null)
+                DocumentationScreenshots.Save(flyout, Path.Combine(directory, $"account-restricted-{UiText.Language}-{theme}.png"), 440, null);
+            flyout.BindAccounts([first, second], first.Profile.Id, false);
+            Check(restriction.Visibility == Visibility.Collapsed && button.Visibility == Visibility.Collapsed,
+                "Rebinding leaked the restriction or suggested a blocked account.");
         }
         finally { flyout.Close(); }
+    }
+
+    private static void CheckRecovery(CodexAccountView[] accounts)
+    {
+        var flyout = new FlyoutWindow();
+        var manage = new AccountsWindow();
+        try
+        {
+            var calls = new List<string>();
+            flyout.AccountRecoveryRequested += id => { calls.Add(id); manage.ShowConnectionOptions(id); };
+            manage.SelectAccount = _ => throw new InvalidOperationException("Recovery must not switch accounts.");
+            var button = (Button)flyout.FindName("AccountRecoveryButton");
+            foreach (var (provider, failure, tag) in new[]
+            {
+                (UsageProviderId.Claude, "claude-auth-required", "ConfigureClaude"),
+                (UsageProviderId.Claude, "claude-live-auth-required", "ConfigureClaude"),
+                (UsageProviderId.Cursor, "cursor-live-auth-required", "ReconnectCursor"),
+                (UsageProviderId.Codex, "codex-identity-mismatch", "ReconnectCodex")
+            })
+            {
+                var broken = accounts[1] with
+                {
+                    Profile = accounts[1].Profile with { Provider = provider },
+                    Snapshot = CodexQuotaSnapshot.Empty(CodexQuotaStatus.Unavailable, failure) with { Provider = provider }
+                };
+                var all = new[] { accounts[0], broken, accounts[2] };
+                manage.Bind(all, "busy");
+                manage.ShowConnectionOptions("busy");
+                flyout.BindAccounts(all, "free", false);
+                AccountUiChecks.Render(flyout, 440, null, null);
+                Check(button.Visibility == Visibility.Visible && button.ActualHeight >= 30
+                    && button.Content.ToString() == UiText.T("Open account settings", "계정 관리 열기"),
+                    $"{failure}: no accessible profile recovery action.");
+                calls.Clear();
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                AccountUiChecks.Render(manage, 520, null, null);
+                var rows = ((ItemsControl)manage.FindName("AccountRows")).Items.Cast<StackPanel>().ToArray();
+                Check(calls.SequenceEqual(["free"]) && rows[1].Children[1].Visibility == Visibility.Visible
+                    && rows[0].Children[1].Visibility == Visibility.Collapsed
+                    && AccountUiChecks.Descendants<Button>(rows[1]).Any(b => Equals(b.Tag, tag)),
+                    $"{failure}: connection options opened for the wrong profile.");
+            }
+            var waiting = accounts[1] with
+            {
+                Profile = accounts[1].Profile with { Provider = UsageProviderId.Claude },
+                Snapshot = CodexQuotaSnapshot.Empty(CodexQuotaStatus.Unavailable, "claude-connected-waiting")
+                    with { Provider = UsageProviderId.Claude }
+            };
+            flyout.BindAccounts([waiting], "free", false);
+            Check(button.Visibility == Visibility.Collapsed, "Waiting for usage is not a login error.");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(calls.Count == 1, "An obsolete recovery action kept its old target.");
+        }
+        finally { manage.Close(); flyout.Close(); }
     }
 
     private static void CheckCsvExport(DateTimeOffset now)

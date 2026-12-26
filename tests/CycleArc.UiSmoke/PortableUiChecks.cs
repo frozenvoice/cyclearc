@@ -31,7 +31,12 @@ internal static class PortableUiChecks
                         "Portable startup control must be disabled and preserve the shared installed preference.");
                     // A stale/programmatic event must not alter the installed startup preference.
                     startup.IsChecked = false;
-                    typeof(SettingsWindow).GetMethod("Commit", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+                    var saved = false;
+                    window.Saved += _ => saved = true;
+                    var enabled = settings.UsageAlertsEnabled;
+                    ((CheckBox)window.FindName("UsageAlertsBox")).IsChecked = !enabled;
+                    ((Button)window.FindName("ApplyButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(saved && settings.UsageAlertsEnabled != enabled, "Portable settings did not apply the user edit.");
                     Check(settings.StartWithWindows, "Portable settings commit changed installed startup consent.");
                 }
                 finally { window.Close(); }

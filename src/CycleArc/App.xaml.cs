@@ -160,20 +160,17 @@ public partial class App : Application
         }
         if (accounts.RecoveredFromBackup) _log.Warn("Account registry restored from backup");
         _refresh = _codex.Refresh;
-        // The manager forwards every refresh-state change as Changed too, so both events
-        // share one pending projection instead of each scheduling its own.
+        // The manager also forwards changes to the shared refresh state.
         var snapshotUpdate = new CoalescedUpdate(run => Dispatcher.BeginInvoke(run), RefreshSnapshot);
         _codex.Changed += snapshotUpdate.Request;
-        _refresh.StateChanged += () =>
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (!_refresh.IsRefreshing && !IsExiting) ApplyRefreshSchedule();
-            });
-            snapshotUpdate.Request();
-        };
         ApplyRefreshSchedule();
-        _codexTimer.Tick += async (_, _) => await RefreshCodexAsync(automatic: true);
+        _codexTimer.Tick += async (_, _) =>
+        {
+            // Set the next deadline before waiting. A check of one account must not
+            // postpone a different account that comes due while the first is busy.
+            ApplyRefreshSchedule();
+            await RefreshCodexAsync(automatic: true);
+        };
 
         _displayTimer.Tick += (_, _) => RefreshSnapshot();
         _displayTimer.Start();
@@ -211,7 +208,7 @@ public partial class App : Application
             desktopRestored: OnDesktopRestored);
         if (!e.Args.Contains("--autorun", StringComparer.Ordinal)
             && (firstUse || InstalledApp.IsFirstRun || e.Args.Contains("--show", StringComparer.Ordinal))) ShowMain();
-        _ = RefreshCodexAsync();
+        if (!WindowsSession.IsLocked()) _ = RefreshCodexAsync();
         _discoveryTask = DiscoverStartupAsync();
         var claudeProfiles = _codex.Accounts.Where(account => account.Profile.Provider == UsageProviderId.Claude)
             .Select(account => account.Profile.Id).ToArray();
@@ -317,7 +314,7 @@ public partial class App : Application
         if (_updateWindow is null)
             _tray.Balloon(UiText.T("CycleArc update available", "CycleArc 새 버전이 있습니다"),
                 UiText.T($"Version {release.Version} is ready to download. Click to review.",
-                    $"{release.Version} 버전을 다운로드할 수 있습니다. 클릭해서 확인하세요."));
+                    $"{release.Version} 버전을 다운로드할 수 있습니다. 클릭해서 확인하세요."), ShowUpdates);
     }
 
     private void ShowUpdates()

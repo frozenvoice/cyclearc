@@ -31,15 +31,19 @@ public partial class FlyoutWindow
         ClaudeUsagePageButton.Content = UiText.T("Usage page", "사용량 페이지");
         System.Windows.Automation.AutomationProperties.SetName(ClaudeUsagePageButton, ClaudeUsagePresentation.UsagePageLabel);
         ClaudeUsagePageButton.ToolTip = MakeTooltip(ClaudeUsagePresentation.UsagePageHint);
-        CodexStatusText.Text = snapshot.Status == CodexQuotaStatus.Refreshing ? "" : CodexDisplayFormatting.StatusText(snapshot);
-        CodexStatusText.SetResourceReference(TextBlock.ForegroundProperty, stale ? "StaleBrush" : "MutedBrush");
-        CodexStatusText.FontWeight = stale ? FontWeights.SemiBold : FontWeights.Normal;
-        CodexStatusText.FontSize = stale ? 12 : 11;
+        var healthy = WidgetAccountModel.HasHealthyServerSample(snapshot);
+        var limited = healthy && snapshot.OrdinaryUsageBlocked;
+        CodexStatusText.Text = limited
+            ? UiText.T("Ordinary usage limited. Each period shows its reported balance.",
+                "일반 사용 제한 · 각 기간의 잔량은 그대로 표시합니다.")
+            : snapshot.Status == CodexQuotaStatus.Refreshing ? "" : CodexDisplayFormatting.StatusText(snapshot);
+        CodexStatusText.SetResourceReference(TextBlock.ForegroundProperty, stale || limited ? "StaleBrush" : "MutedBrush");
+        CodexStatusText.FontWeight = stale || limited ? FontWeights.SemiBold : FontWeights.Normal;
+        CodexStatusText.FontSize = stale || limited ? 12 : 11;
         // A healthy server check needs no sentence: its time is in the "Last checked" row and
         // the sentence stays in the scope tooltip. Received samples, stale data and failures
         // keep their notice, using the same rule as the widget status row.
-        var healthy = WidgetAccountModel.HasHealthyServerSample(snapshot);
-        CodexStatusText.Visibility = string.IsNullOrWhiteSpace(CodexStatusText.Text) || healthy
+        CodexStatusText.Visibility = string.IsNullOrWhiteSpace(CodexStatusText.Text) || healthy && !limited
             ? Visibility.Collapsed
             : Visibility.Visible;
         ClaudeUsageScope.ToolTip = healthy && !string.IsNullOrWhiteSpace(CodexStatusText.Text)
@@ -100,6 +104,8 @@ public partial class FlyoutWindow
         System.Windows.Automation.AutomationProperties.SetHelpText(CyclePeriodButton, pace?.MarkerText ?? "");
         if (pace is not null && CyclePeriodButton.ToolTip is string switchText)
             CyclePeriodButton.ToolTip = switchText + Environment.NewLine + pace.MarkerText;
+        PaceGapText.Text = pace?.BeforeResetText ?? "";
+        PaceGapText.Visibility = pace?.BeforeResetText is null ? Visibility.Collapsed : Visibility.Visible;
         if (pace is null)
         {
             PaceNotice.Visibility = Visibility.Collapsed;
@@ -114,7 +120,7 @@ public partial class FlyoutWindow
             UsagePaceTone.Tight => "StaleBrush",
             _ => "OkBrush"
         });
-        PaceText.Text = pace.Text;
+        PaceText.Text = pace.RunsOutText ?? pace.Text;
         PaceNotice.ToolTip = MakeTooltip(pace.MarkerText);
         System.Windows.Automation.AutomationProperties.SetName(PaceNotice, pace.Text);
         System.Windows.Automation.AutomationProperties.SetHelpText(PaceNotice, pace.MarkerText);

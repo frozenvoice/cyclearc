@@ -40,7 +40,7 @@ public partial class App
         _flyout.Show();
         PlaceFlyout(_flyout);
         _flyout.Activate();
-        if (_codex.ShouldRefresh(DateTimeOffset.Now, _codexTimer.Interval))
+        if (_codex.ShouldRefresh(DateTimeOffset.Now, RefreshInterval))
             _ = RefreshCodexAsync(automatic: true);
     }
 
@@ -65,6 +65,12 @@ public partial class App
         };
         _flyout.SyncRequested += () => _ = RefreshCodexAsync();
         _flyout.AccountsRequested += () => ShowAccounts();
+        _flyout.AccountRecoveryRequested += id =>
+        {
+            if (IsExiting || !_codex.Accounts.Any(a => a.Profile.Id == id)) return;
+            ShowAccounts();
+            _accountsWindow?.ShowConnectionOptions(id);
+        };
         _flyout.AccountSelected += id => _codex.Select(id);
         _flyout.UsagePeriodChanged += preference =>
         {
@@ -183,7 +189,7 @@ public partial class App
                 _cursorHookSync?.Request();
             }
             else UpdateCursorIntegration(force: true);
-            ApplyRefreshSchedule();
+            if (window.RefreshIntervalChanged) ApplyRefreshSchedule();
             // Disabling clears the live anchors before theme/layout callbacks can save them again.
             _flyout?.ApplyEdgeSnapSettings(settings);
             _widgetController?.CurrentWindow?.ApplyEdgeSnapSettings(settings);
@@ -197,7 +203,8 @@ public partial class App
             if (window.ResetWidgetPositionOnSave) ApplyWidgetWithReset();
             else ApplyWidget();
             RefreshSnapshot();
-            _ = RefreshCodexAsync();
+            if (window.CodexPathChanged) _ = RefreshChangedPathAsync(window.RefreshIntervalChanged);
+            else if (window.RefreshIntervalChanged) _ = RefreshCodexAsync(automatic: true);
         };
         window.OpenLogsRequested += OpenLogs;
         // Not a dialog: that would disable the widget and popup for as long as this window is open.
@@ -328,8 +335,14 @@ public partial class App
             if (_hotkey.Apply(_settings.GlobalHotkeyEnabled)) return;
             _log.Warn("Global shortcut could not be registered");
             _tray.Balloon(UiText.ProductName, UiText.T(
-                $"{GlobalHotkey.DisplayText} is already used by another program, so it cannot open CycleArc.",
-                $"{GlobalHotkey.DisplayText}을(를) 다른 프로그램이 사용 중이라 CycleArc를 열 수 없습니다."));
+                $"Another app uses {GlobalHotkey.DisplayText}. Click to open shortcut settings.",
+                $"다른 프로그램에서 {GlobalHotkey.DisplayText} 단축키를 사용 중입니다. 클릭하면 단축키 설정을 엽니다."),
+                () =>
+                {
+                    if (IsExiting) return;
+                    ShowSettings();
+                    _settingsWindow?.ShowHotkeySetting();
+                });
         }
         catch (Exception ex) { _log.Error("Global shortcut could not be applied", ex); }
     }

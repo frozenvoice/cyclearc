@@ -13,10 +13,12 @@ namespace CycleArc;
 
 public partial class App
 {
+    private TimeSpan RefreshInterval => TimeSpan.FromMinutes(_settings.CodexRefreshIntervalMinutes);
+
     private void ApplyRefreshSchedule()
     {
         _codexTimer.Stop();
-        _codexTimer.Interval = TimeSpan.FromMinutes(_settings.CodexRefreshIntervalMinutes);
+        _codexTimer.Interval = _codex?.NextRefreshDelay(DateTimeOffset.Now, RefreshInterval) ?? RefreshInterval;
         if (!IsExiting) _codexTimer.Start();
     }
 
@@ -47,13 +49,25 @@ public partial class App
     private async Task RefreshCodexAsync(bool automatic = false)
     {
         if (IsExiting) return;
-        var interval = _codexTimer.Interval;
+        var interval = RefreshInterval;
         // Nobody sees a locked screen, so scheduled checks wait for the return.
-        if (automatic && (WindowsSession.IsLocked() || !_codex.ShouldRefresh(DateTimeOffset.Now, interval))) return;
-        try { await Task.Run(() => automatic ? _codex.RefreshAutomaticallyAsync(interval, _lifetime.Token)
-            : _codex.RefreshManuallyAsync(_lifetime.Token), _lifetime.Token); }
+        if (automatic && WindowsSession.IsLocked()) return;
+        try { await Task.Run(() => automatic ? _codex.RefreshDueAfterIdleAsync(interval, _lifetime.Token, WindowsSession.IsLocked)
+            : _codex.RefreshManuallyAsync(_lifetime.Token, WindowsSession.IsLocked), _lifetime.Token); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { _log.Error("Codex refresh failed", ex); }
+    }
+
+    private async Task RefreshChangedPathAsync(bool intervalChanged)
+    {
+        var interval = intervalChanged ? RefreshInterval : (TimeSpan?)null;
+        try
+        {
+            await Task.Run(() => _codex.RefreshAfterPathChangeAsync(interval, _lifetime.Token, WindowsSession.IsLocked),
+                _lifetime.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _log.Error("Codex path refresh failed", ex); }
     }
 
     // After unlocking or waking: a moment for Windows to finish the switch and reconnect, then the
@@ -63,6 +77,8 @@ public partial class App
         try { await Task.Delay(TimeSpan.FromSeconds(3), _lifetime.Token); }
         catch (OperationCanceledException) { return; }
         await RefreshCodexAsync(automatic: true);
+        // A check that finished while locked may still be fresh enough that none is due.
+        if (!IsExiting) NotifyAccountAlerts(_codex.Accounts);
     }
 
     private void RefreshSnapshot() => RefreshSnapshotCore(bindHiddenFlyout: false);
@@ -220,23 +236,5 @@ public partial class App
             if (overview.SelectedId != (flyout.SelectedProfileId ?? ""))
                 flyout.BindAccounts(overview.Accounts, overview.SelectedId, _refresh.IsRefreshing, overview.Preference);
         }));
-    }
-
-    // Near-limit and limit-reached notices. Marks are saved only when they change, so the frequent
-    // passive refresh never rewrites settings for nothing.
-    private (string Title, string Body, string ProfileId)? CollectUsageAlerts(IReadOnlyList<CodexAccountView> accounts)
-    {
-        if (!_settings.UsageAlertsEnabled) return null;
-        var (alerts, marks) = UsageAlerts.Evaluate(accounts, _settings.UsageAlertMarks,
-            new UsageAlertOptions(_settings.UsageAlertNearLimitPercent, _settings.UsageAlertRestoredEnabled,
-                _settings.UsageAlertPaceEnabled));
-        if (marks.Count != _settings.UsageAlertMarks.Count
-            || marks.Any(pair => !_settings.UsageAlertMarks.TryGetValue(pair.Key, out var value) || value != pair.Value))
-        {
-            _settings.UsageAlertMarks = marks;
-            try { _settingsStore.Save(_settings); }
-            catch (Exception ex) { _log.Error("Usage alert marks could not be saved", ex); }
-        }
-        return alerts.Count == 0 || IsExiting ? null : UsageAlerts.Summary(alerts);
     }
 }

@@ -45,8 +45,13 @@ internal static class UsagePaceUiChecks
                     Check(Element(flyout, "PaceNotice").Visibility == Visibility.Visible
                         && Element(flyout, "CodexRingPaceTick").Visibility == Visibility.Visible,
                         $"{provider} {name}: pace sentence or ring mark hidden.");
-                    Check(((TextBlock)flyout.FindName("PaceText")).Text == flyout.Pace!.Text,
-                        $"{provider} {name}: shown sentence differs from the projection.");
+                    var estimate = ((TextBlock)flyout.FindName("PaceText")).Text;
+                    var gap = (TextBlock)flyout.FindName("PaceGapText");
+                    Check(tone == UsagePaceTone.RunsOut
+                        ? gap.Visibility == Visibility.Visible && gap.Text.Length > 0
+                          && estimate + " · " + gap.Text == flyout.Pace!.Text
+                        : gap.Visibility == Visibility.Collapsed && estimate == flyout.Pace!.Text,
+                        $"{provider} {name}: estimate and gap differ from the projection.");
                     Check(System.Windows.Automation.AutomationProperties.GetHelpText(
                             (Button)flyout.FindName("CyclePeriodButton")) == flyout.Pace!.MarkerText,
                         $"{provider} {name}: ring does not name its mark.");
@@ -154,6 +159,7 @@ internal static class UsagePaceUiChecks
     {
         Check(flyout.Pace is null, $"{label}: a pace was projected.");
         Check(Element(flyout, "PaceNotice").Visibility == Visibility.Collapsed
+            && Element(flyout, "PaceGapText").Visibility == Visibility.Collapsed
             && Element(flyout, "CodexRingPaceTick").Visibility == Visibility.Collapsed,
             $"{label}: pace sentence or ring mark stayed visible.");
     }
@@ -168,6 +174,11 @@ internal static class UsagePaceUiChecks
             $"{label}: pace sentence overflows the card.");
         Check(text.ActualWidth <= notice.ActualWidth && text.ActualHeight > 0,
             $"{label}: pace sentence is clipped.");
+        var gap = (TextBlock)flyout.FindName("PaceGapText");
+        if (gap.Visibility == Visibility.Visible)
+            Check(gap.ActualHeight > 0 && gap.ActualHeight <= gap.FontSize * 2
+                && gap.TranslatePoint(new Point(), notice).Y >= text.ActualHeight - 0.5,
+                $"{label}: the time before reset is not on its own single line.");
         var tick = (Line)flyout.FindName("CodexRingPaceTick");
         var host = Element(flyout, "CodexRingHost");
         foreach (var point in new[] { new Point(tick.X1, tick.Y1), new Point(tick.X2, tick.Y2) })

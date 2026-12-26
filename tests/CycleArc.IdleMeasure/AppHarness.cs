@@ -132,7 +132,6 @@ internal sealed class AppHarness : App
         Set("_codex", _fixture.Manager);
         Set("_refresh", _fixture.Manager.Refresh);
         _fixture.Manager.Changed += OnAccountsChanged;
-        _fixture.Manager.Refresh.StateChanged += OnRefreshStateChanged;
 
         _applyRefreshSchedule();
         _accountTimer.Tick += OnAutomaticTick;
@@ -245,7 +244,6 @@ internal sealed class AppHarness : App
         _passiveTimer.Stop();
         Get<DispatcherTimer>("_updateTimer").Stop();
         _fixture.Manager.Changed -= OnAccountsChanged;
-        _fixture.Manager.Refresh.StateChanged -= OnRefreshStateChanged;
         _lifetime.Cancel();
         try
         {
@@ -268,19 +266,10 @@ internal sealed class AppHarness : App
             Dispatcher.BeginInvoke(_refreshSnapshot);
     }
 
-    private void OnRefreshStateChanged()
-    {
-        if (IsExiting || Dispatcher.HasShutdownStarted) return;
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (!_fixture.Manager.Refresh.IsRefreshing && !IsExiting) _applyRefreshSchedule();
-            _refreshSnapshot();
-        }));
-    }
-
     private async void OnAutomaticTick(object? sender, EventArgs e)
     {
         AutomaticTicks++;
+        _applyRefreshSchedule();
         await _refreshCodex(true);
     }
 

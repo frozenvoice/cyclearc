@@ -179,9 +179,22 @@ public partial class AccountsWindow : Window
         row.More.IsChecked = open;
     }
 
-    private static bool NeedsConnection(CodexAccountView account) => !UsageAccountOverview.CanDisplay(account)
-        || CodexIdentityPresentation.NeedsReconnection(account.Snapshot) || account.Snapshot.Status == CodexQuotaStatus.SignedOut
-        || account.Snapshot.TechnicalDetail == "cursor-live-auth-required";
+    internal static bool NeedsConnection(CodexAccountView account) => !UsageAccountOverview.CanDisplay(account)
+        || WidgetStatusPresentation.HidesQuota(account.Snapshot)
+        || account.Snapshot.TechnicalDetail is "claude-auth-required" or "claude-live-auth-required"
+            or "cursor-auth-required" or "cursor-signed-out" or "cursor-live-auth-required";
+
+    // Reveal the requested profile without selecting it, signing in or discarding a nickname edit.
+    internal void ShowConnectionOptions(string id)
+    {
+        if (_closed || !_rows.TryGetValue(id, out var row)) return;
+        ConnectionOptions.IsExpanded = false;
+        Open(id);
+        UpdateLayout();
+        var action = row.ClaudeConnection ?? row.CursorReconnect ?? row.CodexLogin!;
+        action.BringIntoView();
+        if (action.IsEnabled) action.Focus();
+    }
 
     private readonly Dictionary<string, AccountRow> _rows = new(StringComparer.Ordinal);
 
